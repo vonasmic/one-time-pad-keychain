@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.rmi.RemoteException;
 import java.util.List;
 
 import static fel.cvut.harness.SaeFixtures.HASH_1;
@@ -168,7 +167,11 @@ class ProvisionSessionEndToEndTest {
     @Test
     void peerUnreachableDuringGenerateLeavesNothingLocked() throws Exception {
         cluster.setUnreachable(peer.id(), true);
-        assertThrows(RemoteException.class, () -> originSession(new ScriptedOperator(true)));
+        ScriptedOperator operator = new ScriptedOperator(true);
+        ProvisionSession.Outcome out = originSession(operator);
+        assertEquals(ProvisionSession.UNREACHABLE_MESSAGE,
+                assertInstanceOf(ProvisionSession.Outcome.InProgress.class, out).operatorMessage());
+        assertTrue(operator.notifies.contains(ProvisionSession.UNREACHABLE_MESSAGE));
         assertTrue(origin.isEmpty());
         assertTrue(peer.isEmpty());
         assertTrue(origin.pairFree(HASH_1, HASH_2), "the first lock was released");

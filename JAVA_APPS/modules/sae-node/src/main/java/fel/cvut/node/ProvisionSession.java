@@ -25,7 +25,7 @@ import java.util.logging.Logger;
  * Insert / reuse / reselect FSM for one provision uplink. {@link Node} owns accept and TLS I/O.
  *
  * <p>Every change of a share runs while the operation holds the pair lock on both SAEs of the
- * share ({@link Locks}, lower SAE ID first, refused at once when busy). Operator prompts are
+ * share ({@link Locks}, lower SPKI pin first, refused at once when busy). Operator prompts are
  * shown without holding a lock. A {@link Outcome.Generated} or {@link Outcome.Existing} hands the
  * held locks to the caller as a {@link Delivery}: the caller transfers the payload to the
  * device, calls {@link Delivery#afterDeviceAck()} (origin row and gap guard) before it reports
@@ -87,7 +87,7 @@ public final class ProvisionSession {
                 throws RemoteException, NotBoundException, PairLockLostException;
     }
 
-    /** Pair locks on two SAEs, lower SAE ID first. */
+    /** Pair locks on two SAEs, lower SPKI pin first. */
     @FunctionalInterface
     public interface Locks {
         PairOperation acquire(String saeA, String saeB, String clientHash1, String clientHash2)
@@ -287,6 +287,10 @@ public final class ProvisionSession {
             operation = locks.acquire(localSaeId, target, clientHash1, clientHash2);
         } catch (PairBusyException ex) {
             return busy();
+        } catch (RemoteException | NotBoundException ex) {
+            LOG.log(Level.WARNING, "Pair lock for hashes " + clientHash1 + " / " + clientHash2
+                    + " failed toward SAE " + target + "; nothing is sent to the device", ex);
+            return inProgress(UNREACHABLE_MESSAGE);
         }
         boolean handedOff = false;
         try {
@@ -485,8 +489,9 @@ public final class ProvisionSession {
     private String saeDescription(String saeId) {
         String location = saeId;
         for (RmiManager.SaeNode node : saeNodes) {
-            if (node.saeId().equals(saeId)) {
+            if (node.pin().equals(saeId)) {
                 location = node.location();
+                saeId = node.saeId();
                 break;
             }
         }

@@ -1,6 +1,7 @@
 package fel.cvut.certGen;
 
 import fel.cvut.se.EnvSecrets;
+import fel.cvut.se.SeConstants;
 import fel.cvut.tls.HsmNodeTls;
 import fel.cvut.tls.SoftwareLeaf;
 import fel.cvut.tls.SoftwareTls;
@@ -13,6 +14,7 @@ import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
+import org.bouncycastle.jcajce.interfaces.MLDSAPublicKey;
 import org.bouncycastle.jcajce.spec.MLDSAPublicKeySpec;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
@@ -45,22 +47,27 @@ import java.util.stream.Stream;
  * Non-interactive PKI / HSM provisioning driven by {@code env/certgen.env}:
  * <ul>
  *   <li>Root CA and client CA (load existing PKCS#12, or create if missing)</li>
+ *   <li>Owner leaf: software ML-DSA-65 key under {@code certs/user/}, signed by the client CA</li>
  *   <li>Node leaves: generate missing PQMI ML-DSA keys, issue missing PEMs</li>
  *   <li>QuKayDee SAE PKCS#12 files under {@code certs/qkd/}: import missing aliases into CryptoServer</li>
  * </ul>
- * Device and user client keys/certs are provisioned by UserApp (or an external CA), not here.
- * If the HSM is unreachable, software CAs are still created; node keys and QuKayDee import are skipped.
+ * Device leaves ({@code certs/client/}, {@code certs/client2/}) come from UserApp INIT LAB
+ * (on-chip key). If the HSM is unreachable, software CAs and the owner bundle are still created;
+ * node keys and QuKayDee import are skipped.
  */
 public class CertGenerator {
-    private static final MLDSAParameterSpec ML_DSA_PARAM = MLDSAParameterSpec.ml_dsa_44;
+    private static final MLDSAParameterSpec CA_PARAM = MLDSAParameterSpec.ml_dsa_65;
+    private static final MLDSAParameterSpec LEAF_PARAM = MLDSAParameterSpec.ml_dsa_65;
     private static final String WARN = "\u001B[38;5;208m";
     private static final String RESET = "\u001B[0m";
     private static final String CERTS_DIR = "certs";
     private static final String CA_DIR = "ca";
     private static final String QKD_DIR = "certs/qkd";
     private static final Pattern QKD_CLIENT_P12 = Pattern.compile("(.+)-client\\.p12$");
-    /** Set once in {@link #main}; protects CA / QuKayDee PKCS#12 material. */
-    private static char[] pkcs12Password;
+    /** Software owner CN. Both UserApps share {@code certs/user/}. */
+    static final String OWNER_CN = "otp-user";
+    /** Set once in {@link #main}; protects CA, owner, and QuKayDee PKCS#12 material. */
+    static char[] pkcs12Password;
 
     public static void main(String[] args) throws Exception {
         Map<String, String> fileValues = CertGenConfig.loadFileValues();
@@ -78,7 +85,7 @@ public class CertGenerator {
                     throw e;
                 }
                 warn("[!] HSM not reachable: " + hsmFailureSummary(e));
-                warn("[!] Software-only: root CA and client CA. "
+                warn("[!] Software-only: root CA, client CA, and owner bundle. "
                         + "Node HSM keys and QuKayDee import skipped.");
                 if (pqmi != null) {
                     pqmi.close();
@@ -129,7 +136,9 @@ public class CertGenerator {
         return (message == null || message.isBlank()) ? thrown.getClass().getSimpleName() : message;
     }
 
-    private record CaMaterial(KeyPair keys, X509Certificate cert) {}
+    record CaMaterial(KeyPair keys, X509Certificate cert) {}
+
+    record OwnerBundle(Path dir, Path certPath, Path keyPath, Path p12Path) {}
 
     private static void provisionAll(Pqmi pqmi, CertGenConfig config, boolean hsm) throws Exception {
         Path certsDir = Path.of(CERTS_DIR);
@@ -148,6 +157,8 @@ public class CertGenerator {
                 provisionNodeIdentity(pqmi, rootCa, node, certsDir);
             }
         }
+
+        provisionOwnerIdentity(clientCa, certsDir);
 
         if (!hsm) {
             warn("[*] QuKayDee PKCS#12 import skipped (no HSM)");
@@ -228,6 +239,11 @@ public class CertGenerator {
             }
             PrivateKey caPriv = (PrivateKey) ks.getKey("ca", pkcs12Password);
             X509Certificate caCert = (X509Certificate) ks.getCertificate("ca");
+            if (!"ML-DSA-65".equalsIgnoreCase(caCert.getPublicKey().getAlgorithm())
+                    || !"ML-DSA-65".equalsIgnoreCase(caPriv.getAlgorithm())
+                    || !"2.16.840.1.101.3.4.3.18".equals(caCert.getSigAlgOID())) {
+                throw new GeneralSecurityException("CA requires an ML-DSA-65 key and signature: " + p12Path);
+            }
             material = new CaMaterial(new KeyPair(caCert.getPublicKey(), caPriv), caCert);
         } else {
             System.out.println("[*] No " + label + " found. Generating NEW " + label + " (ML-DSA)...");
@@ -249,9 +265,21 @@ public class CertGenerator {
         Path pem = certsDir.resolve(name + ".pem");
         boolean keyExists = pqmi.identityKeyExists(keyRef);
         boolean pemExists = Files.isRegularFile(pem);
+        // PQMI can return a legacy stored key despite the requested parameter type.
+        // Validate its actual bytes before either reusing a PEM or issuing a new one.
+        if (keyExists) {
+            decodeHsmPublicKey(pqmi.exportPublicKey(keyRef));
+        }
         System.out.println("-> node " + name + " (HSM " + keyRef.group() + "/" + keyRef.name() + ")");
         if (keyExists && pemExists) {
-            if (issuedBy(readCert(pem), rootCa.cert())) {
+            X509Certificate existing = readCert(pem);
+            if (!(existing.getPublicKey() instanceof MLDSAPublicKey existingKey)
+                    || existingKey.getPublicData().length != SeConstants.MLDSA_PUB_LEN
+                    || !"ML-DSA-65".equalsIgnoreCase(existing.getPublicKey().getAlgorithm())
+                    || !"2.16.840.1.101.3.4.3.18".equals(existing.getSigAlgOID())) {
+                throw new GeneralSecurityException("SAE identity requires ML-DSA-65: " + pem);
+            }
+            if (issuedBy(existing, rootCa.cert())) {
                 System.out.println("   [skip] HSM key and " + pem.getFileName() + " already present");
                 return;
             }
@@ -262,20 +290,102 @@ public class CertGenerator {
             System.out.println("   [+] PQMI ML-DSA key generated");
         }
         byte[] rawPk = pqmi.exportPublicKey(keyRef);
-        KeyFactory kf = KeyFactory.getInstance("ML-DSA", "BC");
-        PublicKey nodePub = kf.generatePublic(new MLDSAPublicKeySpec(ML_DSA_PARAM, rawPk));
+        PublicKey nodePub = decodeHsmPublicKey(rawPk);
         X509Certificate nodeCert = issuePurePqcFromPublicKey(rootCa.cert(), rootCa.keys(), nodePub, name);
         exportCertPem(nodeCert, pem.toString());
         System.out.println("   [SUCCESS] " + pem);
     }
 
+    static OwnerBundle ownerBundle(Path certsDir) {
+        Path dir = certsDir.resolve("user");
+        return new OwnerBundle(
+                dir, dir.resolve("user-cert.pem"), dir.resolve("user-key.pem"), dir.resolve("user.p12"));
+    }
+
     /**
-     * Issue a client-CA leaf from a raw ML-DSA-44 public key (on-chip device CSR).
+     * Software owner identity shared by both UserApps. Device directories are never written:
+     * INIT LAB signs the on-chip CSR into {@code certs/client/} or {@code certs/client2/}.
+     * A lone {@code user.p12} (no PEM pair) is left in place.
+     */
+    static void provisionOwnerIdentity(CaMaterial clientCa, Path certsDir) throws Exception {
+        OwnerBundle bundle = ownerBundle(certsDir);
+        System.out.println("-> owner " + OWNER_CN + " (" + bundle.dir() + ")");
+        boolean certExists = Files.isRegularFile(bundle.certPath());
+        boolean keyExists = Files.isRegularFile(bundle.keyPath());
+        if (certExists && keyExists) {
+            X509Certificate existing = readCert(bundle.certPath());
+            requireMlDsa65Leaf(existing, bundle.certPath());
+            if (issuedBy(existing, clientCa.cert())) {
+                System.out.println("   [skip] bundle already present");
+            } else {
+                warn("   [!] user-cert.pem is not signed by the current Client CA — re-issuing");
+                existing = issuePurePqcFromPublicKey(
+                        clientCa.cert(), clientCa.keys(), existing.getPublicKey(), OWNER_CN);
+                exportCertPem(existing, bundle.certPath().toString());
+                System.out.println("   [SUCCESS] re-issued user-cert.pem");
+            }
+            writeOwnerPkcs12(bundle, existing, SoftwareTls.softwarePrivateKey(bundle.keyPath()), clientCa.cert());
+            return;
+        }
+        if (certExists ^ keyExists) {
+            throw new IllegalStateException(
+                    "Incomplete owner bundle: expected both "
+                            + bundle.certPath() + " and " + bundle.keyPath());
+        }
+        if (Files.isRegularFile(bundle.p12Path())) {
+            System.out.println("   [skip] " + bundle.p12Path().getFileName()
+                    + " already present (no PEM pair to re-issue)");
+            return;
+        }
+        System.out.println("   [*] Generating software ML-DSA-65 key (signed by Client CA)...");
+        KeyPair keys = generatePqcKeyPair();
+        X509Certificate cert = issuePurePqcFromPublicKey(
+                clientCa.cert(), clientCa.keys(), keys.getPublic(), OWNER_CN);
+        Files.createDirectories(bundle.dir());
+        exportCertPem(cert, bundle.certPath().toString());
+        exportPrivateKeyPem(keys.getPrivate(), bundle.keyPath().toString());
+        writeOwnerPkcs12(bundle, cert, keys.getPrivate(), clientCa.cert());
+        System.out.println("   [SUCCESS] wrote user-cert.pem + user-key.pem + user.p12");
+    }
+
+    private static void requireMlDsa65Leaf(X509Certificate cert, Path path) throws GeneralSecurityException {
+        int rawLength = cert.getPublicKey() instanceof MLDSAPublicKey key ? key.getPublicData().length : -1;
+        if (rawLength != SeConstants.MLDSA_PUB_LEN
+                || !"ML-DSA-65".equalsIgnoreCase(cert.getPublicKey().getAlgorithm())
+                || !"2.16.840.1.101.3.4.3.18".equals(cert.getSigAlgOID())) {
+            throw new GeneralSecurityException("Owner identity requires ML-DSA-65: " + path
+                    + " (raw public key bytes=" + rawLength + "). "
+                    + "Re-signing an ML-DSA-44 key is not sufficient.");
+        }
+    }
+
+    private static void writeOwnerPkcs12(
+            OwnerBundle bundle, X509Certificate cert, PrivateKey key, X509Certificate ca
+    ) throws Exception {
+        save(bundle.p12Path().toString(), "user", key, cert, ca);
+        System.out.println("   [+] owner PKCS#12 " + bundle.p12Path());
+    }
+
+    /** Do not relabel a legacy HSM public key with the ML-DSA-65 OID. */
+    static PublicKey decodeHsmPublicKey(byte[] rawPk) throws GeneralSecurityException {
+        if (rawPk.length != SeConstants.MLDSA_PUB_LEN) {
+            throw new GeneralSecurityException("HSM ML-DSA-65 public key requires "
+                    + SeConstants.MLDSA_PUB_LEN + " bytes; found " + rawPk.length
+                    + ". A stored ML-DSA-44 key is not upgraded by changing PQMI type or certificates. "
+                    + "Select a fresh HSM_MLDSA_GROUP consistently for CertGenerator and all SAE nodes, "
+                    + "back up the old SAE PEMs, then rerun CertGenerator. No HSM key is overwritten.");
+        }
+        return KeyFactory.getInstance("ML-DSA", "BC")
+                .generatePublic(new MLDSAPublicKeySpec(LEAF_PARAM, rawPk));
+    }
+
+    /**
+     * Issue a client-CA leaf from a raw ML-DSA-65 public key (on-chip device CSR).
      * Used by UserApp INIT LAB; CertGenerator's main path does not sign device CSRs.
      */
-    public static X509Certificate signRawMlDsa44Leaf(Path caP12, String password, byte[] rawPub, String cn)
+    public static X509Certificate signRawMlDsa65Leaf(Path caP12, String password, byte[] rawPub, String cn)
             throws Exception {
-        return SoftwareLeaf.signRawMlDsa44Leaf(caP12, password, rawPub, cn);
+        return SoftwareLeaf.signRawMlDsa65Leaf(caP12, password, rawPub, cn);
     }
 
     public static void writeCertPem(X509Certificate cert, Path path) throws Exception {
@@ -307,7 +417,7 @@ public class CertGenerator {
 
     private static KeyPair generatePqcKeyPair() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", "BC");
-        kpg.initialize(ML_DSA_PARAM, new SecureRandom());
+        kpg.initialize(CA_PARAM, new SecureRandom());
         return kpg.generateKeyPair();
     }
 
@@ -347,6 +457,20 @@ public class CertGenerator {
             fos.write("-----BEGIN CERTIFICATE-----\n".getBytes());
             fos.write(b64.getBytes());
             fos.write("\n-----END CERTIFICATE-----\n".getBytes());
+        }
+    }
+
+    private static void exportPrivateKeyPem(PrivateKey key, String path) throws Exception {
+        File out = new File(path);
+        File parent = out.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        String b64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(key.getEncoded());
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            fos.write("-----BEGIN PRIVATE KEY-----\n".getBytes());
+            fos.write(b64.getBytes());
+            fos.write("\n-----END PRIVATE KEY-----\n".getBytes());
         }
     }
 

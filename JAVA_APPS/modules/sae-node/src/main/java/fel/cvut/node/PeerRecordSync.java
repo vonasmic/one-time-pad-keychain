@@ -63,7 +63,7 @@ public final class PeerRecordSync implements ProvisionSession.Exchange {
         Objects.requireNonNull(uplink, "uplink must not be null");
         ClientRecord.ClientHeader header = clientRecord.getClientHeader();
         QkdPadMaterialFetcher.FetchedKeys fetched =
-                padMaterialFetcher.fetch(header.saeId(), uplink, header.padPlainLen());
+                padMaterialFetcher.fetch(rmiManager.kmeSaeIdOf(header.saeId()), uplink, header.padPlainLen());
         return new Prepared(fetched.keyMaterial(), fetched.keyIds());
     }
 

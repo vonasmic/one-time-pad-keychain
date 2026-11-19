@@ -70,7 +70,7 @@ class NodeCommandsServiceTest {
         store = SaeFixtures.keyStore(SQLITE.peer(), JceAesGcm.mockHsm());
         registry = stateMap.registry();
         qkd = SaeFixtures.mockQkd();
-        service = new NodeCommandsService(SaeFixtures.peerRef(), stateMap, qkd, store);
+        service = new NodeCommandsService(SaeFixtures.peerRef(), stateMap, qkd, store, id -> id);
         asOrigin = AsCaller.bind(ORIGIN_SAE, service);
         asOther = AsCaller.bind(OTHER_SAE, service);
     }
@@ -120,7 +120,7 @@ class NodeCommandsServiceTest {
     void insertWithoutTheCallersLeaseIsRefusedBeforeQkd() throws Exception {
         Qkd014Client strictQkd = mock(Qkd014Client.class);
         NodeCommands origin = AsCaller.bind(ORIGIN_SAE,
-                new NodeCommandsService(SaeFixtures.peerRef(), stateMap, strictQkd, store));
+                new NodeCommandsService(SaeFixtures.peerRef(), stateMap, strictQkd, store, id -> id));
         String token = PairLockRegistry.newToken();
 
         assertThrows(PairLockLostException.class, () -> origin.insert(record(), token));

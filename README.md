@@ -1,5 +1,7 @@
 # One-time-pad keychain
 
+All controlled TLS signing identities and both CAs use ML-DSA-65 (NIST category 3). The device persists a 32-byte seed, keeps its 108 KiB arena and 16 KiB stack, and stores certificates in flash pages 20–21 (16 KiB).
+
 QKD-backed one-time-pad keychain: a TrustZone STM32U535 device stores pads on TROPIC01.
 The device is a TLS client and connects to **two** Java applications over USB CDC:
 **USER** (UserApp: encrypt / decrypt / manage) and **SAE** (SaeNode:

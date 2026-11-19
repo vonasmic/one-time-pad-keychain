@@ -150,10 +150,11 @@ class RmiTlsTwoNodeTest {
             peerRmi = pinned(peerAddress);
             peerRmi.start(new NodeCommandsService(new NodeRef(peerAddress, PEER_SAE), peerMap,
                     new Qkd014Client(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL),
-                    peerStore), tls);
+                    peerStore, id -> id), tls);
 
             RmiManager originRmi = spy(new RmiManager(new Address("127.0.0.1", 1)));
             doAnswer(inv -> originRmi.connect(peerAddress)).when(originRmi).connectBySaeId(PEER_SAE);
+            doAnswer(inv -> PEER_SAE).when(originRmi).kmeSaeIdOf(PEER_SAE);
             AtomicRecordStateMap originMap = SaeFixtures.stateMap(ORIGIN_SAE, SQLITE.origin());
             PairLocks locks = new PairLocks(ORIGIN_SAE, originMap.registry(), originRmi::connectBySaeId);
             PeerRecordSync sync = new PeerRecordSync(SaeFixtures.originRef(), originMap, originRmi,
@@ -218,7 +219,7 @@ class RmiTlsTwoNodeTest {
         return new NodeCommandsService(ref,
                 SaeFixtures.stateMap(PEER_SAE, SQLITE.peer()),
                 SaeFixtures.mockQkd(),
-                SaeFixtures.keyStore(SQLITE.peer(), JceAesGcm.mockHsm()));
+                SaeFixtures.keyStore(SQLITE.peer(), JceAesGcm.mockHsm()), id -> id);
     }
 
     /** Server-side manager whose (shared) TLS identity resolves to the origin SAE. */
@@ -248,7 +249,7 @@ class RmiTlsTwoNodeTest {
 
     private static KeyPair mlDsa() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        kpg.initialize(MLDSAParameterSpec.ml_dsa_65);
         return kpg.generateKeyPair();
     }
 

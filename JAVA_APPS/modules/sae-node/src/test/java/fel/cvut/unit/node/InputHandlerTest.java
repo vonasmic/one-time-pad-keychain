@@ -40,7 +40,7 @@ class InputHandlerTest {
                 List.of());
 
         IOException ex = assertThrows(IOException.class, () -> new InputHandler().selectForUplink(
-                uplink, List.of(new RmiManager.SaeNode("sae-2", "lab")), mock(OperatorConsole.class)));
+                uplink, List.of(new RmiManager.SaeNode("sae-2", "lab", "sae-2")), mock(OperatorConsole.class)));
 
         assertEquals("This device has no peers.", ex.getMessage());
     }
@@ -60,7 +60,7 @@ class InputHandlerTest {
         when(operator.selectTarget(anyList(), anyList()))
                 .thenReturn(new ClientSelector.Selection(peer.hashHex(), "sae-2"));
         return new InputHandler().selectForUplink(
-                uplink, List.of(new RmiManager.SaeNode("sae-2", "lab")), operator);
+                uplink, List.of(new RmiManager.SaeNode("sae-2", "lab", "sae-2")), operator);
     }
 
     private static SeSessionUplink.PeerEntry peer(int padPlain) {

@@ -68,12 +68,12 @@ class KnownPeersTest {
         X509Certificate sae2 = cert("CN=sae-2");
         X509Certificate sae3 = cert("CN=sae-3");
         SaeNodes nodes = SaeNodes.of(List.of(
-                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), KnownPeers.spkiSha384(sae2)),
-                new SaeNodes.Entry("sae-3", "Carol", "Paris", new Address("127.0.0.1", 2030), KnownPeers.spkiSha384(sae3))));
+                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), KnownPeers.spkiSha384(sae2), "sae-2"),
+                new SaeNodes.Entry("sae-3", "Carol", "Paris", new Address("127.0.0.1", 2030), KnownPeers.spkiSha384(sae3), "sae-3")));
         KnownPeers peers = KnownPeers.from("sae-1", nodes);
         assertEquals("sae-1", peers.selfSaeId());
-        assertEquals(Optional.of("sae-2"), peers.saeIdFor(sae2));
-        assertEquals(Optional.of("sae-3"), peers.saeIdFor(sae3));
+        assertEquals(Optional.of(KnownPeers.spkiSha384(sae2)), peers.saeIdFor(sae2), "the caller is the pin");
+        assertEquals(Optional.of(KnownPeers.spkiSha384(sae3)), peers.saeIdFor(sae3));
         assertEquals(Optional.empty(), peers.saeIdFor(cert("CN=sae-3")));
     }
 

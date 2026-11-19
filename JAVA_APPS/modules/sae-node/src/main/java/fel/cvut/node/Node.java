@@ -283,7 +283,7 @@ public class Node implements AutoCloseable {
 
     private void handleProvision(SSLSocket socket, byte[] exporter) throws Exception {
         List<RmiManager.SaeNode> friendlySaeNodes = rmiManager.getKnownSaeNodes().stream()
-                .filter(node -> node != null && !Objects.equals(node.saeId(), selfRef.getNodeId()))
+                .filter(node -> node != null && !Objects.equals(node.pin(), selfRef.getNodeId()))
                 .toList();
         InputHandler.OperatorSelection selection =
                 inputHandler.handleInput(socket, exporter, friendlySaeNodes, operatorConsole);
@@ -630,7 +630,7 @@ public class Node implements AutoCloseable {
      *   <li>{@code SAE_NODES_FILE}    – SAE directory, identical at every site: per SAE its {@code name}
      *       (HSM key + leaf {@code certs/{name}.pem}), {@code location}, advertised {@code hostname},
      *       RMI registry {@code port} and leaf {@code spkiSha384} pin
-     *       ({@code [{"saeId":"sae-2","name":"Bob","location":"Berlin","hostname":"127.0.0.1","port":2020,"spkiSha384":"<hex>"}]}).
+     *       ({@code [{"saeId":"sae-2","name":"Bob","location":"Berlin","hostname":"127.0.0.1","port":2020,"spkiSha384":"<hex>","kmeSaeId":"sae-2"}]}).
      *       Must be a regular file that is not group- or other-writable; the own pin must match the own leaf.</li>
      *   <li>{@code QKD_BASE_URL}              – KME API base URL for {@link Qkd014Client}</li>
      *   <li>{@code QKD_HSM_KEY_ALIAS}         – CryptoServer keystore alias (CertGenerator QuKayDee import)</li>
@@ -708,7 +708,7 @@ public class Node implements AutoCloseable {
             Qkd014Client qkdClient = loadQkdClient(qkdBaseUrl, pqmi);
 
             Address address = self.address();
-            NodeRef selfRef = new NodeRef(address, saeId);
+            NodeRef selfRef = new NodeRef(address, self.spkiSha384()); // the pin is the identity between sites
 
             Node node = new NodeBootstrap(dataSource).create(selfRef, tlsNodeId, directory, qkdClient);
             node.usePqmi(pqmi);

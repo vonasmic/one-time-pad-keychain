@@ -30,22 +30,22 @@ public final class SoftwareLeaf {
     public static final String DEVICE_CLIENT_CN = "native-tls-client";
     public static final String DEVICE_CLIENT_CN_2 = "native-tls-client-2";
 
-    private static final MLDSAParameterSpec ML_DSA_PARAM = MLDSAParameterSpec.ml_dsa_44;
+    private static final MLDSAParameterSpec ML_DSA_PARAM = MLDSAParameterSpec.ml_dsa_65;
 
     private SoftwareLeaf() {
     }
 
     /**
-     * Sign a raw ML-DSA-44 public key with the lab client CA PKCS#12 ({@code alias ca}).
+     * Sign a raw ML-DSA-65 public key with the lab client CA PKCS#12 ({@code alias ca}).
      */
-    public static X509Certificate signRawMlDsa44Leaf(Path caP12, String password, byte[] rawPub, String cn)
+    public static X509Certificate signRawMlDsa65Leaf(Path caP12, String password, byte[] rawPub, String cn)
             throws Exception {
         Objects.requireNonNull(caP12, "caP12");
         Objects.requireNonNull(password, "password");
         Objects.requireNonNull(rawPub, "rawPub");
         Objects.requireNonNull(cn, "cn");
-        if (rawPub.length != 1312) {
-            throw new IllegalArgumentException("ML-DSA-44 public key must be 1312 bytes");
+        if (rawPub.length != 1952) {
+            throw new IllegalArgumentException("ML-DSA-65 public key must be 1952 bytes");
         }
         SoftwareTls.installSoftware();
         KeyStore ks = KeyStore.getInstance("PKCS12", "BC");
@@ -56,6 +56,11 @@ public final class SoftwareLeaf {
         X509Certificate caCert = (X509Certificate) ks.getCertificate("ca");
         if (caPriv == null || caCert == null) {
             throw new IllegalStateException("PKCS#12 " + caP12 + " has no alias 'ca'");
+        }
+        if (!"ML-DSA-65".equalsIgnoreCase(caPriv.getAlgorithm())
+                || !"ML-DSA-65".equalsIgnoreCase(caCert.getPublicKey().getAlgorithm())
+                || !"2.16.840.1.101.3.4.3.18".equals(caCert.getSigAlgOID())) {
+            throw new java.security.GeneralSecurityException("Client CA requires ML-DSA-65 keys and signature");
         }
         KeyFactory kf = KeyFactory.getInstance("ML-DSA", "BC");
         PublicKey pub = kf.generatePublic(new MLDSAPublicKeySpec(ML_DSA_PARAM, rawPub));

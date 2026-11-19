@@ -24,7 +24,7 @@ import java.util.Objects;
 
 /**
  * ETSI GS QKD 014 API client with mTLS. Defaults to {@link SoftwareTls.TlsProfile#CLASSICAL}
- * (prefer TLS 1.3 / ML-KEM-768 / ML-DSA-44, allow TLS 1.2 and classical).
+ * (prefer TLS 1.3 / ML-KEM-768 / ML-DSA-65, allow TLS 1.2 and classical).
  */
 public class Qkd014Client {
 

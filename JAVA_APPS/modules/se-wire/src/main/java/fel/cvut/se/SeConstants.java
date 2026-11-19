@@ -58,15 +58,15 @@ public final class SeConstants {
     /** Peer nickname on MANAGE PEER ADD/REMOVE ({@code SE_NV_PEER_NAME_MAX}). */
     public static final int PEER_NAME_MAX = 16;
     /** FLASH_CREDS DER cap ({@code SE_CREDS_DER_MAX}). */
-    public static final int CREDS_DER_MAX = 4000;
+    public static final int CREDS_DER_MAX = 6000;
     /** MANAGE body cap ({@code SE_MANAGE_BODY_MAX}): u16le + device cert DER. */
     public static final int MANAGE_BODY_MAX = 2 + CREDS_DER_MAX;
     /** MANAGE reply ASCII detail ({@code SE_MANAGE_MSG_MAX}). */
     public static final int MANAGE_MSG_MAX = 160;
     /** Host X25519 pairing key half ({@code SE_NV_PAIRING_KEY_LEN}). */
     public static final int PAIRING_KEY_LEN = 32;
-    /** Raw ML-DSA-44 public key (CLIENT CSR / owner SPKI). */
-    public static final int MLDSA_PUB_LEN = 1312;
+    /** Raw ML-DSA-65 public key (CLIENT CSR / owner SPKI). */
+    public static final int MLDSA_PUB_LEN = 1952;
 
     public static final String SLOT_LABEL = "SE_tropic_qkd_slot_v3";
 

@@ -241,7 +241,7 @@ class PairLocksTest {
     private static NodeCommandsService wrapRelease(NodeCommandsService delegate, Runnable before) {
         return new NodeCommandsService(SaeFixtures.originRef(),
                 SaeFixtures.stateMap(ORIGIN_SAE, SQLITE.origin()), SaeFixtures.mockQkd(),
-                SaeFixtures.keyStore(SQLITE.origin(), JceAesGcm.mockHsm())) {
+                SaeFixtures.keyStore(SQLITE.origin(), JceAesGcm.mockHsm()), id -> id) {
             @Override
             public boolean releasePair(String h1, String h2, String token) throws RemoteException {
                 before.run();

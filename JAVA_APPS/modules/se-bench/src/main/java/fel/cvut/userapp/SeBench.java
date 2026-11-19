@@ -104,6 +104,14 @@ public final class SeBench {
               padwrite   Acts as the SAE: PROVISION, read/verify uplink, ML-KEM seal random pads
                          (SeKemFill), wait for TROPIC_WIPE_FINISHED, write + SE_OK. Each iteration replaces
                          the pads stored on the chip with random benchmark pads (all pads by default).
+                         The device stores at most 8 provisions in its NV log and refuses the next one
+                         ("could not store the keys") until an ENCRYPT or DECRYPT folds that log. When the
+                         encrypt half already has pads, the bench folds the log once before the first
+                         iteration with an untimed 1-byte ENCRYPT (skipped after INIT LAB, which reports
+                         0/0). After every 8th successful padwrite, when another padwrite iteration remains,
+                         it does the same again (SEBENCH_PIN). DECRYPT of that ciphertext is not used: the
+                         reply names an encrypt-half slot, and the decrypt half rejects it (OTP 255).
+                         The time is not a sample. The following padwrite replaces the one encrypt pad used.
 
             Handshake time is measured only by the separate handshake benchmark; the other stages report
             their total time only (no per-stage ".hs" results). encrypt calls ChipService.encrypt and the
@@ -122,8 +130,9 @@ public final class SeBench {
             Environment
               USERAPP_OWNER_P12 / USERAPP_OWNER_CERT / USERAPP_OWNER_KEY, USERAPP_OWNER_P12_PASSWORD
                                          owner TLS identity (same as user-app); PQC_CERTS_DIR for the certs dir
-              SEBENCH_PIN                Tropic PIN (encrypt, initlab); checked at startup with the same
-                                         rule as the user-app prompt (8-16 printable ASCII), never printed
+              SEBENCH_PIN                Tropic PIN (encrypt, initlab, padwrite log refresh); checked at
+                                         startup with the same rule as the user-app prompt (8-16 printable
+                                         ASCII), never printed
               SEBENCH_SAE_P12, SEBENCH_SAE_P12_PASSWORD   SAE TLS identity trusted by the chip (padwrite)
               SEBENCH_SAE_CA_P12         SAE root CA PKCS#12 for padwrite, same as --sae-ca-p12 (relative
                                          paths resolve against the certs dir)
@@ -232,7 +241,8 @@ public final class SeBench {
         }
 
         String pin = null;
-        if (benches.contains(Bench.encrypt) || benches.contains(Bench.initlab) || prep.contains(Bench.initlab)) {
+        if (benches.contains(Bench.encrypt) || benches.contains(Bench.initlab) || prep.contains(Bench.initlab)
+                || benches.contains(Bench.padwrite) || prep.contains(Bench.padwrite)) {
             pin = EnvSecrets.envOrScan("SEBENCH_PIN");
             if (!pinValid(pin)) {
                 System.err.println("SEBENCH_PIN is invalid: the Tropic PIN must be " + SeConstants.PIN_SIZE_MIN
@@ -418,6 +428,7 @@ public final class SeBench {
             case initlab -> initLabOp();
         };
         Result result = new Result(b.name());
+        int provisionFills = 0;
         System.out.println(prep
                 ? "== prep: " + b + " (once, untimed, not recorded)"
                 : "== " + b + " (warm-up " + warmup + ", iterations " + iterations + ")");
@@ -433,6 +444,22 @@ public final class SeBench {
                 result.failed++;
                 stageAborted = true;
                 closeLink();
+                return result;
+            }
+        }
+        if (b == Bench.padwrite) {
+            // A previous fill may already occupy the 8-entry log. Fold it before the first
+            // PROVISION. A chip with no pads (just after INIT LAB) skips this.
+            try {
+                if (storedPadsReady()) {
+                    refreshProvisionTries("pads already stored; untimed ENCRYPT"
+                            + " to fold the NV log (not in the sample)");
+                }
+            } catch (Exception e) {
+                if (prep) {
+                    throw new IOException("prep padwrite provision refresh failed: " + e.getMessage(), e);
+                }
+                abortPadwrite(result, e, "padwrite provision refresh");
                 return result;
             }
         }
@@ -493,6 +520,20 @@ public final class SeBench {
                 result.samples.add(ms);
             }
             System.out.printf(Locale.ROOT, "   %s %.2f ms%n", label, ms);
+            if (b == Bench.padwrite
+                    && needsProvisionRefresh(++provisionFills, i + 1 < iterations)) {
+                try {
+                    refreshProvisionTries(PROVISION_LOG_FILLS
+                            + " provisions stored; untimed ENCRYPT"
+                            + " to fold the NV log (not in the sample)");
+                } catch (Exception e) {
+                    if (prep) {
+                        throw new IOException("prep padwrite provision refresh failed: " + e.getMessage(), e);
+                    }
+                    abortPadwrite(result, e, "padwrite provision refresh");
+                    break;
+                }
+            }
         }
         for (Result extra : b == Bench.initlab ? List.of(ownerReplace) : List.<Result>of()) {
             if (!extra.samples.isEmpty()) {
@@ -599,6 +640,92 @@ public final class SeBench {
         t.setDaemon(true);
         t.start();
         return t;
+    }
+
+    /**
+     * Firmware NV log on page 22 holds this many provisions
+     * ({@code SE_NV_LOG}, 96 bytes each). The next PROVISION is refused
+     * ({@code SE_FAIL 5}) until ENCRYPT or DECRYPT folds the log into the record.
+     */
+    static final int PROVISION_LOG_FILLS = 8;
+    /** One byte, so the refresh uses a single encrypt pad. */
+    static final String PROVISION_REFRESH_PLAINTEXT = "x";
+
+    /** Encrypt half still has pads, so a 1-byte ENCRYPT can fold a leftover provision log. */
+    private boolean storedPadsReady() throws Exception {
+        String status = new ChipService(usb(), ownerCtx()).otpStatus();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("enc=(\\d+)/")
+                .matcher(status == null ? "" : status);
+        if (!m.find()) {
+            throw new IOException("TROPIC OTP STATUS has no enc= field (" + oneLine(status) + ")");
+        }
+        return Long.parseLong(m.group(1)) > 0;
+    }
+
+    private void abortPadwrite(Result result, Exception e, String what) {
+        closeLink();
+        boolean timedOut = false;
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.util.concurrent.TimeoutException) {
+                timedOut = true;
+                break;
+            }
+        }
+        System.out.println("   " + what + " failed: "
+                + (timedOut ? "timed out after " + timeoutSec + " s" : e.getMessage()));
+        result.failed++;
+        System.out.println("   padwrite stopped at its first failure: "
+                + describeFailure(Bench.padwrite, e, timedOut, timeoutSec));
+        System.out.println("   no further padwrite iterations were run");
+        stageAborted = true;
+    }
+
+    /** Another padwrite would be the 9th fill of the open log. */
+    static boolean needsProvisionRefresh(int successfulFills, boolean anotherPadwriteFollows) {
+        return anotherPadwriteFollows
+                && successfulFills > 0
+                && (successfulFills % PROVISION_LOG_FILLS) == 0;
+    }
+
+    /**
+     * Untimed 1-byte ENCRYPT. Advancing the encrypt cursor is a full-page NV write, which
+     * folds the provision log ("Go home and refresh the tries"). DECRYPT of this ciphertext
+     * is refused: the reply's slot is in the encrypt half, and the decrypt half returns
+     * OTP 255. Not part of any sample. Uses {@code --timeout-sec}.
+     */
+    private void refreshProvisionTries(String why) throws Exception {
+        if (pin == null) {
+            throw new IllegalStateException("SEBENCH_PIN was not loaded");
+        }
+        System.out.println("   padwrite: " + why);
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "se-bench-refresh");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            ex.submit(() -> {
+                byte[] reply = new ChipService(usb(), ownerCtx()).encrypt(pin, PROVISION_REFRESH_PLAINTEXT);
+                if (reply == null || reply.length == 0) {
+                    throw new IOException("empty encrypt reply during provision-log refresh");
+                }
+                return null;
+            }).get(timeoutSec, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            closeLink();
+            throw e;
+        } catch (java.util.concurrent.ExecutionException e) {
+            closeLink();
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            if (cause instanceof Exception ex2) {
+                throw ex2;
+            }
+            throw new IOException(cause);
+        } finally {
+            ex.shutdownNow();
+        }
+        System.out.println("   padwrite: provision tries refreshed");
     }
 
     /** SAE side of PROVISION, as in Node.oneProvisionSession, with random pad material. */
@@ -736,7 +863,7 @@ public final class SeBench {
         return saeCtx;
     }
 
-    /** In-memory ML-DSA-44 SAE leaf signed by the SAE root CA; nothing is written to disk. */
+    /** In-memory ML-DSA-65 SAE leaf signed by the SAE root CA; nothing is written to disk. */
     private SSLContext ephemeralSaeCtx() throws Exception {
         char[] caPw = EnvSecrets.envOrScan("SEBENCH_SAE_CA_P12_PASSWORD").toCharArray();
         try {
@@ -744,7 +871,7 @@ public final class SeBench {
             java.security.PrivateKey caKey = (java.security.PrivateKey) caStore.getKey("ca", caPw);
             X509Certificate caCert = (X509Certificate) caStore.getCertificate("ca");
             java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("ML-DSA", "BC");
-            kpg.initialize(org.bouncycastle.jcajce.spec.MLDSAParameterSpec.ml_dsa_44);
+            kpg.initialize(org.bouncycastle.jcajce.spec.MLDSAParameterSpec.ml_dsa_65);
             java.security.KeyPair kp = kpg.generateKeyPair();
             long now = System.currentTimeMillis();
             var builder = new org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(

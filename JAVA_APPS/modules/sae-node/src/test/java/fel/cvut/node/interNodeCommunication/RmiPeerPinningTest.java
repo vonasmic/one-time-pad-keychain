@@ -73,13 +73,13 @@ class RmiPeerPinningTest {
     /** SAE directory: sae-1 (this server) and sae-2 on the lab ports, each with its leaf pin. */
     private static SaeNodes nodes() {
         return SaeNodes.of(List.of(
-                new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010), KnownPeers.spkiSha384(saeA.cert())),
-                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), KnownPeers.spkiSha384(saeB.cert()))));
+                new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010), KnownPeers.spkiSha384(saeA.cert()), "sae-1"),
+                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), KnownPeers.spkiSha384(saeB.cert()), "sae-2")));
     }
 
     @Test
     void pinnedPeerIsBoundAsCallerOnTheReadingThread() throws Exception {
-        assertEquals(Optional.of("sae-2"), callerSeenByServer(saeB));
+        assertEquals(Optional.of(KnownPeers.spkiSha384(saeB.cert())), callerSeenByServer(saeB));
     }
 
     @Test
@@ -120,8 +120,8 @@ class RmiPeerPinningTest {
     @Test
     void endpointsMapToConfiguredSaeIds() {
         SaeNodes nodes = nodes();
-        assertEquals("sae-1", RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 2010));
-        assertEquals("sae-2", RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 42020));
+        assertEquals(KnownPeers.spkiSha384(saeA.cert()), RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 2010));
+        assertEquals(KnownPeers.spkiSha384(saeB.cert()), RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 42020));
         assertNull(RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 9));
         assertNull(RmiManager.expectedSaeIdFor(nodes, "192.0.2.1", 2010));
     }

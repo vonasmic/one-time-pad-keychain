@@ -73,6 +73,83 @@ class NodeTlsSoftwareIdentityTest {
                 () -> SoftwareTls.softwareLeafFromPkcs12(missing, PASSWORD));
     }
 
+    @Test
+    void rejectsLegacyPublicKeyRelabeledWithMlDsa65Oid(@TempDir Path tmp) throws Exception {
+        Fixture fx = Fixture.write(tmp);
+        KeyPair keys = mlDsa(MLDSAParameterSpec.ml_dsa_65);
+        var factory = java.security.KeyFactory.getInstance("ML-DSA", "BC");
+        var badPublic = factory.generatePublic(new org.bouncycastle.jcajce.spec.MLDSAPublicKeySpec(
+                MLDSAParameterSpec.ml_dsa_65, new byte[1312]));
+        X509Certificate malformedCa = selfSignedCa(new KeyPair(badPublic, keys.getPrivate()), "CN=bad-ca");
+        writePem(fx.caPem, malformedCa);
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> SoftwareTls.createContextFromPkcs12(fx.p12, PASSWORD, fx.caPem));
+        org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("raw public key bytes=1312"));
+    }
+
+    @Test
+    void rejectsMlDsa44IdentityBeforeHandshake(@TempDir Path tmp) throws Exception {
+        Fixture fx = Fixture.write(tmp, MLDSAParameterSpec.ml_dsa_44, MLDSAParameterSpec.ml_dsa_44);
+        var pem = assertThrows(IllegalArgumentException.class,
+                () -> SoftwareTls.createContextFromPem(fx.certPem, fx.keyPem, fx.caPem));
+        var p12 = assertThrows(IllegalArgumentException.class,
+                () -> SoftwareTls.createContextFromPkcs12(fx.p12, PASSWORD, fx.caPem));
+        org.junit.jupiter.api.Assertions.assertTrue(pem.getMessage().contains("ML-DSA-65"));
+        org.junit.jupiter.api.Assertions.assertTrue(p12.getMessage().contains("ML-DSA-44"));
+    }
+
+    @Test
+    void rejectsMlDsa65LeafSignedByMlDsa44Ca(@TempDir Path tmp) throws Exception {
+        Fixture fx = Fixture.write(tmp, MLDSAParameterSpec.ml_dsa_44, MLDSAParameterSpec.ml_dsa_65);
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> SoftwareTls.createContextFromPkcs12(fx.p12, PASSWORD, fx.caPem));
+        org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("signature=ML-DSA-44"));
+    }
+
+    @Test
+    void reproducesOriginalAlertWithUnvalidatedMlDsa44Server(@TempDir Path tmp) throws Exception {
+        Fixture old = Fixture.write(Files.createDirectory(tmp.resolve("old")),
+                MLDSAParameterSpec.ml_dsa_44, MLDSAParameterSpec.ml_dsa_44);
+        Fixture current = Fixture.write(Files.createDirectory(tmp.resolve("current")));
+        SSLContext oldContext = unvalidatedContext(old);
+        SSLContext currentContext = unvalidatedContext(current);
+        try (SSLServerSocket server = SoftwareTls.createServerSocket(0, oldContext,
+                SoftwareTls.TlsProfile.PURE_PQC, false, InetAddress.getLoopbackAddress())) {
+            AtomicReference<Throwable> serverFailure = new AtomicReference<>();
+            Thread acceptor = Thread.ofVirtual().start(() -> {
+                try (SSLSocket accepted = (SSLSocket) server.accept()) {
+                    accepted.setSoTimeout(5000);
+                    accepted.startHandshake();
+                } catch (Throwable failure) {
+                    serverFailure.set(failure);
+                }
+            });
+            try (SSLSocket client = (SSLSocket) currentContext.getSocketFactory()
+                    .createSocket("127.0.0.1", server.getLocalPort())) {
+                client.setSSLParameters(SoftwareTls.parameters(SoftwareTls.TlsProfile.PURE_PQC));
+                client.setEnabledCipherSuites(new String[]{"TLS_AES_256_GCM_SHA384"});
+                client.setSoTimeout(5000);
+                assertThrows(IOException.class, client::startHandshake);
+            }
+            acceptor.join(6000);
+            org.junit.jupiter.api.Assertions.assertNotNull(serverFailure.get());
+            org.junit.jupiter.api.Assertions.assertTrue(serverFailure.get().getMessage()
+                    .contains("found no selectable cipher suite among the 1 offered"), serverFailure.get().toString());
+        }
+    }
+
+    /** Reproduce the old loader without bypassing production validation. Test fixtures only. */
+    private static SSLContext unvalidatedContext(Fixture fx) throws Exception {
+        KeyStore identity = TlsStores.loadPkcs12(fx.p12, PASSWORD);
+        var kmf = javax.net.ssl.KeyManagerFactory.getInstance("PKIX", "BCJSSE");
+        kmf.init(identity, PASSWORD);
+        var tmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX", "BCJSSE");
+        tmf.init(TlsStores.trustStoreFromCert(TlsStores.readPemCerts(fx.caPem).get(0), fx.caPem));
+        SSLContext ctx = SSLContext.getInstance("TLSv1.3", "BCJSSE");
+        ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), new java.security.SecureRandom());
+        return ctx;
+    }
+
     private static void handshake(SSLContext serverCtx, SSLContext clientCtx) throws Exception {
         try (SSLServerSocket server = SoftwareTls.createServerSocket(
                 0, serverCtx, SoftwareTls.TlsProfile.PURE_PQC, true, InetAddress.getLoopbackAddress())) {
@@ -107,9 +184,13 @@ class NodeTlsSoftwareIdentityTest {
 
     private record Fixture(Path certPem, Path keyPem, Path caPem, Path p12, X509Certificate leaf) {
         static Fixture write(Path dir) throws Exception {
-            KeyPair caKeys = mlDsa();
+            return write(dir, MLDSAParameterSpec.ml_dsa_65, MLDSAParameterSpec.ml_dsa_65);
+        }
+
+        static Fixture write(Path dir, MLDSAParameterSpec caParam, MLDSAParameterSpec leafParam) throws Exception {
+            KeyPair caKeys = mlDsa(caParam);
             X509Certificate ca = selfSignedCa(caKeys, "CN=software-test-ca");
-            KeyPair leafKeys = mlDsa();
+            KeyPair leafKeys = mlDsa(leafParam);
             X509Certificate leaf = issueLeaf(ca, caKeys.getPrivate(), leafKeys, "CN=otp-user");
 
             Path certPem = dir.resolve("user-cert.pem");
@@ -124,9 +205,9 @@ class NodeTlsSoftwareIdentityTest {
         }
     }
 
-    private static KeyPair mlDsa() throws Exception {
+    private static KeyPair mlDsa(MLDSAParameterSpec parameter) throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        kpg.initialize(parameter);
         return kpg.generateKeyPair();
     }
 

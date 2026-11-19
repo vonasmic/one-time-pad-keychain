@@ -193,8 +193,8 @@ network-wide facts about every SAE, one entry per line:
 
 ```json
 [
-  { "saeId": "sae-1", "name": "Alice", "location": "Prague", "hostname": "127.0.0.1", "port": 2010, "spkiSha384": "<96 hex chars>" },
-  { "saeId": "sae-2", "name": "Bob", "location": "Berlin", "hostname": "127.0.0.1", "port": 2020, "spkiSha384": "<96 hex chars>" }
+  { "saeId": "sae-1", "name": "Alice", "location": "Prague", "hostname": "127.0.0.1", "port": 2010, "spkiSha384": "<96 hex chars>", "kmeSaeId": "sae-1" },
+  { "saeId": "sae-2", "name": "Bob", "location": "Berlin", "hostname": "127.0.0.1", "port": 2020, "spkiSha384": "<96 hex chars>", "kmeSaeId": "sae-2" }
 ]
 ```
 
@@ -206,6 +206,7 @@ network-wide facts about every SAE, one entry per line:
 | `hostname` | Advertised RMI address (`java.rmi.server.hostname`) and the address peers connect to |
 | `port` | RMI registry port; the exported object listens on `port + 40000` |
 | `spkiSha384` | RMI pin: lowercase hex SHA-384 of the leaf certificate's DER SubjectPublicKeyInfo (`KnownPeers`), 96 characters |
+| `kmeSaeId` | SAE ID the KME knows that SAE by: ETSI 014 `slave_SAE_ID` / `master_SAE_ID` in its KME calls |
 
 Every field is required. `saeId`, `name`, `spkiSha384` and `hostname` + `port` must each be
 unique. Every site holds an identical copy, distributed out of band. The pins make the
@@ -231,7 +232,9 @@ changed, and keeps the mode at `0644` or stricter. `scripts/java.sh certgen`, `n
 - Server side (`RmiPeerPinning`): after the mTLS handshake, a peer whose leaf is neither the local
   leaf nor pinned in the SAE directory is disconnected before any RMI byte is read. Client side: the
   server leaf must be pinned and, when the host and port belong to an SAE in the directory, map to that SAE.
-- Caller identity (`RmiCallerContext`) is the SAE ID bound from the pinned TLS peer certificate,
+- Caller identity (`RmiCallerContext`) is the `spkiSha384` pin of the pinned TLS peer certificate
+  (the SAE's identity between sites, also used as lease issuer, lock order and stored issuer and
+  counterpart; `SAE_ID` stays on site for certificates and the KME),
   never a call argument. `NodeCommandsService` refuses calls without it. `lockPair` takes a
   lease in the caller's name; `renewPair` and `releasePair` act only on a lease the caller holds
   with the given token. `insert` requires the record's SAE ID to be the caller and a live lease
@@ -280,8 +283,8 @@ are also used by CertGenerator.
 
 | Use | Profile | Trust |
 | --- | --- | --- |
-| Inter-node RMI | `PURE_PQC` (TLS 1.3 + MLKEM768 + mldsa44) | `certs/ca/root-ca.pem` only, plus the `spkiSha384` pins of the SAE directory |
+| Inter-node RMI | `PURE_PQC` (TLS 1.3 + MLKEM768 + mldsa65 + `TLS_AES_256_GCM_SHA384`) | `certs/ca/root-ca.pem` only, plus the `spkiSha384` pins of the SAE directory |
 | Device `PROVISION` on USB CDC | `PURE_PQC` | `certs/ca/client_ca.pem` only (device certs) |
-| QKD KME mTLS | `CLASSICAL` (prefer TLS 1.3 + MLKEM768 + mldsa44; allow TLS 1.2 + x25519 / classical signatures) | `QKD_TRUSTSTORE_PATH` |
+| QKD KME mTLS | `CLASSICAL` (prefer TLS 1.3 + MLKEM768 + mldsa65; allow TLS 1.2 + x25519 / classical signatures) | `QKD_TRUSTSTORE_PATH` |
 
 Provider routing is documented in the [JAVA_APPS README](../../README.md#tls).

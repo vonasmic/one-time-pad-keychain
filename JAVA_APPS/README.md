@@ -1,5 +1,7 @@
 # JAVA_APPS
 
+The SAE root CA, client CA, SAE/device leaves and owner identity use ML-DSA-65. PURE_PQC offers mldsa65 only; CLASSICAL retains external KME compatibility. PQMI selects ML_DSA_KT_65 (3), which requires verification on the deployed HSM. Software tests use disposable certificates and do not replace operator credentials.
+
 Java applications using **Bouncy Castle JSSE** for the TLS protocol engine, **Utimaco SecurityServer JCE** for classical crypto (SAE / CertGenerator), and **PQMI** for HSM ML-DSA identity signing. **UserApp does not use the HSM.**
 
 The device connects to **two** of these processes over USB CDC: **USER** (UserApp) and **SAE** (SaeNode). UserApp is not an SAE. CDC is framed (`fel.cvut.usb.UsbFrame` in `usb-cdc`): type `0x00` is a console command, type `0x01` is a Secure payload (TLS or the OWNER SET blob). Each app terminates TLS on that stream.
@@ -23,7 +25,7 @@ Application sources live under `modules/<module>/src/` (standard Maven layout). 
 
 ## TLS
 
-- Profiles: `SoftwareTls.TlsProfile.PURE_PQC` (TLS 1.3 + MLKEM768 + mldsa44 only) and `CLASSICAL` (same PQC preferred, then TLS 1.2 + x25519 / classical signatures)
+- Profiles: `SoftwareTls.TlsProfile.PURE_PQC` (TLS 1.3 + MLKEM768 + mldsa65 + `TLS_AES_256_GCM_SHA384` only, the single suite of the token firmware) and `CLASSICAL` (same PQC preferred, then TLS 1.2 + x25519 / classical signatures; BC JSSE default cipher suites)
 - Inter-node RMI uses `PURE_PQC`; its truststore holds only the SAE `root-ca`. Peers are also pinned by leaf SPKI SHA-384 (`spkiSha384` in the SAE directory `SAE_NODES_FILE`, see [SaeNode](modules/sae-node/README.md#sae-directory))
 - Device `PROVISION` uses `PURE_PQC` on USB CDC with the same HSM node identity; its separate truststore holds only `client_ca` (**device** certs). UserApp is a separate TLS server over CDC for `ENCRYPT` / `DECRYPT` / `MANAGE`.
 - QKD KME mTLS uses `CLASSICAL` with CryptoServer HSM keys (`CertGenerator` imports `certs/qkd/*-client.p12` → `QKD_HSM_KEY_ALIAS`); truststore is public KME CA only
@@ -38,13 +40,15 @@ then `installOrdered(...)` so `Security` order is this list, highest priority fi
 | # | Provider                            | Need                                         | How                                                                 |
 | - | ----------------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
 | 1 | `BouncyCastleJsseProvider` (`bctls`) | TLS protocol                                  | helper pinned to BC; alternate = `HsmSigningProvider`               |
-| 2 | Utimaco `CryptoServer` JCE          | Unscoped JCE (AES, KeyGen, …) HSM-first      | one logged-in instance for the JVM lifetime                         |
-| 3 | Bouncy Castle (`bcprov`)            | ML-KEM, verify, PEM/PKCS#12                   | `installOrdered` reseats any pre-existing `BC`                      |
+| 2 | Bouncy Castle (`bcprov`)            | Software JCE: ML-KEM, HKDF, HMAC, verify, PEM/PKCS#12 | `installOrdered` reseats any pre-existing `BC`              |
+| — | Utimaco `CryptoServer` JCE          | HSM keystore, record AES-GCM, classical TLS identity sign | one logged-in instance for the JVM lifetime, passed explicitly (not in `Security`) |
 | — | `HsmSigningProvider`                | TLS identity sign (CryptoServer or PQMI)      | JSSE **alternate** only (not in `Security`); `HsmGate` + audit log  |
+
+Unscoped JCE lookups never reach the HSM; only code that names the CryptoServer instance does.
 
 JSSE tries BC `initSign` first; an HSM private key fails with `InvalidKeyException`, then the
 alternate signs on the HSM. There is no software fallback for TLS identity keys.
-`SoftwareTls.TlsProfile` is a data-driven enum (protocols/named-groups/signature-schemes per
+`SoftwareTls.TlsProfile` is a data-driven enum (protocols/named-groups/signature-schemes/cipher-suites per
 constant), so adding or tuning a cipher profile means editing one enum constant.
 
 ## HSM / PQMI

@@ -74,7 +74,7 @@ public final class NodeBootstrap {
                 recordRetention.retention()
         );
         RmiManager rmiManager = RmiManager.forSelf(directory, selfRef.getNodeId());
-        NodeCommands nodeCommands = new NodeCommandsService(selfRef, stateMap, qkdClient, store);
+        NodeCommands nodeCommands = new NodeCommandsService(selfRef, stateMap, qkdClient, store, directory::kmeSaeIdOf);
 
         return new Node(
                 selfRef,

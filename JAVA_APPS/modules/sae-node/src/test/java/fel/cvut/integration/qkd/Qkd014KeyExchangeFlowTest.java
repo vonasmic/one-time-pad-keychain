@@ -71,11 +71,12 @@ class Qkd014KeyExchangeFlowTest {
         peerMap = SaeFixtures.stateMap(PEER_SAE, SQLITE.peer());
         peerStore = SaeFixtures.keyStore(SQLITE.peer(), JceAesGcm.mockHsm());
         NodeCommandsService peerService = new NodeCommandsService(
-                SaeFixtures.peerRef(), peerMap, peerQkd, peerStore);
+                SaeFixtures.peerRef(), peerMap, peerQkd, peerStore, id -> id);
         RmiManager rmi = mock(RmiManager.class);
         // the peer sees the origin as the authenticated RMI caller (F-01)
         NodeCommands peerAsOrigin = AsCaller.bind(ORIGIN_SAE, peerService);
         when(rmi.connectBySaeId(PEER_SAE)).thenReturn(peerAsOrigin);
+        when(rmi.kmeSaeIdOf(PEER_SAE)).thenReturn(PEER_SAE);
         sync = new PeerRecordSync(SaeFixtures.originRef(), originMap, rmi, originQkd);
         locks = new PairLocks(ORIGIN_SAE, originMap.registry(), saeId -> peerAsOrigin);
     }

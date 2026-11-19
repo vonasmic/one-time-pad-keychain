@@ -44,9 +44,9 @@ import static org.mockito.Mockito.when;
 class ProvisionSessionTest {
 
     private static final List<RmiManager.SaeNode> DIRECTORY = List.of(
-            new RmiManager.SaeNode(ORIGIN_SAE, "Prague"),
-            new RmiManager.SaeNode(PEER_SAE, "Brno"),
-            new RmiManager.SaeNode(OTHER_SAE, "Paris"));
+            new RmiManager.SaeNode(ORIGIN_SAE, "Prague", ORIGIN_SAE),
+            new RmiManager.SaeNode(PEER_SAE, "Brno", PEER_SAE),
+            new RmiManager.SaeNode(OTHER_SAE, "Paris", OTHER_SAE));
     private static final String KEPT = "Existing keys were kept. No keys were sent to the device.";
 
     @RegisterExtension

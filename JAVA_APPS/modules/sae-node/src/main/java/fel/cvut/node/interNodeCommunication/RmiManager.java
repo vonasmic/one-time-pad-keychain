@@ -32,6 +32,13 @@ public class RmiManager {
 
     /** Env: local address the RMI registry and object port bind to (default: own directory entry's hostname). */
     public static final String ENV_BIND = "NODE_RMI_BIND";
+    /**
+     * How long opening a peer RMI connection waits for the next TLS byte.
+     * A registry that accepts and then never speaks fails in this time instead of
+     * blocking the caller. The JRMP call itself is not cut off: the peer's key
+     * insert stays silent while that SAE reads its KME.
+     */
+    public static final int PEER_SILENCE_MS = 5_000;
     private static final int OBJECT_PORT_OFFSET = 40000;
 
     /** JVM-local TLS context for RMI sockets — must not be stored on serializable socket factories. */
@@ -58,7 +65,7 @@ public class RmiManager {
     /**
      * @param bindHost  local address for the registry and object port; {@code null} uses
      *                  {@code myAddress.hostname}
-     * @param selfSaeId local SAE ID, bound as the caller for the node's own leaf
+     * @param selfSaeId pin of the node's own leaf, bound as the caller for that leaf
      * @param saeNodes  SAE directory with the peer pins; {@code null} makes {@link #start} fail closed
      */
     public RmiManager(Address myAddress, String bindHost, String selfSaeId, SaeNodes saeNodes) {
@@ -73,19 +80,26 @@ public class RmiManager {
      * Production wiring: the advertised address (hostname and registry port) is the own entry of
      * {@code directory}; {@value #ENV_BIND} optionally names the local bind address.
      */
-    public static RmiManager forSelf(SaeNodes directory, String saeId) {
-        return forSelf(directory, saeId, System.getenv(ENV_BIND));
+    public static RmiManager forSelf(SaeNodes directory, String pin) {
+        return forSelf(directory, pin, System.getenv(ENV_BIND));
     }
 
-    public static RmiManager forSelf(SaeNodes directory, String saeId, String bindHost) {
+    public static RmiManager forSelf(SaeNodes directory, String pin, String bindHost) {
         Objects.requireNonNull(directory, "directory must not be null");
-        SaeNodes.Entry self = directory.self(saeId);
-        return new RmiManager(self.address(), bindHost, self.saeId(), directory);
+        SaeNodes.Entry self = directory.findByPin(pin).orElseThrow(() -> new IllegalStateException(
+                "spkiSha384 " + pin + " has no entry in the SAE directory (" + SaeNodes.ENV_FILE + ")"));
+        return new RmiManager(self.address(), bindHost, self.spkiSha384(), directory);
     }
 
     /** Own entry of the SAE directory. */
     public SaeNodes.Entry selfEntry() {
-        return saeNodes.self(selfSaeId);
+        return saeNodes.findByPin(selfSaeId).orElseThrow(() -> new IllegalStateException(
+                "spkiSha384 " + selfSaeId + " has no entry in the SAE directory (" + SaeNodes.ENV_FILE + ")"));
+    }
+
+    /** KME-side SAE ID ({@code kmeSaeId}) of the SAE with leaf pin {@code pin}. */
+    public String kmeSaeIdOf(String pin) {
+        return saeNodes.kmeSaeIdOf(pin);
     }
 
     /** Advertised RMI registry address. */
@@ -188,13 +202,15 @@ public class RmiManager {
 
     /** SAE IDs and locations from the SAE directory, for operator menus. */
     public List<SaeNode> getKnownSaeNodes() {
-        return saeNodes.entries().stream().map(e -> new SaeNode(e.saeId(), e.location())).toList();
+        return saeNodes.entries().stream().map(e -> new SaeNode(e.saeId(), e.location(), e.spkiSha384())).toList();
     }
 
-    public record SaeNode(String saeId, String location) {
+    /** {@code pin} identifies the SAE between sites; {@code saeId} and {@code location} are for display. */
+    public record SaeNode(String saeId, String location, String pin) {
         public SaeNode {
             Objects.requireNonNull(saeId, "saeId must not be null");
             Objects.requireNonNull(location, "location must not be null");
+            Objects.requireNonNull(pin, "pin must not be null");
         }
     }
 
@@ -207,7 +223,7 @@ public class RmiManager {
     }
 
     /**
-     * Connects to remote node commands over RMI/TLS using the address from the SAE directory.
+     * Connects to the SAE with leaf pin {@code remoteSaeId} over RMI/TLS using the address from the SAE directory.
      */
     public NodeCommands connectBySaeId(String remoteSaeId)
             throws RemoteException, NotBoundException {
@@ -259,12 +275,12 @@ public class RmiManager {
         return peers;
     }
 
-    /** SAE whose configured registry or object endpoint is {@code host:port}, or null. */
+    /** Pin of the SAE whose configured registry or object endpoint is {@code host:port}, or null. */
     static String expectedSaeIdFor(SaeNodes nodes, String host, int port) {
         for (SaeNodes.Entry e : nodes.entries()) {
             Address a = e.address();
             if (a.hostname.equals(host) && (a.port == port || a.port + OBJECT_PORT_OFFSET == port)) {
-                return e.saeId();
+                return e.spkiSha384();
             }
         }
         return null;
@@ -284,7 +300,8 @@ public class RmiManager {
         @Override
         public Socket createSocket(String host, int port) throws IOException {
             KnownPeers peers = requireInstalledKnownPeers();
-            SSLSocket socket = SoftwareTls.createClientSocket(host, port, requireInstalledTlsContext(), TLS_PROFILE);
+            SSLSocket socket = SoftwareTls.createClientSocket(
+                    host, port, requireInstalledTlsContext(), TLS_PROFILE, PEER_SILENCE_MS);
             RmiPeerPinning.verifyServer(socket, peers, expectedSaeIdFor(requireInstalledSaeNodes(), host, port));
             return socket;
         }
@@ -323,8 +340,8 @@ public class RmiManager {
         if (saeId == null || saeId.isBlank()) {
             throw new IllegalArgumentException("saeId must not be null or blank");
         }
-        return saeNodes.find(saeId)
+        return saeNodes.findByPin(saeId)
                 .map(e -> new Address(e.address()))
-                .orElseThrow(() -> new IllegalArgumentException("Unknown SAE ID: " + saeId));
+                .orElseThrow(() -> new IllegalArgumentException("Unknown SAE pin: " + saeId));
     }
 }

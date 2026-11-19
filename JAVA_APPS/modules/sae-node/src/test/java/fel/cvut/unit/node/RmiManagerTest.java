@@ -25,8 +25,8 @@ class RmiManagerTest {
 
     private static SaeNodes labNodes() {
         return SaeNodes.of(List.of(
-                new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010), PIN_1),
-                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), PIN_2)));
+                new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010), PIN_1, "sae-1"),
+                new SaeNodes.Entry("sae-2", "Bob", "Berlin", new Address("127.0.0.1", 2020), PIN_2, "sae-2")));
     }
 
     @Test
@@ -35,8 +35,8 @@ class RmiManagerTest {
         List<String> ids = manager.getKnownSaeIds();
         assertEquals(List.of("sae-1", "sae-2"), ids);
         List<RmiManager.SaeNode> nodes = manager.getKnownSaeNodes();
-        assertEquals(List.of(new RmiManager.SaeNode("sae-1", "Prague"), new RmiManager.SaeNode("sae-2", "Berlin")), nodes);
-        assertThrows(UnsupportedOperationException.class, () -> nodes.add(new RmiManager.SaeNode("x", "y")));
+        assertEquals(List.of(new RmiManager.SaeNode("sae-1", "Prague", PIN_1), new RmiManager.SaeNode("sae-2", "Berlin", PIN_2)), nodes);
+        assertThrows(UnsupportedOperationException.class, () -> nodes.add(new RmiManager.SaeNode("x", "y", "z")));
         assertThrows(UnsupportedOperationException.class, () -> ids.add("x"));
         assertEquals(List.of(), new RmiManager(new Address("127.0.0.1", 2999)).getKnownSaeNodes());
     }
@@ -91,11 +91,11 @@ class RmiManagerTest {
 
     @Test
     void forSelfTakesAdvertisedAddressFromOwnEntry() {
-        RmiManager manager = RmiManager.forSelf(labNodes(), "sae-2", null);
+        RmiManager manager = RmiManager.forSelf(labNodes(), PIN_2, null);
         assertEquals(new Address("127.0.0.1", 2020), manager.address());
         assertEquals("Bob", manager.selfEntry().name());
         assertEquals("127.0.0.1", manager.bindHost(), "bind defaults to the own entry's hostname");
-        assertEquals("10.0.0.5", RmiManager.forSelf(labNodes(), "sae-2", "10.0.0.5").bindHost());
+        assertEquals("10.0.0.5", RmiManager.forSelf(labNodes(), PIN_2, "10.0.0.5").bindHost());
         IllegalStateException unknown = assertThrows(IllegalStateException.class,
                 () -> RmiManager.forSelf(labNodes(), "sae-9", null));
         assertTrue(unknown.getMessage().contains("sae-9"), unknown.getMessage());

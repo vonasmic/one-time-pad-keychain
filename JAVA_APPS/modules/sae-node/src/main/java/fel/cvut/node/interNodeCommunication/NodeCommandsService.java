@@ -39,11 +39,15 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
     private final Qkd014Client qkdClient;
     private final PairLockRegistry registry;
 
+    /** Maps a caller pin to the SAE ID the KME knows that SAE by. */
+    private final java.util.function.UnaryOperator<String> kmeSaeIdOf;
+
     public NodeCommandsService(
             NodeRef selfRef,
             AtomicRecordStateMap atomicRecordStateMap,
             Qkd014Client qkdClient,
-            SharedKeyMaterialStore sharedKeyMaterialStore
+            SharedKeyMaterialStore sharedKeyMaterialStore,
+            java.util.function.UnaryOperator<String> kmeSaeIdOf
     ) {
         this.selfRef = Objects.requireNonNull(selfRef, "selfRef must not be null");
         this.atomicRecordStateMap = Objects.requireNonNull(atomicRecordStateMap, "atomicRecordStateMap must not be null");
@@ -53,6 +57,7 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
                 "sharedKeyMaterialStore must not be null"
         );
         this.registry = atomicRecordStateMap.registry();
+        this.kmeSaeIdOf = Objects.requireNonNull(kmeSaeIdOf, "kmeSaeIdOf must not be null");
     }
 
     @Override
@@ -116,7 +121,7 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
         }
         List<String> keyMaterial;
         try {
-            KeyContainer keyContainer = qkdClient.getKeyWithKeyIds(caller, clientRecord.getPayload());
+            KeyContainer keyContainer = qkdClient.getKeyWithKeyIds(kmeSaeIdOf.apply(caller), clientRecord.getPayload());
             List<KeyItem> keys = KeyItems.extractKeys(keyContainer);
             keyMaterial = KeyItems.extractKeyMaterial(keys);
         } catch (Qkd014ClientException ex) {

@@ -21,7 +21,7 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Software ML-DSA-44 CA and leaves for PURE_PQC TLS tests (call {@link SoftwareTls#installSoftware()} first). */
+/** Software ML-DSA-65 CA and leaves for PURE_PQC TLS tests (call {@link SoftwareTls#installSoftware()} first). */
 public final class TestPki {
 
     private static final AtomicLong SERIAL = new AtomicLong(1);
@@ -69,7 +69,7 @@ public final class TestPki {
 
     private static KeyPair mlDsa() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        kpg.initialize(MLDSAParameterSpec.ml_dsa_65);
         return kpg.generateKeyPair();
     }
 

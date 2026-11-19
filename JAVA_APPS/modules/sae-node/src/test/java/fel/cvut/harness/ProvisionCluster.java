@@ -76,7 +76,7 @@ public final class ProvisionCluster implements AutoCloseable {
             this.map = SaeFixtures.stateMap(ref.getNodeId(), dataSource);
             this.store = SaeFixtures.keyStore(dataSource, JceAesGcm.mockHsm());
             this.rmi = net.rmiFor(ref.getNodeId());
-            this.service = new NodeCommandsService(ref, map, qkd, store);
+            this.service = new NodeCommandsService(ref, map, qkd, store, id -> id);
             this.locks = new PairLocks(ref.getNodeId(), registry, rmi::connectBySaeId,
                     scheduler, PairLocks.RENEW_INTERVAL);
             net.register(ref.getNodeId(), service);

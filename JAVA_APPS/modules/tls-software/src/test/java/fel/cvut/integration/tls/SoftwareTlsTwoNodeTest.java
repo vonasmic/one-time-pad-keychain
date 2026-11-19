@@ -30,6 +30,7 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Two SAE nodes (sae-1, sae-2) with ML-DSA-44 leaves under one software root CA, talking
+ * Two SAE nodes (sae-1, sae-2) with ML-DSA-65 leaves under one software root CA, talking
  * pure-PQC mutual TLS 1.3 over loopback. Certificates are generated into a temp dir.
  */
 @Tag("integration")
@@ -111,10 +112,10 @@ class SoftwareTlsTwoNodeTest {
     @Test
     void deviceLeafIssuedFromRawKeyAuthenticatesOverWrappedTransport(@TempDir Path dir) throws Exception {
         Pki pki = Pki.create(dir);
-        // Device generates its key "on chip"; only the raw ML-DSA-44 public key leaves it.
+        // Device generates its key "on chip"; only the raw ML-DSA-65 public key leaves it.
         KeyPair device = mlDsa();
         byte[] rawPub = ((MLDSAPublicKey) device.getPublic()).getPublicData();
-        X509Certificate deviceCert = SoftwareLeaf.signRawMlDsa44Leaf(
+        X509Certificate deviceCert = SoftwareLeaf.signRawMlDsa65Leaf(
                 pki.caP12, new String(P12_PASSWORD), rawPub, SoftwareLeaf.DEVICE_CLIENT_CN);
         Path deviceCertPem = dir.resolve("client").resolve("device.pem");
         SoftwareLeaf.writeCertPem(deviceCert, deviceCertPem);
@@ -171,6 +172,42 @@ class SoftwareTlsTwoNodeTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    @Test
+    void handshakeFailsWhenThePeerAcceptsAndSendsNothing(@TempDir Path dir) throws Exception {
+        Pki pki = Pki.create(dir);
+        SSLContext client = SoftwareTls.createContextFromPem(pki.leafPem("sae-1"), pki.keyPem("sae-1"), pki.rootPem);
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread held = new Thread(() -> {
+                try (Socket ignored = server.accept()) {
+                    Thread.sleep(30_000);
+                } catch (Exception ignoredEx) {
+                    // The client is expected to give up while this socket stays open.
+                }
+            }, "silent-peer");
+            held.setDaemon(true);
+            held.start();
+            long start = System.nanoTime();
+            IOException ex = assertThrows(IOException.class, () -> SoftwareTls.createClientSocket(
+                    "127.0.0.1", server.getLocalPort(), client, SoftwareTls.TlsProfile.PURE_PQC, 1_000));
+            long waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            if (waitedMs >= 4_000) {
+                throw new AssertionError("handshake waited " + waitedMs + " ms", ex);
+            }
+            if (!causedByTimeout(ex)) {
+                throw new AssertionError("expected a socket timeout", ex);
+            }
+        }
+    }
+
+    private static boolean causedByTimeout(Throwable ex) {
+        for (Throwable current = ex; current != null; current = current.getCause()) {
+            if (current instanceof SocketTimeoutException) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private record Exchange(String protocol, String serverSawPeer, String clientSawPeer, String reply) {
     }
@@ -292,7 +329,7 @@ class SoftwareTlsTwoNodeTest {
 
     private static KeyPair mlDsa() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        kpg.initialize(MLDSAParameterSpec.ml_dsa_65);
         return kpg.generateKeyPair();
     }
 

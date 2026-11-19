@@ -125,14 +125,14 @@ class HsmSimulatorTest {
     }
 
     @Test
-    void pqmiIdentityKeySignsVerifiablyWithMlDsa44() throws Exception {
+    void pqmiIdentityKeySignsVerifiablyWithMlDsa65() throws Exception {
         Pqmi.KeyRef ref = pqmi.keyRefForNode(NODE);
         pqmi.generateIdentityKey(ref, true);
         assertTrue(pqmi.identityKeyExists(ref));
         assertThrows(Exception.class, () -> pqmi.generateIdentityKey(ref, false),
                 "existing key must not be silently replaced");
         byte[] pk = pqmi.exportPublicKey(ref);
-        assertEquals(1312, pk.length, "raw ML-DSA-44 public key");
+        assertEquals(1952, pk.length, "raw ML-DSA-65 public key");
 
         pqmi.loadIdentityKey(ref);
         byte[] msg = "hsm-signed".getBytes(StandardCharsets.UTF_8);
@@ -150,7 +150,7 @@ class HsmSimulatorTest {
         }
         PublicKey hsmPub = KeyFactory.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME)
                 .generatePublic(new X509EncodedKeySpec(SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(
-                        new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_44, pqmi.exportPublicKey(ref)))
+                        new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_65, pqmi.exportPublicKey(ref)))
                         .getEncoded()));
 
         KeyPair caKeys = mlDsa();
@@ -227,14 +227,14 @@ class HsmSimulatorTest {
 
     private static boolean verify(byte[] rawPk, byte[] msg, byte[] sig) {
         MLDSASigner v = new MLDSASigner();
-        v.init(false, new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_44, rawPk));
+        v.init(false, new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_65, rawPk));
         v.update(msg, 0, msg.length);
         return v.verifySignature(sig);
     }
 
     private static KeyPair mlDsa() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        kpg.initialize(MLDSAParameterSpec.ml_dsa_65);
         return kpg.generateKeyPair();
     }
 

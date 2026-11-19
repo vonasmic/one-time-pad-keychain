@@ -207,7 +207,7 @@ A mock KME (\texttt{MockKme}, \texttt{com.sun.net.httpserver}) implements \textt
 
 \testcase{SoftwareTlsTwoNodeTest.clientRejectsServerFromForeignCa}{passed}{The client rejects a server whose certificate comes from a foreign CA.}
 
-\testcase{SoftwareTlsTwoNodeTest.deviceLeafIssuedFromRawKeyAuthenticatesOverWrappedTransport}{passed}{A leaf issued from a raw ML-DSA-44 key (\texttt{SoftwareLeaf}) authenticates through \texttt{SoftwareTls.wrapServer} over an already open transport.}
+\testcase{SoftwareTlsTwoNodeTest.deviceLeafIssuedFromRawKeyAuthenticatesOverWrappedTransport}{passed}{A leaf issued from a raw ML-DSA-65 key (\texttt{SoftwareLeaf}) authenticates through \texttt{SoftwareTls.wrapServer} over an already open transport.}
 
 \testcase{SoftwareTlsTwoNodeTest.trustStoreHelpersRoundTrip}{passed}{The \texttt{TlsStores} helpers (trust store from a certificate, PKCS12 loading, leaf from PKCS12) return the original certificates.}
 
@@ -280,7 +280,7 @@ Two \texttt{RmiManager} instances run in one JVM over TLS (\texttt{PURE\_PQC}). 
 
 \testcase{HsmSimulatorTest.aesGcmDetectsTamperingAndUnknownAlias}{passed}{A modified ciphertext and a non-existent key alias both throw instead of returning wrong output.}
 
-\testcase{HsmSimulatorTest.pqmiIdentityKeySignsVerifiablyWithMlDsa44}{passed}{PQMI generates an identity key, refuses to overwrite it, exports a 1312\,B public key, and BouncyCastle ML-DSA-44 verifies the HSM signature.}
+\testcase{HsmSimulatorTest.pqmiIdentityKeySignsVerifiablyWithMlDsa65}{not run}{PQMI selects ML-DSA-65 and expects a 1952\,B public key. Verification on the deployed HSM or simulator is required.}
 
 \testcase{HsmSimulatorTest.hsmBackedNodeCompletesPqcHandshakeWithSoftwarePeer}{passed}{\texttt{HsmNodeTls.createContextForNode} with the key in the HSM completes a mutual PQC handshake with a software node.}
 
@@ -684,7 +684,7 @@ USER APP tests cover chip INIT (LAB/PROD), owner auth, PEER ADD pad length, peer
 
 \testcase{PeerCertHashTest.pythonStyleBitStringSkipUnusedBitsByte}{passed}{The BIT STRING's leading unused-bits byte is skipped (\texttt{getBytes()}, not the full DER) before hashing.}
 
-\testcase{PeerCertHashTest.alicePemMatchesEmbedFwCredsRawSpkiLengthWhenPresent}{passed}{Lab \texttt{certs/Alice.pem} has a 1312\,B raw ML-DSA SPKI; the hash is of those bits, not of \texttt{getEncoded()}.}
+\testcase{PeerCertHashTest.mlDsa65PemMatchesFirmwareRawSpkiLength}{passed}{A disposable ML-DSA-65 certificate has a 1952\,B raw SPKI. Its hash covers those bits, not the full encoded SPKI.}
 
 \testcase{ConsoleStyleTest.colorIsMeaningAndCanBeTurnedOff}{passed}{With color off the text stays ``OK''; with color on it is ANSI bold+green with reset.}
 

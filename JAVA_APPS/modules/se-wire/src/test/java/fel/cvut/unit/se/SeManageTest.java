@@ -19,6 +19,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SeManageTest {
 
     @Test
+    void mlDsa65EnrollmentFitsIngestBufferWithoutChangingWireFields() throws Exception {
+        byte[] pw = filled(64, (byte) 'p');
+        byte[] owner = filled(1952, (byte) 1);
+        byte[] ca = filled(6000, (byte) 2);
+        byte[] wire = SeManage.encodeOwnerSet(pw, owner, ca);
+        assertEquals(8021, wire.length);
+        /* Device SE_MANAGE_BUF_MAX and SE_USB_RX_RING_SIZE. */
+        assertTrue(wire.length <= 16384);
+        assertEquals(wire.length, SeManage.ownerSetNeed(wire, wire.length));
+        var decoded = SeManage.decodeOwnerSet(wire);
+        assertArrayEquals(owner, decoded.spki());
+        assertArrayEquals(ca, decoded.saeCa());
+        byte[] certBody = SeManage.encodeDeviceCertBody(ca);
+        assertEquals(6002, certBody.length);
+    }
+
+    @Test
     void ownerSetGoldenEmptyCa() throws Exception {
         byte[] password = "password".getBytes(StandardCharsets.US_ASCII);
         byte[] spki = filled(SeConstants.MLDSA_PUB_LEN, (byte) 0xAA);

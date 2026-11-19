@@ -117,8 +117,7 @@ leftover demux.
 
 - Java 21 and Maven (run from `JAVA_APPS`)
 - Client CA from [CertGenerator](../cert-generator/README.md) (`CERTGEN_CLIENT_CA` → `certs/ca/client_ca.p12` + `.pem`)
-- Owner identity already on disk (CertGenerator does **not** create it):
-  - `certs/user/user.p12` (preferred) or `user-cert.pem` + `user-key.pem`
+- Owner identity from the same CertGenerator run (`certs/user/user.p12`, plus `user-cert.pem` and `user-key.pem`). `USERAPP_OWNER_P12_PASSWORD` is that file's `PKCS12_PASSWORD`. A lone `user.p12` with no PEM pair is left as you placed it.
   - trust: `certs/ca/client_ca.pem` (`SoftwareTls.clientCaPem()`)
   - lab device sign: `certs/ca/client_ca.p12`
 - USB CDC ACM device (default `auto`: scan for USB `0483:5710`, or the only `/dev/ttyACM*`); an explicit `USB_SERIAL_PORT` is opened as given
@@ -175,3 +174,50 @@ OTP framing (`SecureOtp`, `SeBytes`) lives in [se-wire](../se-wire/src/main/java
 Software TLS (`SoftwareTls.createContextFromPem` / `SoftwareTls.createContextFromPkcs12`) lives in
 [tls-software](../tls-software/src/main/java/fel/cvut/tls/).
 Chip verbs: [COMMANDS.md](../../../stm32u535-trustzone-usb/docs/COMMANDS.md).
+
+### ML-DSA-65 identity preflight
+
+The owner private key, its certificate signature and the complete CA chain use
+ML-DSA-65. Software TLS checks this before starting enrollment and reports an
+incompatible identity instead of a late `no selectable cipher suite` alert.
+Changing the TLS cipher suite does not repair an ML-DSA-44 identity. A new
+ML-DSA-65 key is required; re-signing an old public key is insufficient.
+
+A clean lab setup needs fresh root/client CAs, an owner identity, SAE HSM keys
+and freshly enrolled device identities. `CertGenerator` creates the root CA, the
+client CA, the SAE leaves, and the owner key under `certs/user/`. INIT LAB writes
+the device leaf. Existing HSM keys are outside `certs/`:
+select a fresh `HSM_MLDSA_GROUP` consistently for CertGenerator and every SAE,
+rather than assuming a directory rename replaces HSM keys. Keep the old group
+and files until the new setup is verified. `HSM_MLDSA_SPEC` is a key attribute,
+not the ML-DSA parameter-set selector; the code selects `ML_DSA_KT_65`.
+
+CertGenerator's owner leaf is signed by the client CA. The device still
+authenticates the enrolled public key, not the issuer, so a brought-in
+`user.p12` with no PEM pair is also accepted and is not overwritten. From
+`JAVA_APPS`, with a fresh `certs/user/` directory and no existing `user.p12`:
+
+```bash
+mkdir -p certs/user
+keytool -genkeypair -alias user -keyalg ML-DSA-65 -sigalg ML-DSA-65 \
+  -dname CN=otp-user -validity 365 -storetype PKCS12 \
+  -keystore certs/user/user.p12 -providername BC \
+  -providerclass org.bouncycastle.jce.provider.BouncyCastleProvider \
+  -providerpath "$HOME/.m2/repository/org/bouncycastle/bcprov-jdk18on/1.84/bcprov-jdk18on-1.84.jar"
+```
+
+Keytool prompts for the new password; supply that password to the application
+through its normal masked prompt. The preferred owner file is `user/user.p12`.
+An organisation-managed owner can instead use a certificate issued by its
+ML-DSA-65 CA. Confirm `PQC_CERTS_DIR`, `USERAPP_OWNER_P12` (or the PEM fallback),
+`USERAPP_SAE_CA`, `USERAPP_CLIENT_CA_P12` and the device certificate paths point
+to the new material. The classical external KME files in `certs/qkd/` are not
+ML-DSA signing identities for the controlled links and remain reusable.
+
+Rebuild Java, provision the fresh PKI, install the ML-DSA-65 firmware on each
+board using the documented erase-all manufacturing procedure, then run INIT
+LAB. Old NV/device certificates and pins do not survive this clean enrollment.
+A 1952-byte `CLIENT CSR` identifies a 65 device key; a 1312-byte public key is
+not the 65 firmware identity. Do not read the USB device concurrently with a
+running benchmark or kiosk. No automatic key replacement or legacy fallback
+runs as part of TLS context creation.

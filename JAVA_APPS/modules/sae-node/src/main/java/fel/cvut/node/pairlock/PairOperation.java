@@ -43,7 +43,7 @@ public final class PairOperation implements AutoCloseable {
         return token;
     }
 
-    /** SAE locked first (lower ID). */
+    /** SAE locked first (lower SPKI pin). */
     public String firstSaeId() {
         return first.saeId();
     }

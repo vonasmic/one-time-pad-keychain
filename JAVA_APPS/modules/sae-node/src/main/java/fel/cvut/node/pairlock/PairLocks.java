@@ -14,7 +14,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Acquires both pair locks of an operation in a fixed order: the SAE with the lower ID first,
+ * Acquires both pair locks of an operation in a fixed order: the SAE with the lower SPKI pin first,
  * then the higher. When the second lock is refused, the first is released by token and the
  * operation fails at once ({@link PairBusyException}); nobody waits and nobody takes over.
  */
@@ -68,7 +68,7 @@ public final class PairLocks implements AutoCloseable {
     }
 
     /**
-     * Locks the pair on {@code saeA} and {@code saeB} with one fresh token, lower SAE ID first,
+     * Locks the pair on {@code saeA} and {@code saeB} with one fresh token, lower SPKI pin first,
      * and starts renewing both. The hashes are given in this SAE's orientation; the lock key is
      * the sorted pair, so orientation does not matter.
      *

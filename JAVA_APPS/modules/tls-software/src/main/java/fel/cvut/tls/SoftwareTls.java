@@ -12,11 +12,14 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.PrivateKey;
+import fel.cvut.se.SeConstants;
+import org.bouncycastle.jcajce.interfaces.MLDSAPublicKey;
 import java.security.Provider;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -39,14 +42,16 @@ public final class SoftwareTls {
     }
 
     /**
-     * TLS cipher configuration per profile. Arrays are preference order.
+     * TLS cipher configuration per profile. Arrays are preference order. A {@code null}
+     * cipher-suite list leaves the BC JSSE default suites enabled.
      */
     public enum TlsProfile {
+        /** External KME compatibility; cipher suites follow the BC JSSE defaults. */
         CLASSICAL(
                 new String[]{"TLSv1.3", "TLSv1.2"},
                 new String[]{"MLKEM768", "x25519"},
                 new String[]{
-                        "mldsa44",
+                        "mldsa65",
                         "ed25519",
                         "ecdsa_secp256r1_sha256",
                         "ecdsa_secp384r1_sha384",
@@ -60,17 +65,25 @@ public final class SoftwareTls {
                         "rsa_pkcs1_sha256",
                         "rsa_pkcs1_sha384",
                         "rsa_pkcs1_sha512"
-                }),
-        PURE_PQC(new String[]{"TLSv1.3"}, new String[]{"MLKEM768"}, new String[]{"mldsa44"});
+                },
+                null),
+        /** USB token and inter-SAE links; the only suite is the one the token firmware sets. */
+        PURE_PQC(
+                new String[]{"TLSv1.3"},
+                new String[]{"MLKEM768"},
+                new String[]{"mldsa65"},
+                new String[]{"TLS_AES_256_GCM_SHA384"});
 
         private final String[] protocols;
         private final String[] namedGroups;
         private final String[] signatureSchemes;
+        private final String[] cipherSuites;
 
-        TlsProfile(String[] protocols, String[] namedGroups, String[] signatureSchemes) {
+        TlsProfile(String[] protocols, String[] namedGroups, String[] signatureSchemes, String[] cipherSuites) {
             this.protocols = protocols;
             this.namedGroups = namedGroups;
             this.signatureSchemes = signatureSchemes;
+            this.cipherSuites = cipherSuites;
         }
     }
 
@@ -81,6 +94,9 @@ public final class SoftwareTls {
         params.setNamedGroups(profile.namedGroups);
         if (profile.signatureSchemes != null) {
             params.setSignatureSchemes(profile.signatureSchemes);
+        }
+        if (profile.cipherSuites != null) {
+            params.setCipherSuites(profile.cipherSuites);
         }
         return params;
     }
@@ -107,8 +123,31 @@ public final class SoftwareTls {
     public static SSLSocket createClientSocket(
             String host, int port, SSLContext ctx, TlsProfile profile
     ) throws IOException {
+        return createClientSocket(host, port, ctx, profile, 0);
+    }
+
+    /**
+     * @param timeoutMs TCP connect and handshake read deadline, in milliseconds.
+     *                  {@code 0} waits without a deadline. A positive value fails the
+     *                  handshake when the peer accepts and then sends nothing.
+     */
+    public static SSLSocket createClientSocket(
+            String host, int port, SSLContext ctx, TlsProfile profile, int timeoutMs
+    ) throws IOException {
         Objects.requireNonNull(ctx, "ctx must not be null");
-        SSLSocket socket = (SSLSocket) ctx.getSocketFactory().createSocket(host, port);
+        if (timeoutMs < 0) {
+            throw new IllegalArgumentException("timeoutMs");
+        }
+        SSLSocket socket;
+        if (timeoutMs == 0) {
+            socket = (SSLSocket) ctx.getSocketFactory().createSocket(host, port);
+        } else {
+            Socket tcp = new Socket();
+            tcp.connect(new InetSocketAddress(host, port), timeoutMs);
+            tcp.setSoTimeout(timeoutMs);
+            socket = (SSLSocket) ctx.getSocketFactory().createSocket(tcp, host, port, true);
+            socket.setSoTimeout(timeoutMs);
+        }
         socket.setSSLParameters(parameters(profile));
         socket.startHandshake();
         return socket;
@@ -224,6 +263,8 @@ public final class SoftwareTls {
 
     static SSLContext softwareContext(KeyStore identity, char[] password, Path caPem)
             throws Exception {
+        requireMlDsa65Identity(identity, password);
+        requireMlDsa65Certificate(TlsStores.readPemCerts(caPem).get(0), "Trust anchor " + caPem);
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(
                 "PKIX", BouncyCastleJsseProvider.PROVIDER_NAME);
         kmf.init(identity, password);
@@ -233,6 +274,52 @@ public final class SoftwareTls {
         SSLContext ctx = SSLContext.getInstance("TLSv1.3", BouncyCastleJsseProvider.PROVIDER_NAME);
         ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), SecureRandom.getInstanceStrong());
         return ctx;
+    }
+
+    /** Controlled software TLS has no legacy-parameter fallback. Validate before USB enrollment. */
+    private static void requireMlDsa65Identity(KeyStore identity, char[] password) throws Exception {
+        boolean found = false;
+        for (var aliases = identity.aliases(); aliases.hasMoreElements();) {
+            String alias = aliases.nextElement();
+            if (!identity.isKeyEntry(alias)) {
+                continue;
+            }
+            found = true;
+            var key = identity.getKey(alias, password);
+            if (!(key instanceof PrivateKey) || !"ML-DSA-65".equalsIgnoreCase(key.getAlgorithm())) {
+                throw incompatibleIdentity("Private key '" + alias + "'", key == null ? "missing" : key.getAlgorithm());
+            }
+            Certificate[] chain = identity.getCertificateChain(alias);
+            if (chain == null || chain.length == 0) {
+                throw incompatibleIdentity("Certificate chain '" + alias + "'", "missing");
+            }
+            for (int i = 0; i < chain.length; i++) {
+                if (!(chain[i] instanceof X509Certificate cert)) {
+                    throw incompatibleIdentity("Certificate '" + alias + "'[" + i + "]", "not X.509");
+                }
+                requireMlDsa65Certificate(cert, "Certificate '" + alias + "'[" + i + "]");
+            }
+        }
+        if (!found) {
+            throw incompatibleIdentity("TLS identity", "no private-key entry");
+        }
+    }
+
+    private static void requireMlDsa65Certificate(X509Certificate cert, String label) {
+        int rawLength = cert.getPublicKey() instanceof MLDSAPublicKey key ? key.getPublicData().length : -1;
+        if (rawLength != SeConstants.MLDSA_PUB_LEN
+                || !"ML-DSA-65".equalsIgnoreCase(cert.getPublicKey().getAlgorithm())
+                || !"2.16.840.1.101.3.4.3.18".equals(cert.getSigAlgOID())) {
+            throw incompatibleIdentity(label, "key=" + cert.getPublicKey().getAlgorithm()
+                    + ", raw public key bytes=" + rawLength + ", signature=" + cert.getSigAlgName() + " (" + cert.getSigAlgOID() + ")");
+        }
+    }
+
+    private static IllegalArgumentException incompatibleIdentity(String label, String actual) {
+        return new IllegalArgumentException(label + " requires ML-DSA-65 keys and certificate signatures; found "
+                + actual + ". Provision a new ML-DSA-65 owner/SAE key and an all-ML-DSA-65 CA chain, "
+                + "then select that PKCS#12 or PEM identity. Re-signing an ML-DSA-44 key is not sufficient. "
+                + "The device must also run the ML-DSA-65 firmware; no cipher-suite change or legacy fallback applies.");
     }
 
     public static void requireFile(Path path, String label) {

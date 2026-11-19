@@ -42,8 +42,12 @@ public final class SaeNodes {
     private static final int PIN_HEX_LENGTH = 96;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
-    /** One SAE: id, node identity name, operator label, RMI registry address and leaf SPKI pin. */
-    public record Entry(String saeId, String name, String location, Address address, String spkiSha384) {
+    /**
+     * One SAE: id, node identity name, operator label, RMI registry address, leaf SPKI pin and
+     * the SAE ID the KME knows it by (ETSI 014 master/slave SAE ID).
+     */
+    public record Entry(String saeId, String name, String location, Address address, String spkiSha384,
+                        String kmeSaeId) {
         public Entry {
             saeId = requireText(saeId, "saeId");
             name = requireText(name, "name");
@@ -58,6 +62,7 @@ public final class SaeNodes {
             }
             address = new Address(hostname, address.port);
             spkiSha384 = requirePin(spkiSha384);
+            kmeSaeId = requireText(kmeSaeId, "kmeSaeId");
         }
     }
 
@@ -105,7 +110,7 @@ public final class SaeNodes {
                     throw new IllegalArgumentException("port must be 1-65535");
                 }
                 entries.add(new Entry(row.saeId, row.name, row.location,
-                        new Address(Objects.toString(row.hostname, ""), row.port), row.spkiSha384));
+                        new Address(Objects.toString(row.hostname, ""), row.port), row.spkiSha384, row.kmeSaeId));
             } catch (IllegalArgumentException ex) {
                 throw new IllegalArgumentException("Invalid entry " + i + " in " + file + ": " + ex.getMessage(), ex);
             }
@@ -160,6 +165,17 @@ public final class SaeNodes {
         return saeId == null ? Optional.empty() : Optional.ofNullable(bySaeId.get(saeId.trim()));
     }
 
+    /** The SAE with leaf pin {@code pin} (its identity between sites). */
+    public Optional<Entry> findByPin(String pin) {
+        return entries.stream().filter(e -> e.spkiSha384().equals(pin)).findFirst();
+    }
+
+    /** KME-side SAE ID ({@code kmeSaeId}) of the SAE with leaf pin {@code pin}. */
+    public String kmeSaeIdOf(String pin) {
+        return findByPin(pin).map(Entry::kmeSaeId)
+                .orElseThrow(() -> new IllegalArgumentException("No SAE with spkiSha384 " + pin));
+    }
+
     /** The entry of the local SAE; fails with {@link IllegalStateException} when {@code saeId} has none. */
     public Entry self(String saeId) {
         return find(saeId).orElseThrow(() -> new IllegalStateException(
@@ -208,5 +224,6 @@ public final class SaeNodes {
         public String hostname;
         public Integer port;
         public String spkiSha384;
+        public String kmeSaeId;
     }
 }

@@ -1,5 +1,5 @@
 [
-  { "saeId": "sae-1", "name": "Alice", "location": "Prague", "hostname": "127.0.0.1", "port": 2010, "spkiSha384": "8b4de203d2e3dd7382b225141d15da5ffe55a13c5510d50fdf3a919712c0d9be2469e84abe812fc66f5e2e2d6f23e9bc" },
-  { "saeId": "sae-2", "name": "Bob", "location": "Berlin", "hostname": "127.0.0.1", "port": 2020, "spkiSha384": "3e0a0e19c425f27bca0c618d0639f262e86c83c31fc7dbafe844bc7fdc5688d69799f80d8e0c813286a29aed33213234" },
-  { "saeId": "sae-3", "name": "Carol", "location": "Paris", "hostname": "127.0.0.1", "port": 2030, "spkiSha384": "857ae95d6329b43d8604afa27fcd61cae7f39c5d65e95a3fbef7b441464c26d570d7d4471eba3dbfc0764a0007d5273b" }
+  { "saeId": "sae-1", "name": "Alice", "location": "Prague", "hostname": "127.0.0.1", "port": 2010, "spkiSha384": "75d29dd53088b8537c19f3749380b914383b29c1daf885f5205bb1f8d747a243998d628f0812a4b251f9b278e8e202dd", "kmeSaeId": "sae-1" },
+  { "saeId": "sae-2", "name": "Bob", "location": "Berlin", "hostname": "127.0.0.1", "port": 2020, "spkiSha384": "9247deec37b657e6aa8b77d5cd91f4f4c9a58be7d1cf09c199e4c7d24bd9eca0d0edd9c8ee0a191dec6122666f7eaf76", "kmeSaeId": "sae-2" },
+  { "saeId": "sae-3", "name": "Carol", "location": "Paris", "hostname": "127.0.0.1", "port": 2030, "spkiSha384": "c3ef9d606a95dbaf6c4da30d624edaeeaedf4d74d88d00b37c9d83962c4693b92c3060e30796f9b06433cbba66e20ef7", "kmeSaeId": "sae-3" }
 ]

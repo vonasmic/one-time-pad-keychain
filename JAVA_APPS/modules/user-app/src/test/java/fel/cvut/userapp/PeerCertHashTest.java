@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @Tag("unit")
 class PeerCertHashTest {
@@ -103,28 +102,22 @@ class PeerCertHashTest {
     }
 
     @Test
-    void alicePemMatchesEmbedFwCredsRawSpkiLengthWhenPresent() throws Exception {
-        Path alice = alicePem();
-        assumeTrue(Files.isRegularFile(alice), "certs/Alice.pem not in working directory");
-        X509Certificate cert = PeerCertHash.loadCert(alice);
+    void mlDsa65PemMatchesFirmwareRawSpkiLength(@TempDir Path tmp) throws Exception {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", "BC");
+        kpg.initialize(org.bouncycastle.jcajce.spec.MLDSAParameterSpec.ml_dsa_65);
+        KeyPair kp = kpg.generateKeyPair();
+        X500Name name = new X500Name("CN=peer-65");
+        Date now = new Date();
+        var builder = new JcaX509v3CertificateBuilder(name, BigInteger.ONE, now,
+                new Date(now.getTime() + 86_400_000L), name, kp.getPublic());
+        var signer = new JcaContentSignerBuilder("ML-DSA-65").setProvider("BC").build(kp.getPrivate());
+        var cert = new JcaX509CertificateConverter().setProvider("BC").getCertificate(builder.build(signer));
+        Path pem = writePem(tmp.resolve("peer.pem"), cert);
         byte[] bits = PeerCertHash.rawSpkiBits(cert);
-        assertEquals(1312, bits.length);
-        assertEquals(SeBytes.toHex(SeBytes.sha384(bits)), PeerCertHash.hashHex(alice));
-        assertNotEquals(
-                SeBytes.toHex(SeBytes.sha384(cert.getPublicKey().getEncoded())),
-                PeerCertHash.hashHex(alice));
-    }
-
-    private static Path alicePem() {
-        Path dir = Path.of("").toAbsolutePath();
-        for (int i = 0; i < 6 && dir != null; i++) {
-            Path candidate = dir.resolve("certs/Alice.pem");
-            if (Files.isRegularFile(candidate)) {
-                return candidate;
-            }
-            dir = dir.getParent();
-        }
-        return Path.of("certs/Alice.pem");
+        assertEquals(1952, bits.length);
+        assertEquals(SeBytes.toHex(SeBytes.sha384(bits)), PeerCertHash.hashHex(pem));
+        assertNotEquals(SeBytes.toHex(SeBytes.sha384(cert.getPublicKey().getEncoded())),
+                PeerCertHash.hashHex(pem));
     }
 
     private static Path writePem(Path pem, X509Certificate cert) throws Exception {

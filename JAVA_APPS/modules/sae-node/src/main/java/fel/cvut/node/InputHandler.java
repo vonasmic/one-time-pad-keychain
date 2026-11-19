@@ -55,7 +55,8 @@ public class InputHandler {
                 uplink.clientHashHex(),
                 selection.clientId(),
                 List.of(),
-                selection.saeId(),
+                saeNodes.stream().filter(n -> n.saeId().equals(selection.saeId()))
+                        .findFirst().orElseThrow().pin(),
                 negotiated
         );
         return new OperatorSelection(record, uplink);

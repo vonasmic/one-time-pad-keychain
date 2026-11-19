@@ -17,7 +17,6 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyStore;
-import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
 import java.security.PrivateKey;
 import java.security.Provider;
@@ -37,14 +36,14 @@ import java.util.logging.Logger;
 /**
  * JCE/JSSE provider bootstrap, CryptoServer keystore helpers, and HSM signing.
  *
- * <p>Global {@link Security} order is JSSE → software Mac (BC) → CryptoServer → BC. Unscoped
- * {@code Mac.getInstance} must not hit CryptoServer: software HMAC callers (e.g. legacy
- * JDBC SCRAM) use a software {@code SecretKeySpec("HmacSHA256")}, and {@code CryptoServerMac}
- * then fails with {@code / by zero} (never sets {@code blockSize} for non-AES/DES keys). TLS
- * identity signing does not use that list: the JSSE helper is pinned to BC, and {@link HsmSigningProvider} is
- * the JSSE alternate (never registered globally). BC {@code initSign} on an HSM key throws
- * {@link InvalidKeyException}; JSSE then uses the alternate (CryptoServer + {@link HsmGate},
- * or PQMI for ML-DSA).
+ * <p>Global {@link Security} order is BC JSSE → BC. CryptoServer is never registered in
+ * {@link Security}: every HSM operation (keystore, record AES-GCM, classical TLS identity
+ * signing) names the logged-in {@link CryptoServerProvider} instance explicitly, so unscoped
+ * JCE lookups ({@code Mac}, {@code MessageDigest}, {@code SecureRandom}, …) always resolve to
+ * software providers. TLS identity signing uses the JSSE helper pinned to BC with
+ * {@link HsmSigningProvider} as the JSSE alternate (also never registered globally). BC
+ * {@code initSign} on an HSM key throws {@link InvalidKeyException}; JSSE then uses the
+ * alternate (CryptoServer + {@link HsmGate}, or PQMI for ML-DSA).
  */
 final class TlsProviders {
 
@@ -57,8 +56,8 @@ final class TlsProviders {
     }
 
     /**
-     * Registers BC JSSE, BC Mac preference, CryptoServer (HSM-first for other unscoped JCE),
-     * and Bouncy Castle. Idempotent. Does not register the HSM signing shim in {@link Security}.
+     * Logs into CryptoServer for explicit HSM use and registers BC JSSE and Bouncy Castle.
+     * Idempotent. Registers neither CryptoServer nor the HSM signing shim in {@link Security}.
      */
     static void install(Pqmi session) throws Exception {
         Objects.requireNonNull(session, "session must not be null");
@@ -73,13 +72,9 @@ final class TlsProviders {
 
             // Highest priority first:
             //   1. BC JSSE        — TLS engine; helper = BC, alternate = HsmSigningProvider
-            //   2. Software Mac   — BC Mac so unscoped HMAC is not routed to CryptoServer
-            //   3. CryptoServer   — HSM-first for unscoped JCE (AES, KeyGen, …)
-            //   4. Bouncy Castle  — ML-KEM, verify, PEM/PKCS#12
+            //   2. Bouncy Castle  — software JCE: ML-KEM, HKDF, HMAC, verify, PEM/PKCS#12
             installOrdered(List.of(
                     bcJsseWithHsmAlternate(cs, bc),
-                    softwareMacPreferred(bc),
-                    cs,
                     bc));
 
             installed = true;
@@ -105,37 +100,9 @@ final class TlsProviders {
         return cs;
     }
 
-    /**
-     * Advertises only {@code Mac} from BC, ahead of CryptoServer. Explicit
-     * {@code Mac.getInstance(alg, cryptoServer)} still uses the HSM.
-     */
-    private static Provider softwareMacPreferred(Provider bc) {
-        return new SoftwareMacProvider(bc);
-    }
-
-    private static final class SoftwareMacProvider extends Provider {
-        SoftwareMacProvider(Provider bc) {
-            super("SoftwareMac", "1.0",
-                    "BC HMAC so unscoped Mac is not served by CryptoServer");
-            for (Service service : bc.getServices()) {
-                if (!"Mac".equals(service.getType())) {
-                    continue;
-                }
-                Service backend = service;
-                putService(new Service(this, backend.getType(), backend.getAlgorithm(),
-                        backend.getClassName(), null, null) {
-                    @Override
-                    public Object newInstance(Object constructorParameter) throws NoSuchAlgorithmException {
-                        return backend.newInstance(constructorParameter);
-                    }
-                });
-            }
-        }
-    }
-
     private static BouncyCastleJsseProvider bcJsseWithHsmAlternate(CryptoServerProvider cs, Provider bc) {
-        // Pin the default helper to BC. If CryptoServer is first in Security, JSSE would
-        // initSign HSM keys on Ultimaco directly and never call the alternate (no HsmGate).
+        // Pin the default helper to BC so HSM keys are signed only through the alternate
+        // (HsmGate + audit log), independent of the global Security order.
         JcaTlsCryptoProvider crypto = new JcaTlsCryptoProvider()
                 .setProvider(bc)
                 .setAlternateProvider(HsmSigningProvider.jsseAlternate(cs));
@@ -206,7 +173,7 @@ final class TlsProviders {
 
         @Override
         public String getAlgorithm() {
-            return "ML-DSA-44";
+            return "ML-DSA-65";
         }
 
         @Override
@@ -296,7 +263,7 @@ final class TlsProviders {
             return switch (kt) {
                 case "RSA" -> au.contains("RSA");
                 case "EC", "ECDSA" -> au.contains("EC");
-                case "ML-DSA", "MLDSA44", "ML-DSA-44" -> au.contains("ML-DSA") || au.contains("MLDSA");
+                case "ML-DSA", "MLDSA65", "ML-DSA-65" -> au.contains("ML-DSA") || au.contains("MLDSA");
                 default -> false;
             };
         }
@@ -375,7 +342,7 @@ final class TlsProviders {
             byte[] message = buffer.toByteArray();
             try {
                 byte[] signature = pqmi.sign(message);
-                SigningAudit.log("PQMI", "ML-DSA-44", message.length);
+                SigningAudit.log("PQMI", "ML-DSA-65", message.length);
                 return signature;
             } catch (Exception e) {
                 throw new SignatureException("HSM sign failed", e);

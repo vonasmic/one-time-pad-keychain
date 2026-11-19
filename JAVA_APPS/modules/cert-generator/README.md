@@ -1,5 +1,7 @@
 # CertGenerator
 
+Both CA and leaf parameter roles select ML-DSA-65. The software issuer accepts a 1952-byte device public key and requires an ML-DSA-65 client CA key and signature. The device stores its private identity as a 32-byte seed in Secure NV; expanded keys exist only in RAM.
+
 Non-interactive PKI / HSM provisioner for SAE nodes, for **lab use only** (as are the software
 root and client CAs it creates). There is no menu: one run creates anything still missing and
 leaves existing material alone.
@@ -22,25 +24,34 @@ Each run, in order:
 1. **Root CA** (`CERTGEN_ROOT_CA`) — load `certs/ca/{name}.p12` if present, otherwise generate
    a new software ML-DSA CA. Always writes `certs/ca/{name}.pem`.
 2. **Client CA** (`CERTGEN_CLIENT_CA`) — same, also under `certs/ca/`.
-3. **Node identities** (`CERTGEN_NODES`) — for each name:
+3. **Owner identity** — one software ML-DSA-65 key, `CN=otp-user`, signed by the client CA:
+   - missing PEM pair → write `certs/user/user-cert.pem`, `user-key.pem`, and `user.p12`
+     (alias `user`, password `PKCS12_PASSWORD`, chain includes the client CA);
+   - both PEMs present and signed by the current client CA → keep the key and refresh `user.p12`;
+   - both PEMs present but signed by a different client CA → re-issue the cert from the same public key;
+   - an ML-DSA-44 pair is refused (the files stay);
+   - one PEM without the other is an error;
+   - a lone `user.p12` with no PEM pair is left as-is.
+4. **Node identities** (`CERTGEN_NODES`) — for each name:
    - if the PQMI ML-DSA key is missing, generate it **inside the HSM** (non-exportable);
    - if the leaf PEM is missing (or a new key was just created), export the public key and
      issue `certs/{Name}.pem` signed by the root CA.
    - if both the HSM key and PEM already exist, skip — unless the PEM is not signed by the
      current root CA, which re-issues it from the HSM public key.
-4. **QuKayDee SAE keys** — import every `certs/qkd/*-client.p12` whose CryptoServer alias
+5. **QuKayDee SAE keys** — import every `certs/qkd/*-client.p12` whose CryptoServer alias
    is not already present. Those keys are **not** generated in the HSM. If the directory or
    files are absent, this step is skipped. PKCS#12 files are left on disk.
 
 The node process never creates HSM keys. After an HSM reinit, run CertGenerator again.
 
 If the HSM is down (`NO_CONNECTION` / refused / missing `HSM_*` env), the run still
-creates **software** CAs (root + client) and skips node keys and QuKayDee import.
+creates **software** CAs (root + client) and the owner bundle, and skips node keys and QuKayDee import.
 
-Device and user TLS identities (`certs/client/`, `certs/client2/`, `certs/user/`) are
-provisioned by [UserApp](../user-app/README.md) (**INIT LAB** / **INIT PROD**) or an external CA,
-not by CertGenerator. UserApp **INIT LAB** uses `certs/ca/{CERTGEN_CLIENT_CA}.p12` to sign the
-on-chip `CLIENT CSR`; trust at runtime is `certs/ca/{CERTGEN_CLIENT_CA}.pem`.
+Device leaves (`certs/client/`, `certs/client2/`) are written by [UserApp](../user-app/README.md)
+**INIT LAB** from the on-chip key (INIT PROD only dumps the CSR). INIT LAB uses
+`certs/ca/{CERTGEN_CLIENT_CA}.p12` to sign that CSR; trust at runtime is
+`certs/ca/{CERTGEN_CLIENT_CA}.pem`. Both UserApps share `certs/user/`.
+`USERAPP_OWNER_P12_PASSWORD` must match `PKCS12_PASSWORD` for the generated `user.p12`.
 
 ## Source layout
 
@@ -71,7 +82,7 @@ Optional: `CERTGEN_ENV=/path/to/file` selects a different certgen env file.
 
 Already-exported variables override values from the certgen file.
 
-UserApp **INIT LAB** signs the device CSR with `SoftwareLeaf.signRawMlDsa44Leaf` (tls-software, no HSM) and installs it. **INIT PROD** dumps `client-csr.hex` only; after an external CA signs into the device PEM, UserApp **INSERT SIGNED CSR** installs the cert. CertGenerator's own run does **not** read `client-csr.hex`.
+UserApp **INIT LAB** signs the device CSR with `SoftwareLeaf.signRawMlDsa65Leaf` (tls-software, no HSM) and installs it. **INIT PROD** dumps `client-csr.hex` only; after an external CA signs into the device PEM, UserApp **INSERT SIGNED CSR** installs the cert. CertGenerator's own run does **not** read `client-csr.hex`.
 
 QuKayDee PKCS#12 build steps (openssl / keytool) are in [`certs/qkd/README.md`](../../certs/qkd/README.md).
 CertGenerator only imports files that are already there.
@@ -123,8 +134,7 @@ Template: [`env/example/hsm.env.example`](../../env/example/hsm.env.example).
 | --- | --- | --- |
 | Node ML-DSA private keys | HSM (PQMI) | Born in the HSM; only the public key / PEM leave |
 | Root / client CA private keys | `certs/ca/{name}.p12` (`PKCS12_PASSWORD`) | Software PKCS#12 |
-| Device ML-DSA private key | On-chip NV | Not generated here; `CLIENT CSR` is signed by UserApp or an external CA |
-| User ML-DSA private key | `certs/user/` (UserApp / external) | Owner `user.p12` or PEM; not created here |
+| Device ML-DSA-65 seed | On-chip NV (32 B) | Not generated here; INIT LAB signs `CLIENT CSR` into `certs/client/` or `certs/client2/` |
 | QuKayDee SAE private keys | CryptoServer after import | Generated by openssl / QuKayDee scripts, then imported |
 | KME server CA truststore | `certs/qkd/qkd-server-ca.p12` | Public only; not created by CertGenerator |
 
@@ -136,6 +146,8 @@ certs/
     root-ca.p12        root-ca.pem
     client_ca.p12      client_ca.pem
   Alice.pem            Bob.pem  Carol.pem
-  client/              client2/   user/    # UserApp / external CA; not this run
+  user/
+    user-cert.pem      user-key.pem   user.p12
+  client/              client2/       # INIT LAB writes the device leaf here
   qkd/*-client.p12     # imported if present; not deleted
 ```

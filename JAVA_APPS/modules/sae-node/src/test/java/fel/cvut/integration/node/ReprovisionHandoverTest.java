@@ -212,13 +212,21 @@ class ReprovisionHandoverTest {
         assertTrue(origin.pairFree(HASH_1, HASH_2) && peerA.pairFree(HASH_1, HASH_2) && peerB.pairFree(HASH_1, HASH_2));
     }
 
+    /** Origin down before the new share's locks: the session reports it and deletes nothing. */
     @Test
     void unreachableOriginLeavesOldShareIntact() throws Exception {
         String old = establishOriginToPeerA();
         cluster.setUnreachable(origin.id(), true);
-        assertThrows(RemoteException.class, () -> bToOrigin(new ScriptedOperator(true)));
+        ScriptedOperator operator = new ScriptedOperator(true);
+        ProvisionSession.Outcome out = bToOrigin(operator);
+        assertEquals(ProvisionSession.UNREACHABLE_MESSAGE,
+                assertInstanceOf(ProvisionSession.Outcome.InProgress.class, out).operatorMessage());
+        assertTrue(operator.notifies.contains(ProvisionSession.UNREACHABLE_MESSAGE));
+        assertEquals(1, operator.confirms.size(), "no delete prompt while the origin is down");
         assertTrue(peerB.isEmpty());
         assertOldShareIntact(old);
+        assertTrue(origin.pairFree(HASH_1, HASH_2) && peerA.pairFree(HASH_1, HASH_2)
+                && peerB.pairFree(HASH_1, HASH_2));
     }
 
     private ProvisionSession.Outcome bToOrigin(ScriptedOperator operator) throws Exception {

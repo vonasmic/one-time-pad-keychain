@@ -29,8 +29,8 @@ public final class Pqmi implements AutoCloseable {
         T run(CryptoServerCXI cxi, int pqmiMid) throws Exception;
     }
 
-    private static final int ML_DSA_44 =
-            com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_FLAG | com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_44;
+    private static final int ML_DSA_65 =
+            com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_FLAG | com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_65;
     private static final int ADM_MID = 0x087;
     private static final int ADM_LIST_MODULES = 5;
 
@@ -104,7 +104,7 @@ public final class Pqmi implements AutoCloseable {
     public byte[] exportPublicKey(KeyRef ref) throws Exception {
         return withSession((cxi, mid) -> {
             PqmiKeyStore store = new PqmiKeyStore(
-                    com.utimaco.cs2.mdl.pqmi.Pqmi.KEY_GET_PUBLIC_KEY, ML_DSA_44, attributes(ref));
+                    com.utimaco.cs2.mdl.pqmi.Pqmi.KEY_GET_PUBLIC_KEY, ML_DSA_65, attributes(ref));
             if (!store.exec(cxi, mid, com.utimaco.cs2.mdl.pqmi.Pqmi.SFC_KEYSTORE)) {
                 throw new IllegalStateException("PQMI public-key export failed");
             }
@@ -164,7 +164,7 @@ public final class Pqmi implements AutoCloseable {
             throws Exception {
         MLDSA_Sign sign = new MLDSA_Sign();
         sign.key(signingHandle);
-        sign.type(ML_DSA_44);
+        sign.type(ML_DSA_65);
         sign.flags(com.utimaco.cs2.mdl.pqmi.Pqmi.DILITHIUM_MODE_SIG_RAW
                 | com.utimaco.cs2.mdl.pqmi.Pqmi.MODE_PSEUDO_RND);
         sign.msg(message);
@@ -218,7 +218,7 @@ public final class Pqmi implements AutoCloseable {
         MLDSA_KeyGen gen = new MLDSA_KeyGen(cxi);
         gen.flags(com.utimaco.cs2.mdl.pqmi.Pqmi.MODE_PSEUDO_RND
                 | (overwrite ? com.utimaco.cs2.mdl.pqmi.Pqmi.KEY_OVERWRITE : 0));
-        gen.type(ML_DSA_44);
+        gen.type(ML_DSA_65);
         gen.attributes(attributes(ref));
         gen.seed(new byte[0]);
         if (!gen.exec(cxi, pqmiMid, com.utimaco.cs2.mdl.pqmi.Pqmi.SFC_DILITHIUM_KEYGEN)) {
@@ -228,7 +228,7 @@ public final class Pqmi implements AutoCloseable {
 
     private static byte[] loadSigningHandle(int pqmiMid, CryptoServerCXI cxi, KeyRef ref) throws Exception {
         PqmiKeyStore store = new PqmiKeyStore(
-                com.utimaco.cs2.mdl.pqmi.Pqmi.KEY_LOAD_FROM_STORE, ML_DSA_44, attributes(ref));
+                com.utimaco.cs2.mdl.pqmi.Pqmi.KEY_LOAD_FROM_STORE, ML_DSA_65, attributes(ref));
         if (!store.exec(cxi, pqmiMid, com.utimaco.cs2.mdl.pqmi.Pqmi.SFC_KEYSTORE)) {
             throw new IllegalStateException("PQMI key load failed");
         }

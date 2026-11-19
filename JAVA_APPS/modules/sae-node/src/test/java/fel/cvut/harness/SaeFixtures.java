@@ -190,7 +190,7 @@ public final class SaeFixtures {
                 stateMap(selfRef.getNodeId(), dataSource),
                 qkdClient,
                 keyStore(dataSource, hsmAesGcm)
-        );
+        , id -> id);
     }
 
     public static int padPlain() {

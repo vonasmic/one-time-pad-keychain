@@ -624,7 +624,7 @@ final class ChipInit {
         @Override
         public byte[] signLab(Path clientCaP12, String clientCaP12Password, byte[] csrPub, String deviceCn)
                 throws Exception {
-            return SoftwareLeaf.signRawMlDsa44Leaf(
+            return SoftwareLeaf.signRawMlDsa65Leaf(
                     clientCaP12, clientCaP12Password, csrPub, deviceCn).getEncoded();
         }
 

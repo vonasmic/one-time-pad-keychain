@@ -52,7 +52,13 @@ mvn -B -q -pl modules/se-bench exec:java -Dexec.args="--help"
 
 ## State requirements
 
-- The firmware NV record is version 9. Any other version with magic `SENV` is `DEVICE_TAMPERED`.
+All controlled signing identities use ML-DSA-65, including the owner PKCS#12,
+client/SAE CAs, SAE benchmark identity and device certificate. Software TLS
+rejects an old ML-DSA-44 identity before enrollment; it does not flash the board
+or replace existing keys. See the [owner identity preflight and lab
+regeneration](../user-app/README.md#ml-dsa-65-identity-preflight).
+
+- The firmware NV record is version 10. Any other version with magic `SENV` is `DEVICE_TAMPERED`.
   Erase the flash and set the chip up again before benchmarking.
 - `handshake` and `encrypt` need an enrolled chip (INIT LAB done with the same owner identity).
   `encrypt` also needs loaded pads, and it **consumes one pad per iteration**, warm-up included.
@@ -67,7 +73,18 @@ mvn -B -q -pl modules/se-bench exec:java -Dexec.args="--help"
   ended; once the encrypt half's written pads are used, `encrypt` fails with OTP error 1
   (`EXHAUSTED`). No real SAE node holds the other half of those pads, so the pads that were on the
   chip before the run can no longer be used; provision the chip again from the real SAE nodes to use
-  it normally after benchmarking. Device identity, owner, keys and certificates are not touched. It
+  it normally after benchmarking. The firmware NV log holds **8 provisions**; the next `PROVISION`
+  is refused (`SE_FAIL 5`, "could not store the keys … refresh the tries") until `ENCRYPT` or
+  `DECRYPT` folds that log. If `TROPIC OTP STATUS` shows bytes left on the encrypt half, the bench
+  folds the log once before the first iteration with an untimed 1-byte `ENCRYPT` (a chip just reset
+  by `initlab` reports `0/0` and skips this). After every 8th successful padwrite in a stage
+  (warm-up included), when another padwrite iteration is still queued, it does the same again
+  (`ChipService.encrypt`, `SEBENCH_PIN`, bounded by `--timeout-sec`). `DECRYPT` of that ciphertext
+  is not sent: the reply names an encrypt-half slot and the decrypt half answers OTP 255. That time
+  is not a sample. The following padwrite replaces the one encrypt pad used, so a later `encrypt`
+  stage still sees a full fill. A failed refresh stops the stage the same way a failed padwrite does.
+  Device identity,
+  owner, keys and certificates are not touched. It
   needs an SAE identity trusted by the chip: either `SEBENCH_SAE_P12`/`SEBENCH_SAE_P12_PASSWORD`, or
   the SAE root CA PKCS#12 via `--sae-ca-p12 <root-ca.p12>` or `SEBENCH_SAE_CA_P12`. The root CA
   option signs an ephemeral in-memory leaf and writes nothing to disk.
@@ -111,8 +128,9 @@ mvn -B -q -pl modules/se-bench exec:java -Dexec.args="--help"
 `initlab` still stops on a failed OWNER REPLACE. `handshake` keeps counting failures and continues
 (it uses no pad and no PIN).
 
-`SEBENCH_PIN` is checked at startup, before anything is sent to the chip, whenever `encrypt` or
-`initlab` (timed or as prep) will run. The rule is the user-app PIN prompt rule (`SeManage.pinOk`:
+`SEBENCH_PIN` is checked at startup, before anything is sent to the chip, whenever `encrypt`,
+`padwrite` or `initlab` (timed or as prep) will run. `padwrite` needs it for the provision-log
+refresh above. The rule is the user-app PIN prompt rule (`SeManage.pinOk`:
 8-16 printable ASCII). An invalid PIN exits with status 2 and the message
 `SEBENCH_PIN is invalid: ...`. The PIN itself is never printed.
 
@@ -202,7 +220,7 @@ nodes.
 | `USERAPP_OWNER_P12`, `USERAPP_OWNER_P12_PASSWORD` | all | owner TLS identity (PKCS#12) |
 | `USERAPP_OWNER_CERT`, `USERAPP_OWNER_KEY` | all | PEM fallback when the PKCS#12 file is missing |
 | `SEBENCH_SAE_CA_P12`, `SEBENCH_SAE_CA_P12_PASSWORD` | padwrite | SAE root CA PKCS#12 (alias `ca`); `--sae-ca-p12` wins |
-| `SEBENCH_PIN` | encrypt, initlab | Tropic PIN; prompted when unset |
+| `SEBENCH_PIN` | encrypt, initlab, padwrite | Tropic PIN (padwrite uses it to fold the 8-fill NV log); prompted when unset |
 | `USERAPP_DEVICE_CERT`, `USERAPP_SAE_CA`, `USERAPP_CLIENT_CA_P12`, `USERAPP_CLIENT_CA_P12_PASSWORD` | initlab | device cert output path, SAE CA imported by OWNER SET, client CA used for local CSR signing |
 | `SEBENCH_OWNER_PASSWORD` | initlab | the chip's CURRENT owner password: OWNER REPLACE needs it and keeps it (on a never-enrolled chip OWNER SET stores it); prompted when unset |
 

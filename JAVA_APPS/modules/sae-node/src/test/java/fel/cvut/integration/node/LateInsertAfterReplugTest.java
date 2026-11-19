@@ -83,7 +83,7 @@ class LateInsertAfterReplugTest {
         oldMaterial = material((byte) 1);
         newMaterial = material((byte) 2);
         when(qkd.getKeyWithKeyIds(eq(ORIGIN_SAE), eq(NEW_IDS))).thenReturn(keys("new-id", newMaterial));
-        NodeCommandsService service = new NodeCommandsService(SaeFixtures.peerRef(), peerMap, qkd, peerStore);
+        NodeCommandsService service = new NodeCommandsService(SaeFixtures.peerRef(), peerMap, qkd, peerStore, id -> id);
         peerAsOrigin = AsCaller.bind(ORIGIN_SAE, service);
     }
 

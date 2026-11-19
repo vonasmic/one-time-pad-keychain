@@ -48,7 +48,8 @@ public final class KnownPeers {
         Objects.requireNonNull(nodes, "nodes must not be null");
         Map<String, String> bySae = new LinkedHashMap<>();
         for (SaeNodes.Entry e : nodes.entries()) {
-            bySae.put(e.saeId(), e.spkiSha384());
+            // The pin itself is the SAE's identity between sites.
+            bySae.put(e.spkiSha384(), e.spkiSha384());
         }
         return of(selfSaeId, bySae);
     }

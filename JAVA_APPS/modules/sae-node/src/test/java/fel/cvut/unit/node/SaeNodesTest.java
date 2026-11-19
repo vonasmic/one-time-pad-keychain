@@ -38,7 +38,8 @@ class SaeNodesTest {
 
     private static String row(String saeId, String name, String location, String hostname, int port, String pin) {
         return "{ \"saeId\": \"" + saeId + "\", \"name\": \"" + name + "\", \"location\": \"" + location
-                + "\", \"hostname\": \"" + hostname + "\", \"port\": " + port + ", \"spkiSha384\": \"" + pin + "\" }";
+                + "\", \"hostname\": \"" + hostname + "\", \"port\": " + port + ", \"spkiSha384\": \"" + pin
+                + "\", \"kmeSaeId\": \"kme-" + saeId + "\" }";
     }
 
     private static final String SAE_1 = row("sae-1", "Alice", "Prague", "127.0.0.1", 2010, PIN_1);
@@ -66,6 +67,7 @@ class SaeNodesTest {
         assertEquals("Berlin", self.location());
         assertEquals(new Address("127.0.0.1", 2020), self.address());
         assertEquals(PIN_2, self.spkiSha384());
+        assertEquals("kme-sae-2", nodes.kmeSaeIdOf(PIN_2), "the KME gets kmeSaeId, not saeId");
         IllegalStateException missing = assertThrows(IllegalStateException.class, () -> nodes.self("sae-3"));
         assertTrue(missing.getMessage().contains("sae-3"), missing.getMessage());
     }
@@ -73,7 +75,7 @@ class SaeNodesTest {
     @Test
     void rejectsMalformedEntries(@TempDir Path dir) throws Exception {
         List<String> fields = List.of("\"saeId\": \"sae-1\"", "\"name\": \"Alice\"", "\"location\": \"Prague\"",
-                "\"hostname\": \"127.0.0.1\"", "\"port\": 2010", "\"spkiSha384\": \"" + PIN_1 + "\"");
+                "\"hostname\": \"127.0.0.1\"", "\"port\": 2010", "\"spkiSha384\": \"" + PIN_1 + "\"", "\"kmeSaeId\": \"kme-sae-1\"");
         assertEquals(SAE_1, "{ " + String.join(", ", fields) + " }");
         for (int i = 0; i < fields.size(); i++) {
             List<String> rest = new java.util.ArrayList<>(fields);
@@ -151,7 +153,7 @@ class SaeNodesTest {
     void ownPinMustMatchOwnLeaf() throws Exception {
         X509Certificate own = cert("CN=Alice");
         SaeNodes.Entry self = new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010),
-                KnownPeers.spkiSha384(own));
+                KnownPeers.spkiSha384(own), "sae-1");
         assertDoesNotThrow(() -> SaeNodes.requireOwnPin(self, own, "certs/Alice.pem"));
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> SaeNodes.requireOwnPin(self, cert("CN=Alice"), "certs/Alice.pem"));
