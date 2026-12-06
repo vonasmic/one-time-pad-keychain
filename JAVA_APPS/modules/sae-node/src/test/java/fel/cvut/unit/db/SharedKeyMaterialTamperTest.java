@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.Instant;
 import java.util.List;
 
 import static fel.cvut.harness.SaeFixtures.HASH_1;
@@ -95,6 +96,27 @@ class SharedKeyMaterialTamperTest {
     }
 
     @Test
+    void ciphertextCopiedOntoReversedPairIsRejected() throws Exception {
+        persistRecord();
+        List<String> reversedPayload = List.of("gamma");
+        persistRecord(HASH_2, HASH_1, reversedPayload);
+        assertEquals(payload, store.readPayload(HASH_1, HASH_2).orElseThrow());
+        assertEquals(reversedPayload, store.readPayload(HASH_2, HASH_1).orElseThrow());
+
+        copyCiphertextAndIv(HASH_1, HASH_2, HASH_2, HASH_1);
+
+        assertThrows(IOException.class, () -> store.readPayload(HASH_2, HASH_1));
+        assertEquals(payload, store.readPayload(HASH_1, HASH_2).orElseThrow());
+    }
+
+    @Test
+    void changedCreationDateIsRejected() throws Exception {
+        persistRecord();
+        shiftCreationDate(HASH_1, HASH_2);
+        assertThrows(IOException.class, () -> store.readPayload(HASH_1, HASH_2));
+    }
+
+    @Test
     void wrongHsmAliasIsRejected() throws Exception {
         persistRecord();
         try (Connection connection = SQLITE.origin().getConnection();
@@ -108,10 +130,63 @@ class SharedKeyMaterialTamperTest {
     }
 
     private void persistRecord() throws Exception {
-        ClientRecord record = SaeFixtures.record(HASH_1, HASH_2, PEER_SAE, payload);
+        persistRecord(HASH_1, HASH_2, payload);
+    }
+
+    private void persistRecord(String hash1, String hash2, List<String> keyMaterial) throws Exception {
+        ClientRecord record = SaeFixtures.record(hash1, hash2, PEER_SAE, keyMaterial);
         String token = PairLockRegistry.newToken();
-        assertTrue(stateMap.registry().tryAcquire(PairKey.of(HASH_1, HASH_2), PEER_SAE, token));
+        assertTrue(stateMap.registry().tryAcquire(PairKey.of(hash1, hash2), PEER_SAE, token));
         store.writeKeysAvailable(record, PEER_SAE, token);
+    }
+
+    private void copyCiphertextAndIv(String fromHash1, String fromHash2, String toHash1, String toHash2)
+            throws Exception {
+        try (Connection connection = SQLITE.origin().getConnection();
+             PreparedStatement select = connection.prepareStatement(
+                     "SELECT ciphertext, gcm_iv FROM shared_key_material WHERE client_hash1 = ? AND client_hash2 = ?")) {
+            select.setString(1, fromHash1);
+            select.setString(2, fromHash2);
+            byte[] ciphertext;
+            byte[] iv;
+            try (ResultSet resultSet = select.executeQuery()) {
+                assertTrue(resultSet.next());
+                ciphertext = resultSet.getBytes(1);
+                iv = resultSet.getBytes(2);
+            }
+            try (PreparedStatement update = connection.prepareStatement("""
+                    UPDATE shared_key_material
+                    SET ciphertext = ?, gcm_iv = ?
+                    WHERE client_hash1 = ? AND client_hash2 = ?
+                    """)) {
+                update.setBytes(1, ciphertext);
+                update.setBytes(2, iv);
+                update.setString(3, toHash1);
+                update.setString(4, toHash2);
+                assertEquals(1, update.executeUpdate());
+            }
+        }
+    }
+
+    private void shiftCreationDate(String hash1, String hash2) throws Exception {
+        try (Connection connection = SQLITE.origin().getConnection();
+             PreparedStatement select = connection.prepareStatement(
+                     "SELECT date_of_creation FROM client_record_state WHERE client_hash1 = ? AND client_hash2 = ?")) {
+            select.setString(1, hash1);
+            select.setString(2, hash2);
+            String shifted;
+            try (ResultSet resultSet = select.executeQuery()) {
+                assertTrue(resultSet.next());
+                shifted = Instant.parse(resultSet.getString(1)).plusSeconds(1).toString();
+            }
+            try (PreparedStatement update = connection.prepareStatement(
+                    "UPDATE client_record_state SET date_of_creation = ? WHERE client_hash1 = ? AND client_hash2 = ?")) {
+                update.setString(1, shifted);
+                update.setString(2, hash1);
+                update.setString(3, hash2);
+                assertEquals(1, update.executeUpdate());
+            }
+        }
     }
 
     private void tamperBytes(String column) throws Exception {

@@ -22,6 +22,8 @@ import java.util.Optional;
 
 /**
  * Persists shared QKD key material encrypted with HSM AES-256-GCM into {@code shared_key_material}.
+ * The sealed plaintext binds the stored hash order and {@code date_of_creation}; those columns
+ * stay in the clear for the primary key and retention.
  */
 public final class SharedKeyMaterialStore {
 
@@ -89,15 +91,22 @@ public final class SharedKeyMaterialStore {
             throws IOException, PairLockLostException {
         Objects.requireNonNull(issuingSaeId, "issuingSaeId must not be null");
         ClientRecord.ClientHeader header = clientRecord.getClientHeader();
+        Instant created = Instant.now();
+        AtomicRecordStateMap.RecordMetadata metadata = new AtomicRecordStateMap.RecordMetadata(
+                created, AtomicRecordStateMap.RecordAvailability.KEYS_AVAILABLE,
+                issuingSaeId, issuingSaeId, token, header.padPlainLen());
         HsmAesGcm.SealedBlob sealed;
         try {
-            sealed = hsmAesGcm.encrypt(objectMapper.writeValueAsBytes(clientRecord.getPayload()));
+            byte[] payloadJson = objectMapper.writeValueAsBytes(clientRecord.getPayload());
+            byte[] bound = SharedKeyMaterialBinding.encode(
+                    header.clientHash1(),
+                    header.clientHash2(),
+                    metadata.dateOfCreation().toString(),
+                    payloadJson);
+            sealed = hsmAesGcm.encrypt(bound);
         } catch (Exception ex) {
             throw new IOException("Failed to encrypt shared key material", ex);
         }
-        AtomicRecordStateMap.RecordMetadata metadata = new AtomicRecordStateMap.RecordMetadata(
-                Instant.now(), AtomicRecordStateMap.RecordAvailability.KEYS_AVAILABLE,
-                issuingSaeId, issuingSaeId, token, header.padPlainLen());
         try {
             registry.withLease(PairKey.of(header.clientHash1(), header.clientHash2()), issuingSaeId, token,
                     connection -> {
@@ -115,7 +124,8 @@ public final class SharedKeyMaterialStore {
             String clientHash2
     ) throws IOException {
         try {
-            Optional<HsmAesGcm.SealedBlob> sealed;
+            HsmAesGcm.SealedBlob sealed;
+            AtomicRecordStateMap.RecordMetadata metadata;
             try (Connection connection = dataSource.getConnection()) {
                 Optional<AtomicRecordStateMap.RecordMetadata> state =
                         recordStateRepository.findByHashes(connection, clientHash1, clientHash2);
@@ -123,13 +133,20 @@ public final class SharedKeyMaterialStore {
                     // Refuse serving expired or orphaned material (DB replay defense).
                     return Optional.empty();
                 }
-                sealed = repository.findByHashes(connection, clientHash1, clientHash2);
+                Optional<HsmAesGcm.SealedBlob> found =
+                        repository.findByHashes(connection, clientHash1, clientHash2);
+                if (found.isEmpty()) {
+                    return Optional.empty();
+                }
+                metadata = state.get();
+                sealed = found.get();
             }
-            if (sealed.isEmpty()) {
-                return Optional.empty();
+            byte[] plaintext = hsmAesGcm.decrypt(sealed);
+            SharedKeyMaterialBinding.Bound bound = SharedKeyMaterialBinding.decode(plaintext);
+            if (!bound.binds(clientHash1, clientHash2, metadata.dateOfCreation().toString())) {
+                throw new IOException("Failed to read encrypted shared key material");
             }
-            byte[] plaintext = hsmAesGcm.decrypt(sealed.get());
-            List<String> payload = objectMapper.readValue(plaintext, STRING_LIST);
+            List<String> payload = objectMapper.readValue(bound.payloadJson(), STRING_LIST);
             return Optional.of(payload);
         } catch (Exception ex) {
             if (ex instanceof IOException ioException) {
