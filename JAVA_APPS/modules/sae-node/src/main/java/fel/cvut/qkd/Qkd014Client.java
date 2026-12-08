@@ -119,6 +119,9 @@ public class Qkd014Client {
     /**
      * ETSI 014 "Get key with key IDs" — must be called by the <em>slave</em> SAE (mTLS client cert),
      * with {@code masterSaeId} set to the master that requested the keys via {@link #getKey}.
+     * Each batch and the merged list are aligned to {@code keyIds} order. A response that
+     * reorders is accepted only when every requested id is present exactly once; a missing,
+     * duplicate, extra, or blank key fails with HTTP status 400 and no partial list.
      */
     public KeyContainer getKeyWithKeyIds(String masterSaeId, List<String> keyIds) throws Qkd014ClientException {
         validateSaeId(masterSaeId, "masterSaeId");
@@ -126,19 +129,26 @@ public class Qkd014Client {
 
         int maxPerRequest = getStatus(masterSaeId).maxKeysPerRequest();
         if (keyIds.size() <= maxPerRequest) {
-            return fetchDecKeys(masterSaeId, keyIds);
+            KeyContainer batch = fetchDecKeys(masterSaeId, keyIds);
+            List<KeyItem> reconciled = KeyItems.reconcileDecKeysToRequest(keyIds, keysOf(batch));
+            List<KeyItem> ordered = KeyItems.reconcileDecKeysToRequest(keyIds, reconciled);
+            batch.keys = new ArrayList<>(ordered);
+            return batch;
         }
 
-        KeyContainer merged = new KeyContainer();
-        merged.keys = new ArrayList<>(keyIds.size());
+        List<KeyItem> merged = new ArrayList<>(keyIds.size());
         for (int i = 0; i < keyIds.size(); i += maxPerRequest) {
             List<String> chunk = keyIds.subList(i, Math.min(i + maxPerRequest, keyIds.size()));
             KeyContainer batch = fetchDecKeys(masterSaeId, chunk);
-            if (batch.keys != null) {
-                merged.keys.addAll(batch.keys);
-            }
+            merged.addAll(KeyItems.reconcileDecKeysToRequest(chunk, keysOf(batch)));
         }
-        return merged;
+        KeyContainer result = new KeyContainer();
+        result.keys = new ArrayList<>(KeyItems.reconcileDecKeysToRequest(keyIds, merged));
+        return result;
+    }
+
+    private static List<KeyItem> keysOf(KeyContainer container) {
+        return container == null ? null : container.keys;
     }
 
     private KeyContainer fetchDecKeys(String masterSaeId, List<String> keyIds) throws Qkd014ClientException {

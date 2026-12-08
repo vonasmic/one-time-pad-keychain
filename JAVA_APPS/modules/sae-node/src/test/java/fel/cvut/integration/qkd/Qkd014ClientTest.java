@@ -108,6 +108,45 @@ class Qkd014ClientTest {
     }
 
     @Test
+    void getKeyWithKeyIdsRestoresRequestOrderWhenBatchesAreReversed() throws Exception {
+        int maxPerRequest = 2;
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        serveStatus("sae-1", maxPerRequest);
+        server.createContext("/api/v1/keys/sae-1/dec_keys", exchange -> {
+            try {
+                List<String> ids = new ArrayList<>();
+                InputStream body = exchange.getRequestBody();
+                KeyIdsRequest request = new ObjectMapper().readValue(body, KeyIdsRequest.class);
+                if (request.key_IDs != null) {
+                    for (KeyIdEntry entry : request.key_IDs) {
+                        ids.add(entry.key_ID);
+                    }
+                }
+                KeyContainer container = new KeyContainer();
+                container.keys = new ArrayList<>();
+                for (int i = ids.size() - 1; i >= 0; i--) {
+                    KeyItem item = new KeyItem();
+                    item.key_ID = ids.get(i);
+                    item.key = "mat-" + ids.get(i);
+                    container.keys.add(item);
+                }
+                byte[] json = new ObjectMapper().writeValueAsBytes(container);
+                exchange.sendResponseHeaders(200, json.length);
+                exchange.getResponseBody().write(json);
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+
+        List<String> keyIds = List.of("c", "a", "b", "d");
+        KeyContainer result = client().getKeyWithKeyIds("sae-1", keyIds);
+
+        assertEquals(List.of("c", "a", "b", "d"), result.keys.stream().map(item -> item.key_ID).toList());
+        assertEquals(List.of("mat-c", "mat-a", "mat-b", "mat-d"), result.keys.stream().map(item -> item.key).toList());
+    }
+
+    @Test
     void qkdErrorOnDecKeysIsSerializableThroughRemoteException() throws Exception {
         ErrorResponse error = new ErrorResponse();
         error.message = "number of requested keys exceeds max_key_per_request";

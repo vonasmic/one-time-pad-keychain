@@ -156,6 +156,86 @@ class Qkd014ClientErrorPathsTest {
     }
 
     @Test
+    void reorderedDecKeysComeBackInRequestOrder() throws Exception {
+        serveStatusAndDecKeys(8, """
+                {"keys":[
+                  {"key_ID":"a","key":"mat-a"},
+                  {"key_ID":"b","key":"mat-b"},
+                  {"key_ID":"c","key":"mat-c"}
+                ]}
+                """);
+
+        KeyContainer result = client().getKeyWithKeyIds("sae-1", List.of("c", "a", "b"));
+
+        assertEquals(List.of("c", "a", "b"), result.keys.stream().map(item -> item.key_ID).toList());
+        assertEquals(List.of("mat-c", "mat-a", "mat-b"), result.keys.stream().map(item -> item.key).toList());
+    }
+
+    @Test
+    void http200MissingDuplicateOrExtraKeyFailsClosed() throws Exception {
+        serveStatusAndDecKeys(8, """
+                {"keys":[{"key_ID":"a","key":"mat-a"}]}
+                """);
+        Qkd014ClientException missing = assertThrows(Qkd014ClientException.class, () ->
+                client().getKeyWithKeyIds("sae-1", List.of("a", "b")));
+        assertEquals(400, missing.getHttpStatusCode());
+        assertEquals("dec_keys response missing requested key_ID: b", missing.getMessage());
+
+        server.stop(0);
+        serveStatusAndDecKeys(8, """
+                {"keys":[
+                  {"key_ID":"a","key":"mat-a"},
+                  {"key_ID":"a","key":"other"}
+                ]}
+                """);
+        Qkd014ClientException duplicate = assertThrows(Qkd014ClientException.class, () ->
+                client().getKeyWithKeyIds("sae-1", List.of("a", "b")));
+        assertEquals(400, duplicate.getHttpStatusCode());
+        assertEquals("dec_keys response contained duplicate key_ID: a", duplicate.getMessage());
+
+        server.stop(0);
+        serveStatusAndDecKeys(8, """
+                {"keys":[
+                  {"key_ID":"a","key":"mat-a"},
+                  {"key_ID":"b","key":"mat-b"}
+                ]}
+                """);
+        Qkd014ClientException extra = assertThrows(Qkd014ClientException.class, () ->
+                client().getKeyWithKeyIds("sae-1", List.of("a")));
+        assertEquals(400, extra.getHttpStatusCode());
+        assertEquals("dec_keys response contained unexpected key_ID: b", extra.getMessage());
+    }
+
+    @Test
+    void http200BlankKeyDoesNotReturnAPartialList() throws Exception {
+        serveStatusAndDecKeys(8, """
+                {"keys":[{"key_ID":"a","key":" "}]}
+                """);
+        Qkd014ClientException blankMaterial = assertThrows(Qkd014ClientException.class, () ->
+                client().getKeyWithKeyIds("sae-1", List.of("a")));
+        assertEquals(400, blankMaterial.getHttpStatusCode());
+
+        server.stop(0);
+        start();
+        server.createContext("/api/v1/keys/sae-1/status", exchange ->
+                respond(exchange, 200, "{\"max_key_per_request\":1,\"max_key_size\":512}"));
+        server.createContext("/api/v1/keys/sae-1/dec_keys", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery() == null
+                    ? ""
+                    : exchange.getRequestURI().getRawQuery();
+            if (query.contains("key_ID=a")) {
+                respond(exchange, 200, "{\"keys\":[{\"key_ID\":\"a\",\"key\":\"mat-a\"}]}");
+            } else {
+                respond(exchange, 200, "{\"keys\":[]}");
+            }
+        });
+        Qkd014ClientException partial = assertThrows(Qkd014ClientException.class, () ->
+                client().getKeyWithKeyIds("sae-1", List.of("a", "b")));
+        assertEquals(400, partial.getHttpStatusCode());
+        assertEquals("dec_keys response missing requested key_ID: b", partial.getMessage());
+    }
+
+    @Test
     void unreachableServerIsDescribedAsConnectivityProblem() throws Exception {
         int port;
         try (ServerSocket probe = new ServerSocket(0)) {
@@ -172,6 +252,17 @@ class Qkd014ClientErrorPathsTest {
     private void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.start();
+    }
+
+    private void serveStatusAndDecKeys(int maxPerRequest, String decKeysBody) throws IOException {
+        start();
+        server.createContext("/api/v1/keys/sae-1/status", exchange ->
+                respond(exchange, 200,
+                        "{\"max_key_per_request\":" + maxPerRequest + ",\"max_key_size\":512}"));
+        if (decKeysBody != null) {
+            server.createContext("/api/v1/keys/sae-1/dec_keys", exchange ->
+                    respond(exchange, 200, decKeysBody));
+        }
     }
 
     private String baseUrl() {
