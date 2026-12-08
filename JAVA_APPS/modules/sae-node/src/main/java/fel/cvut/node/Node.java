@@ -26,6 +26,7 @@ import fel.cvut.tls.SoftwareTls;
 import fel.cvut.tls.TlsStores;
 import fel.cvut.usb.SeUsbLink;
 import fel.cvut.usb.SeUsbTls;
+import fel.cvut.utimaco.HsmAesGcm;
 import fel.cvut.utimaco.Pqmi;
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -152,6 +153,7 @@ public class Node implements AutoCloseable {
             }
             tlsContext = HsmNodeTls.createContextForNode(pqmi, tlsNodeId);
             deviceTlsContext = HsmNodeTls.createContextForCommandServer(pqmi, tlsNodeId);
+            new HsmAesGcm().requireSharedKey();
             requireOwnPin();
 
             rmiManager.start(nodeCommands, tlsContext);

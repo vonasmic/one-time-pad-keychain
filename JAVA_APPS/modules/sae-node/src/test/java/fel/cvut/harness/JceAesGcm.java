@@ -34,7 +34,6 @@ public final class JceAesGcm {
             when(hsm.keyAlias()).thenReturn(ALIAS);
             when(hsm.encrypt(any())).thenAnswer(invocation -> encrypt(invocation.getArgument(0)));
             when(hsm.decrypt(any())).thenAnswer(invocation -> decrypt(invocation.getArgument(0)));
-            Mockito.doNothing().when(hsm).ensureKey();
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to stub HsmAesGcm", ex);
         }
@@ -53,7 +52,8 @@ public final class JceAesGcm {
     public static byte[] decrypt(HsmAesGcm.SealedBlob sealed) throws Exception {
         sealed.verify();
         if (!ALIAS.equals(sealed.hsmKeyAlias())) {
-            throw new IllegalStateException("HSM key alias does not exist: " + sealed.hsmKeyAlias());
+            throw new IllegalArgumentException(
+                    "Sealed blob key alias " + sealed.hsmKeyAlias() + " does not match " + ALIAS);
         }
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(

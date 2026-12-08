@@ -5,6 +5,7 @@ import fel.cvut.se.SeConstants;
 import fel.cvut.tls.HsmNodeTls;
 import fel.cvut.tls.SoftwareLeaf;
 import fel.cvut.tls.SoftwareTls;
+import fel.cvut.utimaco.HsmAesGcm;
 import fel.cvut.utimaco.HsmGate;
 import fel.cvut.utimaco.Pqmi;
 import org.bouncycastle.asn1.ASN1Encodable;
@@ -49,6 +50,7 @@ import java.util.stream.Stream;
  *   <li>Root CA and client CA (load existing PKCS#12, or create if missing)</li>
  *   <li>Owner leaf: software ML-DSA-65 key under {@code certs/user/}, signed by the client CA</li>
  *   <li>Node leaves: generate missing PQMI ML-DSA keys, issue missing PEMs</li>
+ *   <li>Shared AES-256 key {@code shared-key-aes}: create if absent (never overwrite)</li>
  *   <li>QuKayDee SAE PKCS#12 files under {@code certs/qkd/}: import missing aliases into CryptoServer</li>
  * </ul>
  * Device leaves ({@code certs/client/}, {@code certs/client2/}) come from UserApp INIT LAB
@@ -86,7 +88,7 @@ public class CertGenerator {
                 }
                 warn("[!] HSM not reachable: " + hsmFailureSummary(e));
                 warn("[!] Software-only: root CA, client CA, and owner bundle. "
-                        + "Node HSM keys and QuKayDee import skipped.");
+                        + "Node HSM keys, shared AES key, and QuKayDee import skipped.");
                 if (pqmi != null) {
                     pqmi.close();
                     pqmi = null;
@@ -156,6 +158,7 @@ public class CertGenerator {
             for (String node : config.nodes()) {
                 provisionNodeIdentity(pqmi, rootCa, node, certsDir);
             }
+            provisionSharedAesKey();
         }
 
         provisionOwnerIdentity(clientCa, certsDir);
@@ -168,6 +171,22 @@ public class CertGenerator {
         System.out.println(hsm
                 ? "[SUCCESS] Provision complete."
                 : "[SUCCESS] Software provision complete (HSM steps skipped).");
+    }
+
+    /**
+     * Creates {@link HsmAesGcm#KEY_ALIAS} when it is absent. An existing alias is left in place.
+     */
+    private static void provisionSharedAesKey() throws Exception {
+        HsmAesGcm shared = new HsmAesGcm();
+        System.out.println("-> shared AES key '" + shared.keyAlias() + "'");
+        boolean alreadyPresent = hsmAliasExists(shared.keyAlias());
+        if (alreadyPresent) {
+            System.out.println("   [skip] already present");
+        }
+        shared.provisionSharedKey(false);
+        if (!alreadyPresent) {
+            System.out.println("   [+] AES-256 key generated");
+        }
     }
 
     /**

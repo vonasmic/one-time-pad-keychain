@@ -25,6 +25,7 @@ class HsmLiveNoFallbackTest {
         try (Pqmi pqmi = Pqmi.fromEnvironment()) {
             HsmNodeTls.install(pqmi);
             HsmAesGcm hsm = new HsmAesGcm();
+            hsm.provisionSharedKey(false);
             byte[] plaintext = "sae-hsm-roundtrip".getBytes(StandardCharsets.UTF_8);
             HsmAesGcm.SealedBlob sealed = hsm.encrypt(plaintext);
             assertNotEquals("BC", sealed.hsmKeyAlias());

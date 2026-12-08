@@ -14,7 +14,8 @@ import java.util.Objects;
 
 /**
  * AES-256-GCM encrypt/decrypt via Utimaco CryptoServer JCE.
- * Uses a single HSM-resident AES key (auto-created on first use).
+ * The key under {@link #keyAlias()} is created by {@link #provisionSharedKey(boolean)},
+ * not on encrypt or decrypt.
  */
 public final class HsmAesGcm {
 
@@ -42,9 +43,31 @@ public final class HsmAesGcm {
     }
 
     /**
-     * Ensures an AES-256 key exists in the CryptoServer keystore under {@link #keyAlias()}.
+     * Requires the AES key {@link #keyAlias()} to already exist in the CryptoServer keystore.
+     *
+     * @throws IllegalStateException the alias is missing or is not a {@link SecretKey}
      */
-    public void ensureKey() throws Exception {
+    public void requireSharedKey() throws Exception {
+        HsmGate.run(() -> {
+            Key existing = readKey(keyAlias);
+            if (existing == null) {
+                throw new IllegalStateException("HSM key alias does not exist: " + keyAlias);
+            }
+            if (!(existing instanceof SecretKey)) {
+                throw new IllegalStateException(
+                        "HSM alias exists but is not an AES secret key: " + keyAlias);
+            }
+        });
+    }
+
+    /**
+     * Creates an AES-256 key under {@link #keyAlias()} when it is absent.
+     * An existing secret key is left unchanged. {@code overwrite} must be {@code false}.
+     */
+    public void provisionSharedKey(boolean overwrite) throws Exception {
+        if (overwrite) {
+            throw new IllegalArgumentException("Refusing to overwrite shared HSM key: " + keyAlias);
+        }
         HsmGate.run(() -> {
             CryptoServerProvider cs = HsmNodeTls.requireCryptoServer();
             KeyStore ks = KeyStore.getInstance("CryptoServer", cs);
@@ -65,7 +88,7 @@ public final class HsmAesGcm {
     }
 
     public SealedBlob encrypt(byte[] plaintext) throws Exception {
-        ensureKey();
+        requireSharedKey();
         byte[] iv = new byte[GCM_IV_LENGTH];
         secureRandom.nextBytes(iv);
 
@@ -81,9 +104,13 @@ public final class HsmAesGcm {
 
     public byte[] decrypt(SealedBlob sealed) throws Exception {
         sealed.verify();
+        if (!keyAlias.equals(sealed.hsmKeyAlias())) {
+            throw new IllegalArgumentException(
+                    "Sealed blob key alias " + sealed.hsmKeyAlias() + " does not match " + keyAlias);
+        }
 
         return HsmGate.call(() -> {
-            SecretKey key = loadSecretKey(sealed.hsmKeyAlias());
+            SecretKey key = loadSecretKey(keyAlias);
             CryptoServerProvider cs = HsmNodeTls.requireCryptoServer();
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", cs);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(sealed.gcmTagBits(), sealed.gcmIv()));
@@ -91,11 +118,18 @@ public final class HsmAesGcm {
         });
     }
 
-    private SecretKey loadSecretKey(String alias) throws Exception {
+    private Key readKey(String alias) throws Exception {
         CryptoServerProvider cs = HsmNodeTls.requireCryptoServer();
         KeyStore ks = KeyStore.getInstance("CryptoServer", cs);
         ks.load(null, null);
-        Key key = ks.getKey(alias, null);
+        if (!ks.containsAlias(alias)) {
+            return null;
+        }
+        return ks.getKey(alias, null);
+    }
+
+    private SecretKey loadSecretKey(String alias) throws Exception {
+        Key key = readKey(alias);
         if (key == null) {
             throw new IllegalStateException("HSM key alias does not exist: " + alias);
         }
