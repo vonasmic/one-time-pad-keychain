@@ -282,4 +282,114 @@ class PairLockRegistryTest {
         registry.sweepExpired();
         assertEquals(0, registry.slotCount());
     }
+
+    @Test
+    void renewIsRefusedAfterMaxLifetimeAndAnotherIssuerCanAcquire() throws Exception {
+        String capped = newLeaseHeldToCap();
+        assertFalse(registry.holds(pair, capped));
+        assertTrue(registry.lease(pair).isEmpty());
+        assertEquals(1, registry.slotCount());
+        registry.sweepExpired();
+        assertEquals(0, registry.slotCount(), "a capped lease is swept like an expired one");
+
+        String lost = newLeaseHeldToCap();
+        assertThrows(PairLockLostException.class, () -> registry.withLease(pair, lost, connection -> 0));
+
+        newLeaseHeldToCap();
+        assertEquals(Optional.of(1), registry.withFreePair(pair, connection -> 1));
+        assertEquals(0, registry.slotCount());
+
+        String renewed = newLeaseHeldToCap();
+        assertEquals(1, registry.slotCount());
+        assertFalse(registry.renew(pair, renewed), "renew past the cap clears the lease");
+        assertTrue(registry.lease(pair).isEmpty());
+        assertEquals(0, registry.slotCount());
+
+        String stored = newLeaseHeldToCap();
+        assertEquals(1, registry.slotCount(), "the capped lease is still stored");
+        String other = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, PEER_SAE, other));
+        assertFalse(registry.holds(pair, stored));
+        assertTrue(registry.holds(pair, other));
+        assertEquals(PEER_SAE, registry.lease(pair).orElseThrow().issuerSaeId());
+    }
+
+    @Test
+    void sameIssuerTryAcquireResetsTheMaxLifetime() {
+        String first = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, ORIGIN_SAE, first));
+        long firstAcquired = registry.lease(pair).orElseThrow().acquiredAtNanos();
+        long reacquireAt = firstAcquired + Duration.ofMinutes(20).toNanos();
+        keepSlidingLeaseAlive(first, reacquireAt);
+        clock.set(reacquireAt);
+        assertTrue(registry.holds(pair, first), "still inside the original 30 minutes");
+
+        String second = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, ORIGIN_SAE, second), "same issuer replaces its token");
+        PairLockRegistry.Lease replaced = registry.lease(pair).orElseThrow();
+        assertEquals(second, replaced.token());
+        assertEquals(reacquireAt, replaced.acquiredAtNanos());
+        assertFalse(registry.holds(pair, first));
+
+        long pastOriginalCap = firstAcquired + PairLockRegistry.MAX_LEASE_LIFETIME.toNanos()
+                + Duration.ofMinutes(5).toNanos();
+        keepSlidingLeaseAlive(second, pastOriginalCap);
+        clock.set(pastOriginalCap);
+        assertTrue(registry.holds(pair, second), "the new 30 minutes covers past the original cap");
+        assertTrue(registry.renew(pair, second));
+        assertEquals(reacquireAt, registry.lease(pair).orElseThrow().acquiredAtNanos());
+        assertFalse(registry.tryAcquire(pair, PEER_SAE, PairLockRegistry.newToken()));
+
+        long newCap = reacquireAt + PairLockRegistry.MAX_LEASE_LIFETIME.toNanos();
+        keepSlidingLeaseAlive(second, newCap);
+        clock.set(newCap);
+        assertFalse(registry.renew(pair, second), "the reset cap still ends 30 minutes after the new acquire");
+        assertTrue(registry.tryAcquire(pair, PEER_SAE, PairLockRegistry.newToken()));
+    }
+
+    @Test
+    void renewInsideTheCapExtendsTheSlidingWindow() {
+        String token = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, ORIGIN_SAE, token));
+        long acquired = registry.lease(pair).orElseThrow().acquiredAtNanos();
+        clock.set(acquired + LEASE.toNanos() - 1);
+        assertTrue(registry.renew(pair, token));
+        PairLockRegistry.Lease renewed = registry.lease(pair).orElseThrow();
+        assertEquals(acquired, renewed.acquiredAtNanos(), "renew does not restart the 30-minute cap");
+        assertEquals(clock.get() + LEASE.toNanos(), renewed.expiresAtNanos(),
+                "inside the cap the sliding window is a full five minutes");
+        assertTrue(renewed.expiresAtNanos() < acquired + PairLockRegistry.MAX_LEASE_LIFETIME.toNanos());
+
+        clock.set(renewed.expiresAtNanos() - 1);
+        assertTrue(registry.holds(pair, token));
+        assertFalse(registry.tryAcquire(pair, PEER_SAE, PairLockRegistry.newToken()));
+        clock.set(renewed.expiresAtNanos());
+        assertFalse(registry.holds(pair, token));
+    }
+
+    /**
+     * Acquires {@code pair} and renews until the sliding expiry reaches {@code cap}, then parks
+     * the clock on that cap. The lease is still stored and is no longer live.
+     */
+    private String newLeaseHeldToCap() {
+        String token = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, ORIGIN_SAE, token));
+        long cap = registry.lease(pair).orElseThrow().acquiredAtNanos()
+                + PairLockRegistry.MAX_LEASE_LIFETIME.toNanos();
+        keepSlidingLeaseAlive(token, cap);
+        assertEquals(cap, registry.lease(pair).orElseThrow().expiresAtNanos());
+        assertTrue(registry.holds(pair, token));
+        clock.set(cap);
+        return token;
+    }
+
+    /** Renews until the sliding expiry reaches {@code target}, leaving the clock at the last renewal. */
+    private void keepSlidingLeaseAlive(String token, long target) {
+        while (registry.lease(pair).orElseThrow().expiresAtNanos() < target) {
+            long now = registry.lease(pair).orElseThrow().expiresAtNanos() - 1;
+            assertTrue(now < target);
+            clock.set(now);
+            assertTrue(registry.renew(pair, token), "sliding renewal inside the cap");
+        }
+    }
 }

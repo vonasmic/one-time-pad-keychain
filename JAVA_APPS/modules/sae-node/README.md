@@ -136,9 +136,10 @@ releases the first lock and ends the operation with "Another operation for this
 device pair is in progress on an SAE. Retry later." Nobody waits for a lock. A
 lock is an in-memory lease of 5 minutes keyed by the sorted pair of client
 hashes, with a random 128-bit token and the issuing SAE. The holder renews
-both leases every 60 s while the device transfer runs and synchronously
-before and after each commit step; a failed renewal aborts the operation and
-closes the device session. Every row write and delete runs in one
+both leases every 60 seconds, at most 30 minutes from acquire (reset when the
+same issuer takes the pair again), while the device transfer runs and
+synchronously before and after each commit step; a failed renewal aborts the
+operation and closes the device session. Every row write and delete runs in one
 `BEGIN IMMEDIATE` transaction that checks the token, expiry and issuer of the
 lease. Both locks are released by token, remote first.
 

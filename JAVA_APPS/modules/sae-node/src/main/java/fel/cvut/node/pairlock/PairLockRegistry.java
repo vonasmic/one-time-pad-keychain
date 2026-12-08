@@ -14,8 +14,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 
 /**
- * In-memory pair locks of one SAE. A lease is {issuer SAE, token, expiry}; it lives
- * {@link #LEASE_DURATION} unless renewed.
+ * In-memory pair locks of one SAE. A lease is {issuer SAE, token, expiry, acquired at}; it lives
+ * {@link #LEASE_DURATION} unless renewed, and never longer than {@link #MAX_LEASE_LIFETIME} from
+ * acquire. The same issuer taking the pair again resets that lifetime.
  *
  * <p>Every pair in use has its own {@link Slot}: a {@link ReentrantLock} and the current lease.
  * Acquire, renew, release and the guarded database transactions of {@link #withLease} and
@@ -41,6 +42,9 @@ public final class PairLockRegistry {
 
     public static final Duration LEASE_DURATION = Duration.ofMinutes(5);
 
+    /** Hard cap from acquire. A same-issuer {@link #tryAcquire} starts it over. */
+    public static final Duration MAX_LEASE_LIFETIME = Duration.ofMinutes(30);
+
     /** {@link #sweepExpired()} runs once per this many {@link #tryAcquire} calls. */
     static final int SWEEP_EVERY = 256;
 
@@ -58,9 +62,10 @@ public final class PairLockRegistry {
     private final AtomicInteger acquisitions = new AtomicInteger();
     private final DataSource dataSource;
     private final long leaseNanos;
+    private final long maxLeaseNanos;
     private final LongSupplier nanoClock;
 
-    public record Lease(String issuerSaeId, String token, long expiresAtNanos) {
+    public record Lease(String issuerSaeId, String token, long expiresAtNanos, long acquiredAtNanos) {
     }
 
     @FunctionalInterface
@@ -78,12 +83,22 @@ public final class PairLockRegistry {
     }
 
     public PairLockRegistry(DataSource dataSource, Duration leaseDuration, LongSupplier nanoClock) {
+        this(dataSource, leaseDuration, MAX_LEASE_LIFETIME, nanoClock);
+    }
+
+    public PairLockRegistry(DataSource dataSource, Duration leaseDuration, Duration maxLeaseLifetime,
+            LongSupplier nanoClock) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource must not be null");
         Objects.requireNonNull(leaseDuration, "leaseDuration must not be null");
         if (leaseDuration.isZero() || leaseDuration.isNegative()) {
             throw new IllegalArgumentException("leaseDuration must be positive");
         }
+        Objects.requireNonNull(maxLeaseLifetime, "maxLeaseLifetime must not be null");
+        if (maxLeaseLifetime.isZero() || maxLeaseLifetime.isNegative()) {
+            throw new IllegalArgumentException("maxLeaseLifetime must be positive");
+        }
         this.leaseNanos = leaseDuration.toNanos();
+        this.maxLeaseNanos = maxLeaseLifetime.toNanos();
         this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock must not be null");
     }
 
@@ -95,9 +110,10 @@ public final class PairLockRegistry {
     }
 
     /**
-     * Takes the lease when the pair is free, its lease expired, or the lease belongs to the same
+     * Takes the lease when the pair is free, its lease is not live, or the lease belongs to the same
      * issuer (an issuer runs one session at a time, so its older lease is from an ended attempt;
-     * the token is replaced). Refused otherwise. Waits while a transaction of the same pair runs.
+     * the token is replaced and {@link #MAX_LEASE_LIFETIME} starts again). Refused otherwise.
+     * Waits while a transaction of the same pair runs.
      */
     public boolean tryAcquire(PairKey pair, String issuerSaeId, String token) {
         Objects.requireNonNull(pair, "pair must not be null");
@@ -109,8 +125,8 @@ public final class PairLockRegistry {
         return locked(pair, slot -> {
             Lease current = slot.lease;
             long now = nanoClock.getAsLong();
-            if (current == null || expired(current, now) || current.issuerSaeId().equals(issuerSaeId)) {
-                slot.lease = new Lease(issuerSaeId, token, now + leaseNanos);
+            if (current == null || !live(current, now) || current.issuerSaeId().equals(issuerSaeId)) {
+                slot.lease = new Lease(issuerSaeId, token, now + leaseNanos, now);
                 return true;
             }
             return false;
@@ -118,8 +134,9 @@ public final class PairLockRegistry {
     }
 
     /**
-     * Extends the lease by {@link #LEASE_DURATION} only when {@code token} holds it and it has
-     * not expired. Waits while a transaction of the same pair runs.
+     * Extends the lease by {@link #LEASE_DURATION}, but not past {@link #MAX_LEASE_LIFETIME} from
+     * acquire, only when {@code token} holds a live lease. A lease that is not live is cleared and
+     * the call returns false. Waits while a transaction of the same pair runs.
      */
     public boolean renew(PairKey pair, String token) {
         Objects.requireNonNull(pair, "pair must not be null");
@@ -133,12 +150,13 @@ public final class PairLockRegistry {
                 return false;
             }
             long now = nanoClock.getAsLong();
-            if (expired(current, now)) {
+            if (!live(current, now)) {
                 slot.lease = null;
                 return false;
             }
             if (current.token().equals(token)) {
-                slot.lease = new Lease(current.issuerSaeId(), token, now + leaseNanos);
+                long expiresAt = Math.min(now + leaseNanos, current.acquiredAtNanos() + maxLeaseNanos);
+                slot.lease = new Lease(current.issuerSaeId(), token, expiresAt, current.acquiredAtNanos());
                 return true;
             }
             return false;
@@ -161,7 +179,7 @@ public final class PairLockRegistry {
                 slot.lease = null;
                 return true;
             }
-            if (expired(current, nanoClock.getAsLong())) {
+            if (!live(current, nanoClock.getAsLong())) {
                 slot.lease = null;
             }
             return false;
@@ -171,13 +189,13 @@ public final class PairLockRegistry {
     /** {@code true} when {@code token} holds a live lease on the pair (a snapshot; does not wait). */
     public boolean holds(PairKey pair, String token) {
         Lease lease = currentLease(pair);
-        return lease != null && lease.token().equals(token) && !expired(lease, nanoClock.getAsLong());
+        return lease != null && lease.token().equals(token) && live(lease, nanoClock.getAsLong());
     }
 
     /** The live lease of the pair, if any (a snapshot; does not wait). */
     public Optional<Lease> lease(PairKey pair) {
         Lease lease = currentLease(pair);
-        if (lease == null || expired(lease, nanoClock.getAsLong())) {
+        if (lease == null || !live(lease, nanoClock.getAsLong())) {
             return Optional.empty();
         }
         return Optional.of(lease);
@@ -211,7 +229,7 @@ public final class PairLockRegistry {
         SQLException[] failure = new SQLException[1];
         boolean held = locked(pair, slot -> {
             Lease current = slot.lease;
-            if (current == null || !current.token().equals(token) || expired(current, nanoClock.getAsLong())
+            if (current == null || !current.token().equals(token) || !live(current, nanoClock.getAsLong())
                     || (issuerSaeId != null && !current.issuerSaeId().equals(issuerSaeId))) {
                 return false;
             }
@@ -246,7 +264,7 @@ public final class PairLockRegistry {
         Object[] result = new Object[1];
         boolean ran = locked(pair, slot -> {
             Lease current = slot.lease;
-            if (current != null && !expired(current, nanoClock.getAsLong())) {
+            if (current != null && live(current, nanoClock.getAsLong())) {
                 return false;
             }
             slot.lease = null;
@@ -261,13 +279,13 @@ public final class PairLockRegistry {
         return Optional.ofNullable(typed);
     }
 
-    /** Drops the slots of pairs nobody uses whose lease has expired. Never waits on a pair lock. */
+    /** Drops the slots of pairs nobody uses whose lease is not live. Never waits on a pair lock. */
     public void sweepExpired() {
         long now = nanoClock.getAsLong();
         for (PairKey pair : slots.keySet()) {
             slots.computeIfPresent(pair, (key, slot) -> {
                 Lease lease = slot.lease;
-                return slot.users == 0 && (lease == null || expired(lease, now)) ? null : slot;
+                return slot.users == 0 && (lease == null || !live(lease, now)) ? null : slot;
             });
         }
     }
@@ -298,7 +316,7 @@ public final class PairLockRegistry {
                 current.users--;
                 Lease lease = current.lease;
                 boolean idle = current.users == 0
-                        && (lease == null || expired(lease, nanoClock.getAsLong()));
+                        && (lease == null || !live(lease, nanoClock.getAsLong()));
                 return idle ? null : current;
             });
         }
@@ -334,8 +352,13 @@ public final class PairLockRegistry {
         }
     }
 
-    private static boolean expired(Lease lease, long now) {
-        return now - lease.expiresAtNanos() >= 0;
+    /**
+     * Live when {@code now} is before the sliding expiry and before acquire plus
+     * {@link #MAX_LEASE_LIFETIME} (or the lifetime passed to the constructor).
+     */
+    private boolean live(Lease lease, long now) {
+        return now - lease.expiresAtNanos() < 0
+                && now - lease.acquiredAtNanos() < maxLeaseNanos;
     }
 
     private static void requireText(String value, String name) {
