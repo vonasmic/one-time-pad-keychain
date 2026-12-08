@@ -38,7 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -159,6 +162,28 @@ class NodeCommandsServiceTest {
         assertEquals(List.of(keys.keys.get(0).key), store.readPayload(HASH_2, HASH_1).orElseThrow(),
                 "key IDs are replaced by key material before storing");
         assertNull(asOrigin.getRecordMetadata(HASH_1, HASH_2), "orientation is exact");
+    }
+
+    @Test
+    void insertRefusesToOverwriteShareFromDifferentIssuer() throws Exception {
+        KeyContainer keys = SaeFixtures.keyContainer("key-1", 32);
+        when(qkd.getKeyWithKeyIds(ORIGIN_SAE, List.of("key-1"))).thenReturn(keys);
+        String token = PairLockRegistry.newToken();
+        assertTrue(asOrigin.lockPair(HASH_2, HASH_1, token));
+        asOrigin.insert(record(), token);
+        assertTrue(asOrigin.releasePair(HASH_2, HASH_1, token));
+
+        String otherLease = PairLockRegistry.newToken();
+        assertTrue(asOther.lockPair(HASH_2, HASH_1, otherLease));
+        ClientRecord planted = SaeFixtures.record(HASH_2, HASH_1, OTHER_SAE, List.of("key-1"));
+        AccessException denied = assertThrows(AccessException.class, () -> asOther.insert(planted, otherLease));
+        assertTrue(denied.getMessage().contains(ORIGIN_SAE));
+
+        AtomicRecordStateMap.RecordMetadata row = asOrigin.getRecordMetadata(HASH_2, HASH_1);
+        assertEquals(token, row.token());
+        assertEquals(ORIGIN_SAE, row.issuingSaeId());
+        assertEquals(List.of(keys.keys.get(0).key), store.readPayload(HASH_2, HASH_1).orElseThrow());
+        verify(qkd, never()).getKeyWithKeyIds(eq(OTHER_SAE), anyList());
     }
 
     @Test

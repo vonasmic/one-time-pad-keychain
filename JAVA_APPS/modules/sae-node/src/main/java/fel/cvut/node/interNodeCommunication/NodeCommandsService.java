@@ -7,6 +7,7 @@ import fel.cvut.node.pairlock.PairLockLostException;
 import fel.cvut.node.pairlock.PairLockRegistry;
 import fel.cvut.node.recordManager.AtomicRecordStateMap;
 import fel.cvut.node.recordManager.ClientRecord;
+import fel.cvut.node.recordManager.IssuingSaeMismatchException;
 import fel.cvut.node.recordManager.SharedKeyMaterialStore;
 import fel.cvut.qkd.KeyContainer;
 import fel.cvut.qkd.KeyItem;
@@ -27,7 +28,8 @@ import java.util.logging.Logger;
  * peer's pinned TLS leaf, never a call argument. Calls without an authenticated caller are
  * refused. Leases are taken in the caller's name; {@code insert} and {@code deleteRecord} run
  * only under a live lease the caller took with the given token, and {@code insert} stores the
- * caller as the issuer and counterpart of the row.
+ * caller as the issuer and counterpart of the row. {@code insert} does not replace a row issued
+ * by a different SAE.
  */
 public class NodeCommandsService implements fel.cvut.node.NodeCommands {
 
@@ -100,8 +102,9 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
     }
 
     /**
-     * Checks the lease first (so a stale attempt does not consume KME keys), resolves the key
-     * IDs at the KME outside the lease, then stores row and material in one lease transaction.
+     * Checks the lease first (so a stale attempt does not consume KME keys), refuses to replace a
+     * share issued by another SAE, resolves the key IDs at the KME outside the lease, then stores
+     * row and material in one lease transaction. The transaction repeats the issuer check.
      */
     @Override
     public void insert(ClientRecord clientRecord, String token) throws RemoteException, PairLockLostException {
@@ -118,6 +121,12 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
                     + ": the caller does not hold the pair lease with this token");
             throw new PairLockLostException("SAE " + selfRef.getNodeId()
                     + " does not hold a pair lease of SAE " + caller + " with this token.");
+        }
+        try {
+            IssuingSaeMismatchException.refuseUnlessSameIssuer(
+                    atomicRecordStateMap.get(header.clientHash1(), header.clientHash2()), caller);
+        } catch (IssuingSaeMismatchException ex) {
+            throw overwriteRefused(ex);
         }
         List<String> keyMaterial;
         try {
@@ -136,9 +145,15 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
                     + header.clientHash2() + " from SAE " + caller + " on SAE " + selfRef.getNodeId()
                     + ": the lease was lost while the keys were resolved");
             throw ex;
+        } catch (IssuingSaeMismatchException ex) {
+            throw overwriteRefused(ex);
         } catch (Exception ex) {
             throw new RemoteException("Target record insert failed.", ex);
         }
+    }
+
+    private static AccessException overwriteRefused(IssuingSaeMismatchException ex) {
+        return new AccessException("insert: " + ex.getMessage());
     }
 
     @Override

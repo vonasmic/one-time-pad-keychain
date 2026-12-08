@@ -7,6 +7,7 @@ import fel.cvut.node.pairlock.PairKey;
 import fel.cvut.node.pairlock.PairLockLostException;
 import fel.cvut.node.pairlock.PairLockRegistry;
 import fel.cvut.node.recordManager.AtomicRecordStateMap;
+import fel.cvut.node.recordManager.IssuingSaeMismatchException;
 import fel.cvut.node.recordManager.AtomicRecordStateMap.DeleteOutcome;
 import fel.cvut.node.recordManager.AtomicRecordStateMap.RecordAvailability;
 import fel.cvut.node.recordManager.AtomicRecordStateMap.RecordMetadata;
@@ -71,7 +72,7 @@ class AtomicRecordStateMapTest {
 
     @Test
     void writeOriginReplacesAnOlderRowAndDropsItsKeyMaterial() throws Exception {
-        SaeFixtures.insertRow(SQLITE.origin(), HASH_1, HASH_2, OTHER_SAE, OTHER_SAE, PairLockRegistry.newToken());
+        SaeFixtures.insertRow(SQLITE.origin(), HASH_1, HASH_2, PEER_SAE, ORIGIN_SAE, PairLockRegistry.newToken());
         try (Connection connection = SQLITE.origin().getConnection()) {
             SaeFixtures.seedKeyMaterial(connection, HASH_1, HASH_2, fel.cvut.harness.JceAesGcm.encrypt("x".getBytes()));
         }
@@ -79,7 +80,24 @@ class AtomicRecordStateMapTest {
         map.writeOrigin(token, SaeFixtures.header(HASH_1, HASH_2, PEER_SAE));
 
         assertEquals(token, map.get(HASH_1, HASH_2).orElseThrow().token());
+        assertEquals(ORIGIN_SAE, map.get(HASH_1, HASH_2).orElseThrow().issuingSaeId());
         assertEquals(0, SaeFixtures.countKeyMaterial(SQLITE.origin()), "the origin keeps no key material");
+    }
+
+    @Test
+    void writeOriginRefusesARowIssuedByAnotherSae() throws Exception {
+        String planted = PairLockRegistry.newToken();
+        SaeFixtures.insertRow(SQLITE.origin(), HASH_1, HASH_2, OTHER_SAE, OTHER_SAE, planted);
+        try (Connection connection = SQLITE.origin().getConnection()) {
+            SaeFixtures.seedKeyMaterial(connection, HASH_1, HASH_2, fel.cvut.harness.JceAesGcm.encrypt("x".getBytes()));
+        }
+        String token = lock(ORIGIN_SAE);
+        assertThrows(IssuingSaeMismatchException.class,
+                () -> map.writeOrigin(token, SaeFixtures.header(HASH_1, HASH_2, PEER_SAE)));
+
+        assertEquals(planted, map.get(HASH_1, HASH_2).orElseThrow().token());
+        assertEquals(OTHER_SAE, map.get(HASH_1, HASH_2).orElseThrow().issuingSaeId());
+        assertEquals(1, SaeFixtures.countKeyMaterial(SQLITE.origin()));
     }
 
     @Test

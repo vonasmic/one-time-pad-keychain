@@ -11,6 +11,7 @@ import fel.cvut.node.pairlock.PairKey;
 import fel.cvut.node.pairlock.PairLockLostException;
 import fel.cvut.node.pairlock.PairLockRegistry;
 import fel.cvut.node.recordManager.ClientRecord;
+import fel.cvut.node.recordManager.IssuingSaeMismatchException;
 import fel.cvut.node.recordManager.SharedKeyMaterialStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -83,6 +84,23 @@ class SharedKeyMaterialLeaseGuardTest {
 
         assertEquals(newToken, SaeFixtures.rowToken(SQLITE.peer(), HASH_2, HASH_1));
         assertEquals(List.of("new"), store.readPayload(HASH_2, HASH_1).orElseThrow());
+    }
+
+    @Test
+    void writeRefusesToOverwriteDifferentIssuingSae() throws Exception {
+        String originToken = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, ORIGIN_SAE, originToken));
+        store.writeKeysAvailable(record(List.of("origin-key")), ORIGIN_SAE, originToken);
+        assertTrue(registry.release(pair, originToken));
+
+        String otherToken = PairLockRegistry.newToken();
+        assertTrue(registry.tryAcquire(pair, OTHER_SAE, otherToken));
+        IssuingSaeMismatchException denied = assertThrows(IssuingSaeMismatchException.class,
+                () -> store.writeKeysAvailable(record(List.of("planted")), OTHER_SAE, otherToken));
+        assertTrue(denied.getMessage().contains(ORIGIN_SAE));
+
+        assertEquals(originToken, SaeFixtures.rowToken(SQLITE.peer(), HASH_2, HASH_1));
+        assertEquals(List.of("origin-key"), store.readPayload(HASH_2, HASH_1).orElseThrow());
     }
 
     @Test

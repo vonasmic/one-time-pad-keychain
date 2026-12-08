@@ -82,10 +82,13 @@ public final class SharedKeyMaterialStore {
      * Peer half of a new share: encrypts the key material (outside the lease), then writes the
      * pair's row as {@code KEYS_AVAILABLE} (counterpart and issuer {@code issuingSaeId}, token
      * {@code token}) and its key material in one transaction under the lease {@code token},
-     * replacing any older row of the pair.
+     * replacing an older row of the pair only when that row was issued by the same SAE or is past
+     * retention.
      *
      * @throws PairLockLostException {@code token} does not hold the pair lease of
      *                               {@code issuingSaeId}; nothing is written
+     * @throws IssuingSaeMismatchException a live row for the pair was issued by a different SAE;
+     *                                     nothing is written
      */
     public void writeKeysAvailable(ClientRecord clientRecord, String issuingSaeId, String token)
             throws IOException, PairLockLostException {
@@ -110,6 +113,12 @@ public final class SharedKeyMaterialStore {
         try {
             registry.withLease(PairKey.of(header.clientHash1(), header.clientHash2()), issuingSaeId, token,
                     connection -> {
+                        Optional<AtomicRecordStateMap.RecordMetadata> existing =
+                                recordStateRepository.findByHashes(
+                                        connection, header.clientHash1(), header.clientHash2());
+                        IssuingSaeMismatchException.refuseUnlessSameIssuer(
+                                existing.filter(row -> !isExpired(row.dateOfCreation())),
+                                issuingSaeId);
                         recordStateRepository.upsert(connection, header.clientHash1(), header.clientHash2(), metadata);
                         repository.upsert(connection, header.clientHash1(), header.clientHash2(), sealed);
                         return null;

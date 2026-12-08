@@ -71,9 +71,17 @@ public class AtomicRecordStateMap {
 
     /** Reads the row of a client-hash pair. Expired rows are refused (treated as absent). */
     public Optional<RecordMetadata> get(String clientHash1, String clientHash2) {
+        return findStored(clientHash1, clientHash2)
+                .filter(metadata -> !isExpired(metadata.dateOfCreation()));
+    }
+
+    /**
+     * The stored row, including one past retention. Used to refuse a cross-issuer overwrite
+     * before a KME fetch; {@link #get} still hides expired rows from readers.
+     */
+    public Optional<RecordMetadata> findStored(String clientHash1, String clientHash2) {
         try (Connection connection = dataSource.getConnection()) {
-            Optional<RecordMetadata> found = repository.findByHashes(connection, clientHash1, clientHash2);
-            return found.filter(metadata -> !isExpired(metadata.dateOfCreation()));
+            return repository.findByHashes(connection, clientHash1, clientHash2);
         } catch (SQLException ex) {
             throw new IllegalStateException("Failed to read record state.", ex);
         }
@@ -81,8 +89,12 @@ public class AtomicRecordStateMap {
 
     /**
      * Origin half of a new share: writes {@code KEYS_AVAILABLE} issued by this SAE with the
-     * operation token, overwriting any older row of the pair and dropping its key material
-     * (the origin keeps none). Runs under the lease {@code token}.
+     * operation token, overwriting an older row of the pair only when this SAE issued it or the
+     * row is past retention, and dropping its key material (the origin keeps none). Runs under
+     * the lease {@code token}.
+     *
+     * @throws IssuingSaeMismatchException a live row for the pair was issued by a different SAE;
+     *                                     nothing is written
      */
     public void writeOrigin(String token, ClientRecord.ClientHeader header) throws PairLockLostException {
         Objects.requireNonNull(header, "header must not be null");
@@ -91,6 +103,9 @@ public class AtomicRecordStateMap {
                 header.saeId(), parentSaeId, token, header.padPlainLen());
         try {
             registry.withLease(PairKey.of(header.clientHash1(), header.clientHash2()), token, connection -> {
+                IssuingSaeMismatchException.refuseUnlessSameIssuer(
+                        liveRow(repository.findByHashes(connection, header.clientHash1(), header.clientHash2())),
+                        parentSaeId);
                 keyMaterialRepository.deleteByHashes(connection, header.clientHash1(), header.clientHash2());
                 repository.upsert(connection, header.clientHash1(), header.clientHash2(), metadata);
                 return null;
@@ -132,6 +147,11 @@ public class AtomicRecordStateMap {
 
     private boolean isExpired(Instant dateOfCreation) {
         return dateOfCreation.isBefore(Instant.now().minus(retention));
+    }
+
+    /** An expired row is not a share a device can receive, so a new share may replace it. */
+    private Optional<RecordMetadata> liveRow(Optional<RecordMetadata> stored) {
+        return stored.filter(metadata -> !isExpired(metadata.dateOfCreation()));
     }
 
     public enum RecordAvailability {
