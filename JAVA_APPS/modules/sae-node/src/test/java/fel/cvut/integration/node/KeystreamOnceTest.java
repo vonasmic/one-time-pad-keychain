@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.rmi.AccessException;
+import java.rmi.ServerException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -27,11 +29,12 @@ import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Key material of a pair is stored once and only by the lease holder; a new share replaces it. */
+/** Key material of a pair is stored once. The issuer may replace its own share; another SAE may not insert over it. */
 @Tag("integration")
 @Timeout(60)
 class KeystreamOnceTest {
@@ -85,16 +88,18 @@ class KeystreamOnceTest {
     }
 
     @Test
-    void anotherSaeReplacesTheShareOnlyUnderBothLocks() throws Exception {
+    void anotherSaeCannotInsertOverAShareIssuedBySomeoneElse() throws Exception {
         share(origin);
-        byte[] first = peerCiphertext();
-        share(other);
-        assertFalse(Arrays.equals(first, peerCiphertext()));
-        assertEquals(other.id(), peer.row(HASH_2, HASH_1).orElseThrow().saeId());
+        byte[] ciphertext = peerCiphertext();
+        String token = peer.row(HASH_2, HASH_1).orElseThrow().token();
+        ServerException denied = assertThrows(ServerException.class, () -> share(other));
+        assertInstanceOf(AccessException.class, denied.getCause());
+        assertTrue(denied.getCause().getMessage().contains(origin.id()));
+        assertArrayEquals(ciphertext, peerCiphertext());
+        assertEquals(token, peer.row(HASH_2, HASH_1).orElseThrow().token());
+        assertEquals(origin.id(), peer.row(HASH_2, HASH_1).orElseThrow().issuingSaeId());
+        assertEquals(token, origin.row(HASH_1, HASH_2).orElseThrow().token());
         assertEquals(1, SaeFixtures.countKeyMaterial(SQLITE.peer()));
-        // The stale origin row no longer matches the peer's token: an orphan, never delivered.
-        assertFalse(origin.row(HASH_1, HASH_2).orElseThrow().token()
-                .equals(peer.row(HASH_2, HASH_1).orElseThrow().token()));
     }
 
     private void share(SaeNode issuer) throws Exception {

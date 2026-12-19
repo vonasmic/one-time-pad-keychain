@@ -50,12 +50,12 @@
 
 This document reports the performance benchmark of the one-time-pad keychain. It covers the latency of the keychain operations as seen by the host over USB, the flash and RAM footprint of the keychain firmware, and the CPU and memory usage of the two host applications (SAE node and UserApp).
 
-Keychain latencies come from the 11 November 2026 run against the real keychain (\texttt{JAVA\_APPS/bench-results/20261111-174521.csv}). The host resource usage comes from a lab run with simulated keychains (\texttt{JAVA\_APPS/bench-results/resources-sim-20261022-170130/}). The firmware footprint comes from the linker scripts and the built ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
+Keychain latencies come from the 11 November 2026 run against the real keychain (\texttt{JAVA\_APPS/bench-results/20261111-174521.csv}). The host resource usage comes from a lab run with simulated keychains (\texttt{JAVA\_APPS/bench-results/resources-sim-20261022-170130/}). PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The firmware footprint comes from the linker scripts and the built ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
 
 %% ===================================================================
 \chapter{Test setup}
 
-\paragraph{Measurement scope.} Keychain latency and the Secure arena peak in this benchmark are measurements of the ML-DSA-65 firmware. Host-resource results are the 22 October 2026 laboratory run with simulated keychains. The static footprint tables are the ML-DSA-65 build described below. The Secure stack watermark is not part of this measurement.
+\paragraph{Measurement scope.} Keychain latency and the Secure arena peak in this benchmark are measurements of the ML-DSA-65 firmware. Host-resource results are the 22 October 2026 laboratory run with simulated keychains. PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The static footprint tables are the ML-DSA-65 build described below. The Secure stack watermark is not part of this measurement.
 
 \section{Keychain hardware and firmware}
 
@@ -406,19 +406,44 @@ Node & Phase & \multicolumn{2}{c}{CPU [\% of 1 core]} & \multicolumn{2}{c}{RSS [
 \midrule
 1 & startup (Maven, HSM, RMI, USB TLS) & 294.0 & 375.2 & 199.3 & 257.2 & 257.2 & 32.5 \\
 1 & idle at the operator prompt & 0.8 & 2.5 & 289.9 & 291.8 & 292.6 & 45.2 \\
-1 & PROVISION (new keys, QKD, downlink) & 6.0 & 59.0 & 307.8 & 311.1 & 311.1 & 69.2 \\
+1 & PROVISION (new keys, QKD, downlink) & 6.0 & 23.8 & 307.8 & 311.1 & 311.1 & 69.2 \\
 1 & RMI peer during node 2 PROVISION & 1.7 & 13.6 & 311.5 & 311.6 & 311.6 & 34.9 \\
 1 & idle after & 0.6 & 1.6 & 311.4 & 311.4 & 311.4 & 34.9 \\
 \midrule
 2 & startup (Maven, HSM, RMI, USB TLS) & 278.3 & 360.2 & 209.0 & 275.3 & 275.3 & 46.0 \\
 2 & idle at the operator prompt & 1.0 & 1.7 & 298.1 & 298.2 & 298.2 & 38.0 \\
 2 & RMI peer during node 1 PROVISION & 3.9 & 37.0 & 313.6 & 322.8 & 322.8 & 60.0 \\
-2 & PROVISION (stored keys, downlink) & 8.4 & 93.6 & 327.6 & 328.0 & 328.0 & 60.0 \\
+2 & PROVISION (stored keys, downlink) & 8.4 & 11.8 & 327.6 & 328.0 & 328.0 & 60.0 \\
 2 & idle after & 0.9 & 1.7 & 327.8 & 327.8 & 327.8 & 37.2 \\
 \bottomrule
 \end{tabular}}
-\caption{SAE node per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv}, \texttt{node1-procmon.csv}, \texttt{node2-procmon.csv}. Node 1 idle: the 12.6\,min wait at the operator prompt before the key generation is confirmed.}
+\caption{SAE node per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv}, \texttt{node1-procmon.csv}, \texttt{node2-procmon.csv}. Node 1 idle: the 12.6\,min wait at the operator prompt before the key generation is confirmed. PROVISION maxima are from Table~\ref{tab:res-seal}.}
 \label{tab:res-sae}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{crr}
+\toprule
+Run & Origin [\% of 1 core] & Peer [\% of 1 core] \\
+\midrule
+1 & --- & 11.8 \\
+2 & 9.9 & 7.9 \\
+3 & 2.9 & 2.0 \\
+4 & 3.0 & 2.0 \\
+5 & 3.0 & 6.0 \\
+6 & 9.9 & 5.0 \\
+7 & 23.8 & 3.8 \\
+8 & 4.0 & 8.9 \\
+9 & 3.0 & 3.0 \\
+10 & 2.0 & 1.0 \\
+\midrule
+mean & 6.8 & 5.1 \\
+max & 23.8 & 11.8 \\
+\bottomrule
+\end{tabular}
+\caption{PROVISION CPU over ten runs (1\,s samples, \% of one core). Origin run 1 is omitted from the mean.}
+\label{tab:res-seal}
 \end{table}
 
 \section{UserApp}
@@ -476,7 +501,7 @@ The applications need about 20--29\,MiB of live heap (SAE node) and 15--24\,MiB 
 \section{Bottlenecks}
 
 \begin{itemize}
-\item \textbf{The keychain is the bottleneck, not the host.} During encrypt/decrypt the UserApp averages 2--8\,\% of one core and during PROVISION the SAE node 6--8\,\%; the host mostly waits for the device.
+\item \textbf{The keychain is the bottleneck, not the host.} During encrypt/decrypt the UserApp averages 2--8\,\% of one core and during PROVISION the SAE node 6--8\,\%. PROVISION peaks at 23.8\,\% of one core on the origin and 11.8\,\% on the peer. The host mostly waits for the device.
 \item \textbf{PROVISION} is the most expensive operation: 188.51\,s for 507 pads, 0.372\,s per pad including the handshake, the TROPIC01 wipe and the R-MEM writes, an effective rate of 1\,116\,B/s of pad plaintext.
 \item \textbf{Encrypt/decrypt} of 9216\,B takes 34.47\,s. The handshake accounts for 6.67\,s (19.3\,\%); the remaining 27.80\,s scale with the 23 pads used, i.e.\ about 1.21\,s per pad. A pad in a request costs more than three times a pad in PROVISION (0.372\,s).
 \item \textbf{Owner reset and enrollment} take 62.08\,s together, of which OWNER REPLACE (pad and key wipe) is 36.28\,s and INIT LAB 25.80\,s.

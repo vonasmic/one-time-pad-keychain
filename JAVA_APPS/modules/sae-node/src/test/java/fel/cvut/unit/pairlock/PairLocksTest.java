@@ -130,12 +130,6 @@ class PairLocksTest {
     }
 
     @Test
-    void numericSaeIdsAreOrderedNumerically() {
-        assertTrue(PairLocks.SAE_ORDER.compare("9", "10") < 0);
-        assertTrue(PairLocks.SAE_ORDER.compare("sae-1", "sae-2") < 0);
-    }
-
-    @Test
     void refusedFirstLockNeverTouchesTheSecondSae() throws Exception {
         assertTrue(registries.get(ORIGIN_SAE).tryAcquire(pair, OTHER_SAE, PairLockRegistry.newToken()));
 

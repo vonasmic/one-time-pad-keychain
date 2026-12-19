@@ -10,6 +10,7 @@ import fel.cvut.node.ProvisionSession;
 import fel.cvut.node.ShareConsistency;
 import fel.cvut.node.interNodeCommunication.RmiManager;
 import fel.cvut.node.pairlock.PairOperation;
+import fel.cvut.node.recordManager.AtomicRecordStateMap.DeleteOutcome;
 import fel.cvut.node.recordManager.ClientRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +21,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.rmi.AccessException;
 import java.rmi.RemoteException;
+import java.rmi.ServerException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -28,6 +31,7 @@ import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,8 +40,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * The transfer of the peer row breaks mid-way. Whatever is left behind is never reported as an
- * available share (rule: both rows carry the same token), the pair locks are released, and the
- * next attempt, from the same or another SAE, produces one consistent share.
+ * available share (rule: both rows carry the same token) and the pair locks are released.
+ * The same SAE can roll the orphan back by its token and retry. Another SAE cannot insert over
+ * that row; after it deletes the shown token, its exchange produces one consistent share.
  */
 @Tag("integration")
 @Timeout(90)
@@ -92,10 +97,19 @@ class TransmitAbortConsistencyTest {
         assertEquals(token, orphan.token());
         assertFalse(ShareConsistency.consistent(orphan, null, peer.id()), "an orphan is never available");
 
-        // another SAE provisions the same client pair with the peer under both locks
+        // another SAE holds both locks. Insert over the orphan is refused; deleting the shown
+        // token, then inserting, writes one consistent share.
         String newer;
         try (PairOperation operation = other.locks.acquire(other.id(), peer.id(), HASH_1, HASH_2)) {
             newer = operation.token();
+            ServerException denied = assertThrows(ServerException.class,
+                    () -> exchange(other, other.sync(), newer));
+            assertInstanceOf(AccessException.class, denied.getCause());
+            assertTrue(denied.getCause().getMessage().contains(origin.id()));
+            assertEquals(token, peer.row(HASH_2, HASH_1).orElseThrow().token());
+
+            assertEquals(DeleteOutcome.DELETED, other.rmi.connectBySaeId(peer.id())
+                    .deleteRecord(HASH_2, HASH_1, newer, token));
             exchange(other, other.sync(), newer);
         }
         var otherRow = other.row(HASH_1, HASH_2).orElseThrow();

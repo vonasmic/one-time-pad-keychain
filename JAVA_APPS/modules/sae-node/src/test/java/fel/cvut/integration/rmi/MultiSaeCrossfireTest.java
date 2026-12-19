@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.rmi.AccessException;
+import java.rmi.ServerException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -27,8 +29,9 @@ import java.util.concurrent.TimeUnit;
 import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -77,19 +80,21 @@ class MultiSaeCrossfireTest {
         assertConsistent(origin, HASH_1, HASH_2, peerA, winner);
         assertTrue(origin.pairFree(HASH_1, HASH_2) && peerA.pairFree(HASH_2, HASH_1));
 
-        // the refused side retries and replaces the share under both locks
+        // the refused side cannot insert over the share the winner issued
         int loser = tokens.get(0) == null ? 0 : 1;
         Attempt retry = loser == 0
                 ? new Attempt(origin, peerA.id(), HASH_1, HASH_2)
                 : new Attempt(peerA, origin.id(), HASH_2, HASH_1);
-        String newer = exchange(retry);
-        assertNotEquals(winner, newer);
-        assertConsistent(origin, HASH_1, HASH_2, peerA, newer);
-        assertEquals(retry.local().id(), origin.row(HASH_1, HASH_2).orElseThrow().issuingSaeId());
-        // key material is stored only at the counterpart of the issuing SAE; the old share's is gone
-        SaeNode counterpart = retry.local() == origin ? peerA : origin;
+        SaeNode issuer = loser == 0 ? peerA : origin;
+        ServerException denied = assertThrows(ServerException.class, () -> exchange(retry));
+        assertInstanceOf(AccessException.class, denied.getCause());
+        assertTrue(denied.getCause().getMessage().contains(issuer.id()));
+        assertConsistent(origin, HASH_1, HASH_2, peerA, winner);
+        assertEquals(issuer.id(), origin.row(HASH_1, HASH_2).orElseThrow().issuingSaeId());
+        assertEquals(issuer.id(), peerA.row(HASH_2, HASH_1).orElseThrow().issuingSaeId());
+        SaeNode counterpart = issuer == origin ? peerA : origin;
         assertEquals(1, counterpart.keyMaterial());
-        assertEquals(0, retry.local().keyMaterial());
+        assertEquals(0, issuer.keyMaterial());
     }
 
     @Test

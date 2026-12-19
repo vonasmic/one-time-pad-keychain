@@ -12,14 +12,18 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import javax.net.ssl.SSLContext;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.Security;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -589,10 +593,14 @@ final class ChipInit {
             Files.createDirectories(parent);
         }
         String body = key.slot() + "\n" + SeBytes.toHex(key.priv()) + "\n" + SeBytes.toHex(key.pub()) + "\n";
-        Files.writeString(path, body);
-        try {
-            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        Files.deleteIfExists(path);
+        try (OutputStream out = Channels.newOutputStream(Files.newByteChannel(path,
+                EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))))) {
+            out.write(bytes);
         } catch (UnsupportedOperationException ignored) {
+            Files.write(path, bytes);
         }
     }
 

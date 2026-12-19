@@ -2,7 +2,6 @@ package fel.cvut.node.pairlock;
 
 import fel.cvut.node.NodeCommands;
 
-import java.math.BigInteger;
 import java.rmi.NotBoundException;
 import java.rmi.RemoteException;
 import java.time.Duration;
@@ -24,7 +23,7 @@ public final class PairLocks implements AutoCloseable {
 
     public static final Duration RENEW_INTERVAL = Duration.ofSeconds(60);
 
-    /** Order of SAE IDs: numeric when both parse as integers, lexicographic otherwise. */
+    /** Lexicographic order of SAE IDs. */
     public static final Comparator<String> SAE_ORDER = PairLocks::compareSaeIds;
 
     /** Resolves the RMI stub of another SAE. */
@@ -138,11 +137,7 @@ public final class PairLocks implements AutoCloseable {
     }
 
     static int compareSaeIds(String left, String right) {
-        try {
-            return new BigInteger(left).compareTo(new BigInteger(right));
-        } catch (NumberFormatException ex) {
-            return left.compareTo(right);
-        }
+        return left.compareTo(right);
     }
 
     private record LocalEndpoint(String saeId, PairLockRegistry registry) implements PairLockEndpoint {
