@@ -2,6 +2,8 @@ package fel.cvut.harness;
 
 import fel.cvut.tls.SoftwareTls;
 import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
@@ -21,7 +23,7 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Software ML-DSA-65 CA and leaves for PURE_PQC TLS tests (call {@link SoftwareTls#installSoftware()} first). */
+/** Call {@link SoftwareTls#installSoftware()} before creating ML-DSA fixtures. */
 public final class TestPki {
 
     private static final AtomicLong SERIAL = new AtomicLong(1);
@@ -32,12 +34,20 @@ public final class TestPki {
     private final Path caPem;
 
     public TestPki(Path dir, String caDn) throws Exception {
+        this(dir, caDn, false);
+    }
+
+    public TestPki(Path dir, String caDn, boolean caConstraints) throws Exception {
         this.dir = dir;
         this.caKeys = mlDsa();
         X500Name name = new X500Name(caDn);
-        this.ca = sign(new JcaX509v3CertificateBuilder(
+        JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 name, BigInteger.valueOf(SERIAL.getAndIncrement()), new Date(),
-                new Date(System.currentTimeMillis() + 86_400_000L), name, caKeys.getPublic()));
+                new Date(System.currentTimeMillis() + 86_400_000L), name, caKeys.getPublic());
+        if (caConstraints) {
+            builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
+        }
+        this.ca = sign(builder);
         this.caPem = dir.resolve("ca-" + SERIAL.get() + ".pem");
         writePem(caPem, ca);
     }
@@ -56,6 +66,18 @@ public final class TestPki {
     }
 
     public record Leaf(X509Certificate cert, SSLContext context) {
+    }
+
+    public static X509Certificate selfSignedEc(String dn) throws Exception {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+        kpg.initialize(256);
+        KeyPair keys = kpg.generateKeyPair();
+        Date now = new Date();
+        X500Name name = new X500Name(dn);
+        var builder = new JcaX509v3CertificateBuilder(
+                name, BigInteger.ONE, now, new Date(now.getTime() + 86_400_000L), name, keys.getPublic());
+        return new JcaX509CertificateConverter().getCertificate(
+                builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(keys.getPrivate())));
     }
 
     private X509Certificate sign(JcaX509v3CertificateBuilder builder) throws Exception {

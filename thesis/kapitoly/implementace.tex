@@ -1,0 +1,497 @@
+\newenvironment{keepverbatim}
+  {\par\noindent\minipage{\textwidth}\verbatim}
+  {\endverbatim\endminipage\par}
+\chapter{Implementation}
+\label{chap:implementation}
+The system has three parts: the token firmware (SE), the Java kiosk node (SAE), and UserApp. The firmware performs TLS, enrollment, PIN checks, and OTP operations in the Secure world. The Java applications provide the USB transport and the interfaces to the user, the peer kiosks, and the KME. The algorithm selection is in Section~\ref{crypto_stack}. This chapter describes its implementation.
+
+\section{SE: token firmware}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{img/SE_diagram.drawio.pdf}
+    \caption{The token: USB from the host, the non-secure image, the secure world, and TROPIC01.}
+    \label{fig:se}
+\end{figure}
+\label{sec:impl-se}
+\subsection{TrustZone and the NSC interface}
+\label{sec:impl-trustzone}
+The STM32U535 runs a Secure image and a NonSecure image. Secure startup initializes the 160\,MHz clock, SAU, GTZC, RNG, RTC, and internal tamper handling, followed by wolfSSL, libtropic, and the session engine. It sets the NonSecure vector table and stack pointer and transfers control to the NonSecure reset handler. The two images have separate linker scripts and stacks.
+
+NonSecure owns USB and the console. Secure owns TLS, the device identity, persistent state, and the TROPIC01 SPI link. The NonSecure Callable (NSC) interface accepts transport bytes and session events. It never returns keys or pads. Every input and output pointer passes a CMSE range check, and received bytes are copied into Secure-owned rings before they are processed.
+
+\subsection{USB}
+\label{sec:impl-usb}
+The token appears to the host as a full-speed USB CDC ACM device implemented with USBX. Every frame starts with a five-byte header: magic \code{0x6767}, a one-byte type, and a little-endian 16-bit payload length. A payload is at most 1024 bytes. Type \code{0x00} carries console commands and replies. Type \code{0x01} carries the Secure byte stream, for example, the TLS bytes that NonSecure forwards to Secure.
+
+USB CDC ACM is used instead of UART or NFC. One USB cable carries both data and power and plugs directly into a PC, whereas UART needs an adapter or a separate power supply. NFC offers at most 424\,kbit/s, against 12\,Mbit/s for full-speed USB, and requires a reader on the host. USB CDC ACM also gives TLS the byte stream it expects, and the host sees the token as a serial port. The commands are not ISO/IEC~7816-4 APDUs \autocite{ISO7816_4}. A short APDU carries at most 255 bytes of data and an extended APDU about 64\,KiB, while the downlink of a full fill is up to about 236\,KiB on chip firmware~2.x (about 221\,KiB on 1.x) and an ML-DSA-65 signature has 3309 bytes. APDUs also follow a strict host-driven command-response model, whereas the token is the TLS client. Only the project's own Java applications talk to the token, so compatibility with third-party smart-card clients is not needed.
+
+\subsection{TLS and cryptography}
+\label{sec:impl-se-tls}
+The device is a TLS~1.3 client built on wolfSSL/wolfCrypt 5.9.4, with ML-KEM-768, ML-DSA-65, and \code{TLS13-AES256-GCM-SHA384}. wolfSSL sends and receives through the Secure USB rings. AES and hashing run in software at 160\,MHz. The MCU has no relevant crypto accelerator.
+
+\begin{samepage}
+\noindent\textbf{TLS MODES}
+\begin{itemize}
+    \item \code{PROVISION}
+    \begin{itemize}
+        \item \textbf{Trusts:} SAE CA
+    \end{itemize}
+
+    \item \code{ENCRYPT / DECRYPT / Manage}
+    \begin{itemize}
+        \item \textbf{Trusts:} Pinned owner public key
+    \end{itemize}
+\end{itemize}
+\end{samepage}
+In TLS, the mode decides how the peer is authenticated. In PROVISION, the device loads the SAE CA from pages~20--21 and verifies the kiosk's server chain. In ENCRYPT, DECRYPT, and MANAGE, it verifies UserApp only against the pinned owner key from page 22. In PROVISION, ENCRYPT, and DECRYPT, the device presents its own certificate and authenticates with the device ML-DSA-65 key. In MANAGE, it presents no device certificate. The device regenerates that key from its 32-byte NV seed and gives wolfSSL a transient 6016-byte PKCS\#8 copy in an arena buffer. The seed, the expanded temporary key, and the DER buffer are wiped after use.
+
+\subsection{Non-volatile state}
+\label{sec:impl-nv}
+The linker reserves \textbf{20 pages} (160\,KiB) for \textbf{Secure} code. Each flash page is 8\,KiB. \textbf{Pages~20--21} (\code{0x0C028000}) provide 16\,KiB for the \textbf{SAE CA} and \textbf{device certificate} as DER. Each certificate is at most 6000 bytes; credential writes erase and program both pages. \textbf{Page~22} (\code{0x0C02C000}) stores the \textbf{device state}. \textbf{Page~23} (\code{0x0C02E000}) is the \textbf{NSC region}. It contains the veneers and selected read-only strings and library data, not only veneer instructions. \textbf{NonSecure} code starts at \code{0x08030000} and has 64\,KiB.
+
+\subsubsection{NV Flash}
+Page~22 is plaintext at the offsets in Table~\ref{tab:nv-record}. Multi-byte integers are little-endian. The base record ends at byte~3915. One tail, bytes 3920--8191, holds every later record. A fill record is 48 bytes. Every other record is 16 bytes, with a 16-bit checksum in bytes 2--3.
+\begin{longtable}{p{0.24\textwidth}p{0.68\textwidth}}
+\toprule Bytes & Contents \\ \midrule\endhead
+0--31 & \code{secure_dwk}, 32 bytes, generated once \\
+32--37 & Magic \code{SENV} (4~B) and the record version (2~B) \\
+38--45 & Flags (4~B) and the time floor (4~B) \\
+46--77 & Fill identifier, 32 bytes \\
+78--91 & Encrypt cursor, decrypt cursor, encrypt base, decrypt base, pad length, encrypt end, and decrypt end, each 2 bytes, in that order \\
+92--124 & Pairing slot (1~B) and the 32-byte pairing public key \\
+125 & Peer count, 0--8 \\
+126--661 & Eight peer slots of 67 bytes: name length (1~B), a 16-byte name, the 48-byte client hash, and the pad length (2~B) \\
+662--2615 & Owner-key length (2~B) and the owner public key, at most 1952 bytes \\
+2616--3801 & ML-KEM public-key length (2~B) and the 1184-byte key \\
+3802--3849 & Reset-password hash, $\mathrm{SHA\text{-}384}(\mathtt{secure\_dwk} \,\|\, \mathit{password})$, 48 bytes \\
+3850--3881 & Pairing private key, 32 bytes \\
+3882--3915 & Seed length (2~B) and the 32-byte ML-DSA-65 key-generation seed \\
+\midrule
+Fill, 48~B & Type \code{0x01}, one reserved byte, the checksum, then the 32-byte fill identifier. Replay clears the cursors, bases, ends, and pad length, and leaves the time floor \\
+Arm, 16~B & Type \code{0x02}, one reserved byte, the checksum, then the encrypt and decrypt bases. Replay sets both cursors and both ends to those bases \\
+Pad length, 16~B & Type \code{0x03}, one reserved byte, the checksum, then the pad length \\
+End cursors, 16~B & Type \code{0x04}, one reserved byte, the checksum, then the encrypt and decrypt end cursors \\
+Encrypt cursor, 16~B & Type \code{0x11}, one reserved byte, the checksum, then the cursor \\
+Decrypt cursor, 16~B & Type \code{0x12}, one reserved byte, the checksum, then the cursor \\
+Time floor, 16~B & Type \code{0x13}, one reserved byte, the checksum, then the Unix time. Replay applies it only when it raises the floor \\
+\bottomrule
+\caption{Page~22 device state and the records in the tail from byte 3920.}\label{tab:nv-record}
+\end{longtable}
+A provision appends the fill, the arm, the pad length, and the end cursors. Those four records occupy 96 bytes. Each append is programmed and read back. Replay walks the tail in order, so the last cursor value stands. A time value at or below the floor appends nothing, and a new fill leaves the stored floor.
+
+Encrypt and decrypt check the free space before each cursor record and before a time record that raises the floor. When that record would leave fewer than 1024 bytes free, the tail is folded into the base record and the new record is programmed at byte 3920. Those 1024 bytes hold eight provisions together with the cursor and time records of eight such sessions. Later pads of the same stream append after the fold. A session that consumes no pad still writes the time floor when the clock moves, and that write uses the same line. The fold checks the replayed cursors against the TROPIC01 copies before the erase. A mismatch leaves the page unchanged. Fill, arm, pad-length, and end records are programmed in the tail. When one does not fit, or when a record has a bad type or checksum, the call returns an error and the page stays. Owner, pairing, peer, and device-key updates erase the page and fold the tail as part of that rewrite. The SRAM4 work buffer is wiped afterward.
+
+\subsection{Option bytes and production lockdown}
+\label{sec:impl-optionbytes}
+The production configuration is listed below. These are deployment requirements.
+\begin{longtable}{p{0.42\textwidth}p{0.48\textwidth}}
+\toprule Parameter & Production value \\ \midrule\endhead
+\code{TZEN}, \code{DBANK}, \code{SWAP_BANK} & 1, 0, 0 \\
+\code{SECBOOTADD0}, \code{NSBOOTADD0} & \code{0x180000}, \code{0x100600} \\
+\code{SECWM1_PSTRT}, \code{SECWM1_PEND} & \code{0x0}, \code{0x17}; pages 0--23 Secure \\
+\code{BOOT_LOCK} & 1, set before RDP~2 \\
+\code{SRAM_RST}, \code{SRAM2_RST} & 0, 0; erase SRAM on reset \\
+\code{OEM1KEY}, \code{OEM2KEY} & Independent random 64-bit keys per device; stored offline \\
+\code{RDP} & \code{0xCC} (level~2), through level~1, as the final step \\
+\code{HDP1EN} & 0; no hidden region \\
+\bottomrule
+\caption{Production option-byte configuration.}\label{tab:impl-optionbytes}
+\end{longtable}
+\code{BOOT_LOCK=1} prevents booting through BOOT0 into the system bootloader or SRAM. RDP~2 disables debug/readout and freezes option bytes. With its provisioned key, \code{OEM2KEY} still authorizes regression from RDP~2 to~1. \code{OEM1KEY} authorizes regression from~1 to~0 with a mass erase. The RDP~0.5 path for replacing only NonSecure while retaining Secure secrets is not available with production \code{BOOT_LOCK=1}. Reflashing through level~0 therefore needs a new enrollment. After pairing, that enrollment also needs a prior \code{PAIRING EXPORT}: the mass erase wipes the pairing private key from MCU NV, and without the exported blob L3 pairing is lost.
+
+The project's manufacturing procedure supplies the basic mapping and OEM-key setup. This deployment requires \code{BOOT_LOCK=1}. No WRP range is configured in that procedure or in the inspected project configuration. HDP is explicitly disabled; page~22 is not encrypted by it. The security consequences are in Chapter~\ref{chap:security}.
+
+\subsection{TROPIC01}
+\label{sec:impl-tropic}
+\paragraph{libtropic and L3}
+The firmware talks to TROPIC01 through libtropic v4.1.0 over the STM32 SPI1 port (SPI mode~0, 20\,MHz clock). At startup it initializes the chip, reads the chip public key from the chip certificate store, and opens an L3 session. It does not verify that certificate chain. The initial session uses the SDK SH0 identity. \code{PAIRING}, run in user custody, replaces it: it creates a random X25519 host key, writes it to an empty pairing slot~1--3, stores the slot and host key pair in MCU NV, invalidates SH0 slot~0, and restarts L3. The private key stays in MCU NV. A second \code{PAIRING} is refused while NV already holds a pairing key. \code{PAIRING EXPORT} derives an AES-256 key from a dedicated 8--64 character password and a random 16-byte salt with PBKDF2-HMAC-SHA256 (100000 iterations), then wraps \code{slot | priv | pub} (65 bytes) with AES-GCM and AAD \code{SE\_pairing\_export\_v2}. The blob is version~2, 110 bytes: version, salt, 12-byte nonce, ciphertext, and 16-byte tag. \code{PAIRING LOAD} unwraps that blob inside the token and checks that the public key matches the private key. Standalone \code{PAIRING LOAD} restores L3 only and does not write Tropic. After an MCU erase, \code{INIT PROD} can reuse \code{pairing-key.hex}: it enrolls a new owner, loads the pairing, runs \code{TROPIC RESET} to wipe leftover Tropic user data, then finishes enrollment with a new PIN. The chip's L3 is classical.
+
+\paragraph{R-MEM layout}
+The R-MEM slots have fixed roles: slots~0--2 hold the 1088-byte ML-KEM ciphertext, slots~3--509 hold 507 sealed pad images, slot~510 holds the wrapped 64-byte ML-KEM seed, and slot~511 holds the sealed PIN state. The firmware accounts for the different R-MEM capacities of different chip firmware versions. AEAD metadata reduces a 444-byte slot to 415 bytes of pad plaintext on the benchmark device. Pads are divided between encrypt and decrypt halves.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{TROPIC_diagram.png}
+    \caption{Tropic R-MEM layout}
+    \label{fig:rmem}
+\end{figure}
+\paragraph{One pad}
+Each pad slot~3--509 holds one pad image (Figure~\ref{fig:pad}). The SAE seals the image, and the device writes it into the slot unchanged. For the physical slot $s$, the pad index is $i = s - 3$ (0--506).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{img/pad_structure.png}
+    \caption{Structure of one pad in a TROPIC01 R-MEM slot.}
+    \label{fig:pad}
+\end{figure}
+\begin{itemize}
+    \item \textbf{Version} (offset~0, 1~B): \code{0x01}.
+    \item \textbf{Nonce} (offset~1, 12~B): random for each pad, generated by the SAE.
+    \item \textbf{Ciphertext} (offset~13, $P$~B): AES-256-GCM encryption of $P$ bytes of QKD key material. $P$ is the pad length of the fill. The SAE chooses it, MCU NV stores it, and it is the same for every pad of the fill.
+    \item \textbf{Tag} (offset~$13+P$, 16~B): the GCM tag.
+\end{itemize}
+The image is $P + 29$ bytes and must fit in one slot: 444~B on chip firmware~1.x ($P \le 415$) and 475~B on~2.x ($P \le 446$). The slot holds no key, fill identifier or index. These come from elsewhere:
+\begin{itemize}
+    \item \textbf{Key:} $K_i = \mathrm{HKDF\text{-}SHA384}(ss, \mathit{info})$ without salt, 32~bytes. $ss$ is the 32-byte ML-KEM-768 shared secret of the fill. It is decapsulated from the ciphertext in slots~0--2 with the PIN-protected seed from slot~510.
+    \item \textbf{HKDF info:} the label \code{SE_tropic_qkd_slot_v3} (21~B), the 32-byte \code{fill_id} from MCU NV, and $i$ as a little-endian 16-bit value.
+    \item \textbf{GCM additional data:} the pad index $i$ as a little-endian 16-bit value.
+\end{itemize}
+An image from another fill or another slot, therefore, fails the tag check. A pad is written once into an erased slot, opened once, and erased after use (Section~\ref{sec:impl-otp}).
+
+\paragraph{PIN and MAC-and-Destroy (M\&D).}
+The hardware build accepts 8--16 printable ASCII characters and uses seven attempts, with two M\&D slots per attempt. The M\&D inputs are derived from the PIN and an MCU-only pepper, which itself is derived from \code{secure_dwk}. The sealed state includes wrapped candidate master keys and a 48-byte HMAC tag. An attempt decrements and stores its remaining count before using M\&D. The tag comparison is constant-time. Success rearms the used pairs and restores the budget. The PIN scheme is adapted from the libtropic example \texttt{examples/model/\allowbreak mac\_and\_destroy} \autocite{libtropic,MAC-and-destroy}.
+
+\paragraph{KEK derivation.}
+The 64-byte ML-KEM-768 generation seed in slot~510 is wrapped with a key-encryption key (KEK). The KEK needs both the correct PIN and this MCU. It is produced as follows:
+\begin{itemize}
+    \item \textbf{Device key (32 B):} \code{secure_dwk} (32~B) is read from MCU NV page~22. The device AEAD key is
+    \[ \mathit{dk} = \mathrm{HKDF\text{-}SHA384}(\mathtt{secure\_dwk}, \text{no salt}, \mathtt{"SE\_tropic\_rmem\_aes\_v1"}), \]
+    \item \textbf{Pepper (32 B):}
+    \[ \mathit{pepper} = \mathrm{HKDF\text{-}SHA384}(\mathit{dk}, \text{no salt}, \mathtt{"SE\_tropic\_pin\_pepper\_v2"}), \]
+    \item \textbf{KDF input:} \[\mathit{in} = \mathit{PIN} \,\|\, \mathit{pepper}\]The PIN is 8--16 printable ASCII bytes.
+    \item \textbf{M\&D input:} \[v = \mathrm{HMAC\text{-}SHA384}(0^{48}, \mathit{in}).\]
+    \item \textbf{Setup:} the TROPIC01 TRNG gives a random 48-byte $\mathit{master}$. The tag $t$ and the reset value $u$ are
+    \[ t = \mathrm{HMAC\text{-}SHA384}(\mathit{master}, \mathtt{0x00}), \quad u = \mathrm{HMAC\text{-}SHA384}(\mathit{master}, \mathtt{0x01}). \]
+     For each attempt $j = 0..6$, the M\&D slots $2j$ and $2j+1$ are reset with $u$, evaluated on $v$ (giving $s_1$, $s_2$), and reset with $u$ again. The wrap key is $k_j = \mathrm{HMAC\text{-}SHA384}(s_1 \,\|\, s_2, \mathit{in})$, and $c_j = \mathit{master} \oplus k_j$. The record ($c_0..c_6$, $t$, and the attempt counter set to 7) is sealed with $\mathit{dk}$ in slot~511.
+    \item \textbf{Unlock:} the counter is decremented to $j$ and the record is written back before the check. The M\&D slot pair $j$ is evaluated on $v$, which gives $k_j$ and $\mathit{master}' = c_j \oplus k_j$. The PIN is correct only if $\mathrm{HMAC\text{-}SHA384}(\mathit{master}', \mathtt{0x00}) = t$, compared in constant time. On success, the slot pairs $j..6$ are reset with $u$ and the counter is set back to 7.
+    \item \textbf{PIN final key (48 B):}
+    \[ \mathit{final\_key} = \mathrm{HMAC\text{-}SHA384}(\mathit{master}, \mathtt{"2"}), \]
+    \item \textbf{KEK (32 B):}
+    \[ \mathit{KEK} = \mathrm{HKDF\text{-}SHA384}(\mathit{final\_key}, \text{salt} = \mathit{dk}, \mathtt{"SE\_tropic\_mlkem\_kek\_v4"}) \]
+    \item \textbf{Seed wrap:} the seed is sealed with AES-256-GCM under the KEK, with the additional data $\mathtt{"SE\_tropic\_mlkem\_seed\_v2"}$, in the common slot frame (version, nonce, ciphertext, tag) in slot~510.
+\end{itemize}
+A wrong PIN evaluates the slot pair on a wrong $v$, which destroys its value, so the tag check fails, and that attempt is lost. After 7 failed attempts, the master secret, along with the KEK and the seed, cannot be recovered. All intermediate values are wiped after use.
+
+After a successful PIN check, the device derives the KEK from the PIN result and \code{secure_dwk}, unwraps the seed, and reconstructs its provisioning ML-KEM key. This is a persistent provisioning identity, distinct from the fresh ML-KEM key used by each TLS handshake. The MCU caches its public key in NV.
+
+\paragraph{Counters}
+Four TROPIC01 mcounters hold the encrypt and decrypt consume cursors and their end values. Each one is mirrored in MCU NV. How a pad is opened, advanced, and erased is in Section~\ref{sec:impl-otp}.
+
+\subsection{Encrypt and decrypt}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\textwidth]{img/encrypt_decrypt_flow.pdf}
+    \caption{Encrypt and decrypt at the user site.}
+    \label{fig:encdec}
+\end{figure}
+\label{sec:impl-otp}
+Figure~\ref{fig:encdec} shows this exchange at the user site. The firmware process starts when the host arms \code{ENCRYPT} or \code{DECRYPT}. After the owner-pinned handshake in Section~\ref{sec:impl-se-tls}, the device checks the UserApp certificate against the pinned owner public key. A mismatch aborts the session without opening any pad.
+
+The request starts with the PIN length, the PIN, and a 32-bit count. For encryption, the count is the plaintext length; for decryption, it is the number of records that follow. The PIN must be 8–16 characters, the same bounds as the hardware PIN. As soon as this prefix is received, the device verifies the PIN: it spends one MAC-and-Destroy attempt and checks the tag before it reads any pad. A wrong PIN ends the request with a PIN error, and the pads stay untouched.
+
+A successful check unwraps the provisioning seed and reconstructs the ML-KEM key. The pad length $P$ is the length stored with the fill, and it is at most the chip plaintext maximum. Encrypt needs $\lceil L / P \rceil$ slots for $L$ bytes of plaintext. Decrypt needs the stated record count. That run of slots must start at the consume cursor, stay inside the selected half, and stay below the end cursor of the last fill. 
+
+A short budget closes the key and returns exhausted, with no pad opened. When the budget holds, the firmware reads the ML-KEM ciphertext from slots~0--2, decapsulates the 32-byte shared secret of this fill, and wipes the seed. The session keeps the shared secret.
+
+Slots~3--509 are split into two halves: 253 and 254 pads. The downlink item \code{decrypt_half} (Table~\ref{tab:provision-wire}) selects the decrypt half: 0 assigns decryption to the lower half and encryption to the upper half, while 1 swaps them. The origin device receives 0 and the peer receives 1, so each device encrypts with the half that the other decrypts. 
+
+Arming the halves writes the NV arm record first, then the four mcounters. The next fill erases slots~0--509 before arming the halves again.
+
+The following examples show one encryption and one decryption of the 11-byte message \code{Hello, QKD!} with the PIN \code{12345678} (8~bytes). For this example, assume a pad length of $P = 4$~bytes, so the message uses three pads: two full pads of 4~bytes and a last, partial pad of 3~bytes. Real pads are much longer, up to the slot capacity ($P \le 415$ on chip firmware~1.x); the small length only keeps the example readable. All multi-byte fields are little-endian. The pad indices 300--302 are an example, and every ciphertext byte is written as \code{xx} because its value depends on the pad.
+
+\textbf{Encrypt request} (USER $\rightarrow$ device):
+\begin{verbatim}
+08                                PIN length (8)
+31 32 33 34 35 36 37 38           PIN "12345678"
+0B 00 00 00                       count = plaintext length (11)
+48 65 6C 6C 6F 2C 20 51 4B 44 21  plaintext "Hello, QKD!"
+\end{verbatim}
+The device reads the prefix (length, PIN, count) and verifies the PIN. It then reserves $\lceil 11 / 4 \rceil = 3$ consecutive pads starting at its encrypt cursor and XORs the plaintext with them as it arrives.
+
+\textbf{Encrypt reply} (device $\rightarrow$ USER):
+\begin{verbatim}
+03 00 00 00               number of pad records (3)
+2C 01                     pad index (300)
+04 00                     record length (4)
+xx xx xx xx               ciphertext of "Hell"
+2D 01                     pad index (301)
+04 00                     record length (4)
+xx xx xx xx               ciphertext of "o, Q"
+2E 01                     pad index (302)
+03 00                     record length (3)
+xx xx xx                  ciphertext of "KD!"
+\end{verbatim}
+The reply begins with the number of records. Each record carries the pad index used, its length, and the ciphertext. One record corresponds to one pad, and only the last record can be shorter than $P$.
+
+\textbf{Decrypt request} (USER $\rightarrow$ device): (the result of Encrypt Reply)
+\begin{verbatim}
+03 00 00 00               number of pad records (3)
+2C 01                     pad index (300)
+04 00                     record length (4)
+xx xx xx xx               ciphertext of "Hell"
+2D 01                     pad index (301)
+04 00                     record length (4)
+xx xx xx xx               ciphertext of "o, Q"
+2E 01                     pad index (302)
+03 00                     record length (3)
+xx xx xx                  ciphertext of "KD!"
+\end{verbatim}
+The records are the ones produced by encryption, sent unchanged to the peer device. The peer opens the pad given by each index in its decrypt half and XORs it with the ciphertext.
+
+\textbf{Decrypt reply} (device $\rightarrow$ USER):
+\begin{verbatim}
+03 00 00 00               number of pad records (3)
+04 00                     record length (4)
+48 65 6C 6C               plaintext "Hell"
+04 00                     record length (4)
+6F 2C 20 51               plaintext "o, Q"
+03 00                     record length (3)
+4B 44 21                  plaintext "KD!"
+\end{verbatim}
+The decrypted reply also starts with the number of records. Each record is only the length and the plaintext, without a pad index.
+
+\textbf{Error reply}, for example, a wrong PIN:
+\begin{verbatim}
+00 00 00 00               zero marks an error
+04 00 00 00               SECURE_OTP_ERR_PIN (4)
+\end{verbatim}
+
+\paragraph{Consuming one pad.}
+Encrypt consumes the physical slot named by the cursor. Decrypt consumes the logical slot carried in the record. That slot must fall in the decrypt half, on or ahead of the cursor, and below the fill end. Successive records of one request must name successive logical slots. Each slot between the cursor and the requested one is burned: the device erases the slot and advances both cursors. The advance still runs when the erase fails, so a skipped slot is not offered again.
+
+TROPIC01 holds the sealed image and the counters. AES-GCM decryption of the image and the XOR with the message run in Secure MCU code. The XOR result is released only after the cursor has moved and both copies have been checked back:
+\begin{enumerate}
+\item Read the TROPIC01 mcounter and the MCU NV cursor. They must be equal and must name a pad slot inside the half. A difference returns tampered.
+\item Read the R-MEM image and decrypt it with AES-256-GCM under the pad key $K_i$ (Figure~\ref{fig:pad}). A tag failure, including an image from another fill, wipes the buffer and returns tampered. The HKDF key is wiped on every path.
+\item Read both cursors again. They must still name the slot just opened. Otherwise, the pad buffer is wiped and the call returns tampered.
+\item Advance the cursor before the erase and before the XOR is released. The device writes the TROPIC01 mcounter, then the MCU NV cursor, then reads both back. The new value is the next slot or the exhausted sentinel on the last slot of the half. A mismatch wipes the pad and returns tampered.
+\item Erase the R-MEM slot. An erase failure wipes the pad and returns without a result. The cursor already points past the slot.
+\item XOR the chunk with the pad, wipe the pad buffer, and return the result.
+\end{enumerate}
+A power cut after the advance loses the pad. A cut between the two cursor writes leaves the copies different, and the next read returns tampered. The firmware has no path that decreases a cursor. Each advance and each new fill sets the mcounters by initializing them to the new value. One-time use is this order together with the erase: a cursor value written backward still cannot open a slot that has already been erased, and a disagreement of the two copies stops the session before any output. Section~\ref{sec:sca} analyzes faults against this sequence.
+
+\subsection{Memory and reset handling}
+\label{sec:impl-memory}\label{tab:map}
+Secure RAM has 224\,KiB at \code{0x30000000}; NonSecure has 32\,KiB at \code{0x20038000}. Secure reserves a 16\,KiB stack and a 512-byte linker heap. 
+
+NonSecure reserves a 1\,KiB stack and a 512-byte heap. Secure startup sets SRAM1 and SRAM4 to Secure and privileged, keeping the upper 32\,KiB of SRAM2 NonSecure for USBX. 
+
+wolfSSL allocates from a fixed 108\,KiB Secure arena with best-fit allocation and coalescing. The wolfSSL build enables compact ML-DSA-65 code and selects small-memory ML-DSA-65 key generation, signing and verification, small-memory ML-KEM, SHA-3, and slow SHA-2 variants. It disables the unused ML-DSA and ML-KEM parameter sets, TLS server, filesystem, and PEM support. TLS session startup resets the arena.
+
+The Secure reset handler clears Secure SRAM and SRAM4 before C startup. The production option bytes erase SRAM on reset (Section~\ref{sec:impl-optionbytes}). The tamper response and the remaining physical and attribution risks are assessed in Chapter~\ref{chap:security}.
+
+\section{SAE: Java node}
+\label{sec:impl-sae}
+\subsection{Application and database}
+\label{sec:impl-db}
+The host applications use \textbf{Java~21} and Maven modules. At startup, the node wires together the \textbf{data source}, the \textbf{HSM-backed} material store, the \textbf{pair-lock registry}, the \textbf{record state map}, \textbf{retention}, and the \textbf{RMI service}. The node's main loop owns the \ac{USB} link and the local operator prompts. There is one active token session per node.
+
+The \textbf{SQLite} database keeps one share as the two rows in Table~\ref{tab:share-row}. The material row is deleted with the state row by a foreign-key cascade. The SQLite file is owner-only on POSIX filesystems. Retention defaults to 14 days and runs at startup and every 24 hours. A kiosk sends the other kiosk the key identifiers; the sealed pad bytes stay in the material row.
+\begin{longtable}{p{0.32\textwidth}p{0.60\textwidth}}
+\toprule Column & Contents \\ \midrule\endhead
+\code{client_hash1}, \code{client_hash2} & The two devices' client hashes. Primary key of both tables. \\
+\code{date_of_creation} & When the row was written \\
+\code{record_availability} & \code{KEYS_AVAILABLE}. A row is stored only while the share can be delivered. \\
+\code{sae_id} & The counterpart kiosk \\
+\code{issuing_sae_id} & The kiosk whose operation wrote the share \\
+\code{lease_token} & The lease token for one provisioning operation. Both kiosks store the same value.\\
+\code{pad_plain_len} & Plaintext bytes per pad \\
+\code{ciphertext}, \code{gcm_iv}, \code{gcm_tag_bits}, \code{hsm_key_alias} & The material row. AES-256-GCM under an HSM key: the ciphertext, a 12-byte IV, a 128-bit tag, and the HSM key name. \\
+\bottomrule
+\caption{One share in the kiosk database.}\label{tab:share-row}
+\end{longtable}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{sae_db_erd.png}
+    \caption{Database schema}
+    \label{fig:sae-db-erd}
+\end{figure}
+\subsection{TLS and cryptographic providers}
+\label{sec:impl-providers}
+The Java TLS stack is Bouncy Castle 1.84. The node combines software TLS with HSM-backed identity signatures and record sealing. It uses Utimaco's CryptoServer JCE and PQMI/CXI interfaces.
+\begin{table}[htbp]
+\centering
+\begin{tabular}{p{0.25\textwidth}p{0.65\textwidth}}
+\toprule
+Component & Responsibility \\
+\midrule
+BCJSSE & TLS engine and JSSE contexts \\
+BC & Software cryptography: verification, certificate handling, HMAC, ML-KEM, HKDF and AES-GCM of the downlink pad images (Table~\ref{tab:provision-wire}) \\
+CryptoServer JCE & HSM keystore, classical identity signatures for KME TLS, record AES-GCM; used only by explicit reference \\
+PQMI/CXI & HSM ML-DSA-65 identity signing \\
+\code{TlsHsmAlternate} & Private JSSE alternate that sends identity signatures to the HSM: ML-DSA-65 to PQMI, classical to CryptoServer \\
+\code{HsmGate} & Serializes JCE and short PQMI/CXI HSM operations \\
+\bottomrule
+\end{tabular}
+\caption{Java TLS and cryptographic integration.}
+\label{tab:impl-providers}
+\end{table}
+ BCJSSE and BC are registered as global providers. The node logs into CryptoServer once and passes that instance directly to the few operations that need the HSM: the keystore, record sealing, and the classical KME identity signature. The TLS engine does its own cryptography with BC. When it has to sign with an identity key that never leaves the HSM, it hands the signature to the HSM signing stand-in. The key the engine sees holds no key material. For ML-DSA-65, the stand-in collects the data to be signed and has PQMI sign it; for classical keys, it signs with CryptoServer. \code{HsmGate} lets only one HSM operation run at a time because the persistent JCE login and the short PQMI/CXI connections must not overlap.
+
+\subsection{TLS contexts}
+\label{sec:impl-contexts}
+The node creates separate TLS contexts, and their truststores are not merged.
+\begin{itemize}
+    \item \textbf{RMI} trusts the \textbf{SAE root CA} and presents the node's HSM-backed ML-DSA-65 chain.
+    \item The \textbf{USB provisioning} server trusts only the device \textbf{client CA} and presents the same node identity.
+    \item The \textbf{KME} client has its own configured truststore and a \textbf{classical} HSM client key.
+\end{itemize}
+
+The USB and inter-SAE contexts use the pure post-quantum suite fixed in Section~\ref{sec:impl-se-tls}. The classical profile, used by the KME client, is a compatibility profile: it also permits TLS~1.2, x25519, classical signatures, and the Bouncy Castle default cipher suites while still offering MLKEM768 and mldsa65. The deployed KME hop uses classical mTLS.
+
+During certificate verification, the node captures the TLS exporter value (bound to the given TLS session) and checks the uplink (Table~\ref{tab:provision-wire}) against the device certificate and the TROPIC01 public key.
+
+\subsection{USB bridge}
+\label{sec:impl-bridge}
+A shared USB module opens the serial device directly with jSerialComm. A dedicated receive thread separates console and Secure frames and supplies a stream for each. The Secure streams are adapted to the Socket interface expected by BCJSSE. This opens no TCP connection or network listener.
+
+The host sends the mode and time, then runs a TLS server over the stream. The token starts the client handshake. A pre-handshake retry resets the console state; it does not replay an established operation. SAE and UserApp use this same bridge.
+
+\subsection{Provisioning and pair leases}
+\label{sec:impl-provision}
+\texttt{PROVISION} fills the token from \ac{QKD}.
+
+After the mutual handshake, the token sends the uplink in Table~\ref{tab:provision-wire}, bound to the TLS exporter. In parallel, it erases its QKD slots and then signals that the wipe has finished. Figure~\ref{fig:provision} is the decision tree of the kiosk node from that point.
+
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\textwidth]{img/provision_flow.pdf}
+    \caption{Decision tree of \texttt{PROVISION} at the quantum kiosk.}
+    \label{fig:provision}
+\end{figure}
+
+The kiosk verifies the uplink (Table~\ref{tab:provision-wire}), runs the session, waits for \code{TROPIC_WIPE_FINISHED}, sends the downlink (Table~\ref{tab:provision-wire}), and receives \code{SE_OK}. The delivery object owns the held locks, the post-ack commit, and failure cleanup. Operator prompts are outside held locks.
+
+Both messages use one length-value envelope. The kiosk sends the downlink only after \code{TROPIC_WIPE_FINISHED}, and \code{SE_OK} is the token's acceptance.
+\begin{longtable}[p]{p{0.30\textwidth}p{0.62\textwidth}}
+\toprule Item & Contents \\ \midrule\endhead
+\multicolumn{2}{@{}l}{\textbf{Envelope}} \\
+Version, count, items & One version byte, a little-endian 16-bit item count, then that many items. Each item is a little-endian 16-bit length and that many bytes. An item may be empty. Integers inside items are little-endian. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Uplink version 5, token $\rightarrow$ kiosk}} \\
+0 session signature & 64 bytes. P-256 ECDSA ($r \,\|\, s$) of the TROPIC01 key over SHA-384(client hash $\,\|\,$ TLS exporter). The chip signs the leftmost 32 bytes of that 48-byte digest. \\
+1 ECC public key & 64 bytes, $X \,\|\, Y$ of that P-256 key \\
+2 client hash & 48 bytes. SHA-384 of the device certificate's raw subject public key concatenated with item~1 \\
+3 slot size & 2 bytes. R-MEM slot capacity of this chip \\
+4 pad count & 2 bytes.\\
+5 fill identifier & 32 fresh random bytes. Written to page~22 when the ciphertext write starts (Table~\ref{tab:nv-record}). \\
+6 ML-KEM public key & 1184 bytes. The provisioning key from \texttt{KEM INIT}. The kiosk encapsulates to this key. \\
+Peer triple & For each stored peer: its client hash (48~B), a nickname of 1--16 bytes, and that peer's pad length (2~B). The nickname and the hash are the peer card (Table~\ref{tab:peer-card}). \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Downlink version 3, kiosk $\rightarrow$ token}} \\
+0 \code{kem_ct} & 1088 bytes. ML-KEM-768 encapsulation to uplink item~6. Decapsulation yields the 32-byte shared secret. \\
+1 \code{decrypt_half} & 1 byte. 0: this device decrypts the lower half. 1: this device decrypts the upper half. The origin receives 0 and the peer receives 1. \\
+2 pad length & 2 bytes. Plaintext bytes $P$ per pad of this fill, the same on both devices \\
+Pad items & One item per logical slot from 0 through the last pad of the upper half. A non-empty item is the pad image of Figure~\ref{fig:pad} ($P+29$ bytes). Empty items fill the lower-half indices this fill did not use, through index $\lfloor N/2 \rfloor - 1$, where $N$ is the uplink pad count, so each half is contiguous from its first index. A partial fill of $n$ pads puts $\lfloor n/2 \rfloor$ in the lower half and the rest in the upper half. The sum of the item payloads is at most $1088 + 1 + 2 + 507 \times 475$ bytes. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Lines on the same TLS stream}} \\
+\code{SE_FAIL} & Sent instead of the uplink when the token cannot build it \\
+\code{TROPIC_WIPE_FINISHED} & Sent after the token has erased slots~0--509 \\
+Kilobytes & The integer number of kilobytes stored so far, about every 10\,KiB \\
+\code{SE_OK} & Sent when the fill is stored \\
+\bottomrule
+\caption{Provision uplink and downlink.}\label{tab:provision-wire}
+\end{longtable}
+
+The operator selects the peer kiosk and the peer device. The node looks up its row (Table~\ref{tab:share-row}) for that pair. With no row, the operator may generate new keys. A row that this kiosk holds for a share issued by the selected peer is a stored share waiting for this token. A row shared with another kiosk is shown to the operator, who uses, keeps, or deletes it; a row this kiosk issued for the selected peer is kept or deleted.
+
+Every operation on a pair locks both kiosks in the order of their certificate SPKI pins, lower first. Each SAE is identified across sites by its SPKI pin, the SHA-384 hash of its TLS public key. A refusal releases the first lock and ends the attempt; nobody waits. Each node keeps a five-minute in-memory lease with a random 128-bit lease token and the issuer's pin. The holder renews both leases every 60 seconds, synchronously, before and after each commit step, and not past 30 minutes from when that issuer took the pair. The same issuer taking the pair again starts the 30 minutes over. A failed renewal aborts the operation. Writes and deletes are fenced by the live lease of the authenticated caller: every write or delete runs in one \texttt{BEGIN IMMEDIATE} transaction that checks the lease token, the expiry, and the issuer. On completion, the holder releases the remote lock and then the local one by lease token. The lease token fences off late RMI handlers and binds database rows to one operation.
+
+For a new share, the origin, holding both leases, rechecks both rows and fetches key identifiers and pads from its KME. The peer first resolves those identifiers at its KME and stores its sealed available row under the caller\textquotesingle s lease. Only then does the origin send the downlink (Table~\ref{tab:provision-wire}) to its USB token. After \texttt{SE\_OK}, it writes its own available row with the same lease token. Success is reported only after that commit. A failed peer insert sends nothing to the USB token. Transfer or commit failure triggers lease-scoped peer cleanup; a USB token that accepted pads may still lack a completed share, and it is up to the \textbf{operator} to check for the \textbf{share-complete message}.
+
+The peer USB token receives its material later. Under both leases, the peer kiosk checks that its row still carries the lease token it read and reads the origin row. Delivery proceeds only when both rows are available, carry the same lease token and issuer, and name each other. The peer kiosk deletes the origin row, then its own row, both by lease token, and only then sends the downlink (Table~\ref{tab:provision-wire}). A share whose rows do not match is deleted without delivery: the remote row first if it names this kiosk, then the local row.
+
+An operator delete locks both kiosks, re-reads the shown row, and deletes the counterpart first and the shown row last. A row is deleted only when it still carries the token that the operator saw. When the shown row has changed, nothing is deleted, and the operator is asked again; a counterpart row with another token is kept. Every RMI call runs over mutual TLS with a pinned peer public key. The caller's identity is the SPKI pin of its certificate. Lease calls and the insert and delete operations act only on a lease that the caller holds.
+
+\subsubsection{Model checking}
+The protocol is modeled in TLA+ \autocite{Lamport2002} as \texttt{SaeProvision.tla}. The model covers \textbf{several kiosks}, \textbf{concurrent} refill attempts, operator \textbf{deletions}, and \textbf{faults}: a \textbf{lost reply}, a \textbf{stall} that stops renewing a lease, an \textbf{abort} of the key fetch, a \textbf{renewal} that finds a different token, and a \textbf{crash} that drops the in-memory leases while the database rows survive. TLC completes all six base configurations without an invariant violation or deadlock. The mutation checks switch off four of the five guards, and each mutation violates a checked property. The model, configurations, and checker results are in Appendix~\ref{app:provision}.
+
+\subsection{KME and RMI adapters}
+\label{sec:impl-adapters}
+The KME client uses the JDK HttpClient with the injected BCJSSE context and mutual TLS. It implements ETSI GS QKD~014 status, \code{enc_keys} and \code{dec_keys}; requests are batched according to the KME limits. The production link and the laboratory stand-ins are stated in Section~\ref{sec:design-kme} and Section~\ref{sec:context}.
+
+The node exports the peer RMI service on the configured bind address. The TLS leaf of each caller is checked against the pinned peers, and the authenticated caller ID is passed to the command handlers. A serialization filter restricts arguments, replies, and registry stubs. The directory must include the node's own matching pin. Security controls and residual permissions are in Chapter~\ref{chap:security}.
+
+\section{UserApp}
+\label{sec:impl-user}
+UserApp is the program that runs on the home computer (\code{JAVA_APPS/modules/user-app}).
+\subsection{Certificates and enrollment}
+\paragraph{TLS context.}
+The UserApp loads the owner's password-protected PKCS\#12 identity, or a PEM
+identity if the PKCS\#12 file is absent, and creates a software BCJSSE context.
+It trusts the device client CA when the device presents a certificate. The
+UserApp has no HSM dependency. Its TLS server uses the USB bridge in Section~\ref{sec:impl-bridge}.
+
+\paragraph{Enrollment.}
+\code{OWNER SET} and the \code{MANAGE} commands use the frames in
+Table~\ref{tab:manage-wire}. The peer card is described in Table~\ref{tab:peer-card}.
+Both enrollment modes, \code{INIT LAB} and \code{INIT PROD}, start with the
+same common steps:
+\begin{enumerate}
+  \item \code{OWNER SET} sends the unsigned owner blob. The firmware records the
+        owner public key and creates the MCU's ML-DSA-65 device identity.
+  \item \code{MANAGE KEYGEN} creates the TROPIC01 ECC key.
+  \item \code{KEM INIT} sets up the PIN-protected provisioning seed.
+  \item The device regenerates its ML-DSA-65 key from the NV seed and exports
+        the 1952-byte public key as hex into \code{client-csr.hex}. Despite the
+        command and file names, this is raw public-key material, not a signed
+        PKCS\#10 request.
+\end{enumerate}
+
+The two modes differ only in what happens to this public key afterwards.
+
+\subparagraph{INIT LAB.}
+The UserApp issues the device certificate in software with the local client CA
+and installs it on the device. Pairing is not run, so the factory SH0 key stays
+in place.
+
+\subparagraph{INIT PROD.}
+Production enrollment never holds a client-CA private key on the home computer.
+After the common steps, it continues as follows:
+\begin{enumerate}
+  \setcounter{enumi}{4}
+  \item The exported public key is handed to an external CA for signing.
+        \texttt{INIT PROD} does not install any certificate itself.
+  \item Optionally, the owner chooses a pairing slot (1--3). The device then
+        generates a new pairing key and writes it to the TROPIC01. The private
+        key stays in the token; the reply is only \code{PAIRING ok}. This
+        irreversibly replaces the factory SH0 key on real silicon. The UserApp
+        then warns that a reflash must run \texttt{PAIRING EXPORT}, that
+        without that export L3 pairing is lost, and that the export is best
+        done just before the reflash. \texttt{PAIRING EXPORT} asks for a
+        dedicated 8--64 character password twice, the token wraps the key, and
+        the UserApp writes the blob to \code{pairing-key.hex} with owner-only
+        POSIX permissions. After an MCU erase, \texttt{INIT PROD} can reuse
+        \code{pairing-key.hex}: it asks whether to use the existing pairing,
+        then enrolls a new owner, loads the blob, wipes leftover Tropic user
+        data, and finishes enrollment with a new PIN. The UserApp deletes the
+        file only after that full restore succeeds, or after a successful
+        standalone \texttt{PAIRING LOAD}. A failed attempt keeps the file.
+        Answering \emph{n} to a new pairing slot leaves pairing unchanged.
+  \item Later, once the external CA has signed it, the certificate is installed
+        through \code{MANAGE} (\texttt{INSERT SIGNED CSR}). The firmware checks
+        that the certificate matches the device identity key.
+\end{enumerate}
+
+\begin{longtable}{p{0.32\textwidth}p{0.60\textwidth}}
+\toprule Frame & Contents \\ \midrule\endhead
+\code{OWNER SET} & Unsigned USB blob: password length (1~B, 8--64), the password, the owner public-key length (2~B), the owner ML-DSA-65 public key, the SAE CA length (2~B), and the SAE CA DER. The CA length may be zero. \\
+\code{MANAGE} request & One request per owner-pinned session: command (1~B), PIN length (1~B), PIN, body length (2~B), and body. The PIN is present only for \code{KEM INIT} (8--16 characters). \\
+\code{MANAGE} reply & Status (1~B), message length (2~B), and an ASCII message of at most 224 bytes \\
+1 \code{KEM INIT} & Empty body. The PIN wraps the provisioning seed. \\
+2 \code{KEYGEN} & Empty body. Creates the TROPIC01 P-256 key. \\
+3 \code{PEER ADD} & Name length (1~B, 1--16), the nickname, the client hash (48~B), and the pad length (2~B). This stores a peer card (Table~\ref{tab:peer-card}). \\
+4 \code{PEER REMOVE} & Name length and the nickname \\
+5 \code{CREDS SAE} & SAE CA DER, at most 6000 bytes \\
+6 \code{INSERT SIGNED CSR} & Certificate length (2~B) and the device certificate DER. The certificate must match the device identity key. \\
+7 \code{OWNER REPLACE} & Old password length and password, new password length and password, then the new owner public-key length and key \\
+8 \code{PAIRING} & One byte, slot 1--3. The reply text is \code{PAIRING ok}. Refused if NV already holds a pairing key. \\
+9 \code{PAIRING LOAD} & Password length (8--64), the password, and the 110-byte export blob. The token unwraps the blob. \\
+10 \code{PAIRING EXPORT} & Password length (8--64) and the password. The reply is the 220-character hex blob. \\
+11 \code{TROPIC RESET} & Empty body. Wipes leftover Tropic user data after L3 is restored. Keeps owner and pairing. \\
+\bottomrule
+\caption{\protect\code{OWNER SET} and \protect\code{MANAGE} frames.}\label{tab:manage-wire}
+\end{longtable}
+\begin{longtable}{p{0.28\textwidth}p{0.64\textwidth}}
+\toprule Line & Contents \\ \midrule\endhead
+\code{PEER ADD} & The command name \\
+Nickname & 1--16 characters \\
+Client hash & 96 hex digits, the 48-byte client hash of Table~\ref{tab:provision-wire} \\
+Pad length & Plaintext bytes per pad on that token, greater than zero \\
+\bottomrule
+\caption{Peer card. Four lines, pasted into the other user's application. The card carries no certificate and no signature. \protect\code{PEER CARD} prints it from \protect\code{CLIENT HASH} and \protect\code{TROPIC PAD LEN}.}\label{tab:peer-card}
+\end{longtable}
+
+\paragraph{Encrypt and decrypt.}
+Encrypting and decrypting use the same USB bridge and the request codec from
+Section~\ref{sec:impl-otp}, with the PIN carried inside TLS. They return
+ciphertext or plaintext; the pad material never leaves the token.

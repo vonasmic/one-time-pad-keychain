@@ -14,7 +14,7 @@ import java.util.Objects;
 
 /**
  * AES-256-GCM encrypt/decrypt via Utimaco CryptoServer JCE.
- * The key under {@link #keyAlias()} is created by {@link #provisionSharedKey(boolean)},
+ * The key under {@link #keyAlias()} is created by {@link #provisionSharedKey()},
  * not on encrypt or decrypt.
  */
 public final class HsmAesGcm {
@@ -60,14 +60,8 @@ public final class HsmAesGcm {
         });
     }
 
-    /**
-     * Creates an AES-256 key under {@link #keyAlias()} when it is absent.
-     * An existing secret key is left unchanged. {@code overwrite} must be {@code false}.
-     */
-    public void provisionSharedKey(boolean overwrite) throws Exception {
-        if (overwrite) {
-            throw new IllegalArgumentException("Refusing to overwrite shared HSM key: " + keyAlias);
-        }
+    /** Creates the shared AES-256 key if absent; never overwrites an existing key. */
+    public void provisionSharedKey() throws Exception {
         HsmGate.run(() -> {
             CryptoServerProvider cs = HsmNodeTls.requireCryptoServer();
             KeyStore ks = KeyStore.getInstance("CryptoServer", cs);

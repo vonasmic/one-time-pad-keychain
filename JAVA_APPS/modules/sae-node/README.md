@@ -143,11 +143,12 @@ operation and closes the device session. Every row write and delete runs in one
 `BEGIN IMMEDIATE` transaction that checks the token, expiry and issuer of the
 lease. Both locks are released by token, remote first.
 
-New share: after the device ack the peer writes `KEYS_AVAILABLE(token)`
+New share: before the device transfer the peer writes `KEYS_AVAILABLE(token)`
 (`insert` over RMI; it resolves the key IDs at its own KME and writes the key
-material and the row in one transaction), then the origin writes
-`KEYS_AVAILABLE(token)`. If either write fails, the peer row is deleted by
-token. "Share successful." follows the 100% line only after both writes and a
+material and the row in one transaction). After the device ack the origin writes
+`KEYS_AVAILABLE(token)`. If the peer write fails, nothing is sent to the device.
+If the origin write fails or the device transfer does not complete, the peer row
+is deleted by token. "Share successful." follows the 100% line only after both writes and a
 final renewal of both locks; otherwise the node logs a WARNING that the device
 stored the keys but the share could not be recorded on both SAEs.
 
@@ -277,8 +278,7 @@ modules/sae-node/
 
 `fel.cvut.se` and `fel.cvut.terminal` live in [se-wire](../se-wire/src/main/java/fel/cvut/), `tls/Software*` and `TlsStores` in [tls-software](../tls-software/src/main/java/fel/cvut/tls/), and `HsmNodeTls`, `TlsProviders` and `fel.cvut.utimaco` in [tls-hsm](../tls-hsm/src/main/java/fel/cvut/).
 
-USB CDC helpers live in [usb-cdc](../usb-cdc/README.md). TLS/HSM helpers here
-are also used by CertGenerator.
+USB CDC helpers live in [usb-cdc](../usb-cdc/README.md).
 
 ## TLS profiles
 

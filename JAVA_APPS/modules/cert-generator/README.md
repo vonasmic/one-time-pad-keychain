@@ -4,7 +4,10 @@ Both CA and leaf parameter roles select ML-DSA-65. The software issuer accepts a
 
 Non-interactive PKI / HSM provisioner for SAE nodes, for **lab use only** (as are the software
 root and client CAs it creates). There is no menu: one run creates anything still missing and
-leaves existing material alone.
+leaves existing keys alone. Exceptions: it re-issues an owner certificate that is not self-signed
+(as a self-signed certificate for the same key) and a node certificate that is not signed by the
+current root CA, and it rewrites the owner PKCS#12 and the public CA certificate PEMs.
+Private key and PKCS#12 files are created with owner-only permissions on POSIX file systems.
 
 Working directory must be `JAVA_APPS` (so `certs/` and `env/` resolve).
 
@@ -24,11 +27,11 @@ Each run, in order:
 1. **Root CA** (`CERTGEN_ROOT_CA`) — load `certs/ca/{name}.p12` if present, otherwise generate
    a new software ML-DSA CA. Always writes `certs/ca/{name}.pem`.
 2. **Client CA** (`CERTGEN_CLIENT_CA`) — same, also under `certs/ca/`.
-3. **Owner identity** — one software ML-DSA-65 key, `CN=otp-user`, signed by the client CA:
+3. **Owner identity** — one software ML-DSA-65 key, `CN=otp-user`, self-signed (not signed by the client CA):
    - missing PEM pair → write `certs/user/user-cert.pem`, `user-key.pem`, and `user.p12`
-     (alias `user`, password `PKCS12_PASSWORD`, chain includes the client CA);
-   - both PEMs present and signed by the current client CA → keep the key and refresh `user.p12`;
-   - both PEMs present but signed by a different client CA → re-issue the cert from the same public key;
+     (alias `user`, password `PKCS12_PASSWORD`, chain holds only the owner certificate);
+   - both PEMs present and self-signed → keep the key and refresh `user.p12`;
+   - both PEMs present but not self-signed → re-issue the cert from the same key pair;
    - an ML-DSA-44 pair is refused (the files stay);
    - one PEM without the other is an error;
    - a lone `user.p12` with no PEM pair is left as-is.

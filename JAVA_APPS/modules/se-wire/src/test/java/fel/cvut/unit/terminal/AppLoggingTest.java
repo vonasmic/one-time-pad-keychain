@@ -25,7 +25,7 @@ class AppLoggingTest {
     }
 
     @Test
-    void sqliteKeepsTheSameRowsInEitherMode() {
+    void sqliteStoresAppInfoAndWarningsAndLibraryWarningsOnly() {
         assertTrue(AppLogging.storedInSqlite(record("fel.cvut.node.Node", Level.INFO, "app-info")));
         assertTrue(AppLogging.storedInSqlite(record("fel.cvut.node.Node", Level.WARNING, "app-warn")));
         assertFalse(AppLogging.storedInSqlite(record("fel.cvut.node.Node", Level.FINE, "app-fine")));

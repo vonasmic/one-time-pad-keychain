@@ -1,0 +1,891 @@
+\definecolor{passgreen}{HTML}{1B5E20}
+\colorlet{status-passed}{passgreen}
+\definecolor{status-failed}{HTML}{B71C1C}
+\definecolor{cardbg}{HTML}{FAFAFA}
+\definecolor{cardborder}{HTML}{E0E0E0}
+\newcommand{\testcase}[3]{%
+  \begin{tcolorbox}[
+    colback=cardbg,
+    colframe=cardborder,
+    boxrule=0.5pt,
+    arc=2.5pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=4pt, after skip=4pt,
+    breakable
+  ]
+  {\small\ttfamily\bfseries\path{#1}} \hfill {\small\bfseries\color{status-#2}#2}\par
+  \vspace{3pt}
+  {\small\color{black!85} #3}
+  \end{tcolorbox}%
+}
+\chapter{Tests}
+\label{app:tests}
+
+\clearpage
+
+\section*{Foreword}
+\addcontentsline{toc}{section}{Foreword}
+
+\subsection*{Scope}
+This appendix records the automated-test results for the project:
+\begin{itemize}
+  \item the Java applications in \texttt{JAVA\_APPS}: SAE-node (\texttt{sae-node}), \texttt{tls-software}, \texttt{tls-hsm}, UserApp (\texttt{user-app}), \texttt{usb-cdc}, \texttt{cert-generator}, \texttt{se-wire} and LabSwitch (\texttt{lab-switch}),
+  \item the SE host and the TROPIC01 model (C, ctest).
+\end{itemize}
+Each test method in the run is shown as a card with its name, its status and what it verifies.
+
+\subsection*{Test environment}
+\begin{itemize}
+  \item Java tests use JUnit~5, Mockito and Maven Surefire; code coverage is collected with JaCoCo.
+  \item Integration tests run real components in one JVM: SQLite databases, exported RMI over TLS, an embedded HTTP KME and TLS handshakes; the HSM tests use the Utimaco CryptoServer simulator.
+  \item SE tests run against the TROPIC01 model on the host.
+\end{itemize}
+
+\subsection*{How to run the tests}
+\begin{itemize}
+  \item All Java tests: \texttt{mvn -f JAVA\_APPS/pom.xml test} (or \texttt{mvn -B verify}, which also produces the coverage report), with \texttt{env/hsm.env} sourced for the HSM tests.
+  \item Unit tests only: \texttt{-Punit} or \texttt{-Dgroups=unit}; integration tests only: \texttt{-Pintegration} or \texttt{-Dgroups=integration}. The default run executes both.
+  \item The eight HSM tests in \texttt{tls-hsm} run with \texttt{env/hsm.env} sourced and the Utimaco simulator accepting connections. Without the simulator, the two \texttt{HsmLiveNoFallbackTest} tests are skipped and \texttt{HsmSimulatorTest} reports no tests.
+  \item SE tests: \texttt{ctest {-}{-}output-on-failure -j1} in \path{stm32u535-trustzone-usb/host/tropic_model/build}.
+\end{itemize}
+
+\subsection*{Summary of results (29 Dec 2026)}
+The results refer to the working tree based on main repository commit \texttt{3c7d65c} (19 Dec 2026) and firmware repository commit \texttt{00b0a1e} (11 Dec 2026). Every test passes. The eight HSM tests, two in \texttt{HsmLiveNoFallbackTest} and six in \texttt{HsmSimulatorTest}, pass against the Utimaco CryptoServer simulator.
+
+\begin{tcolorbox}[colback=cardbg,colframe=cardborder,boxrule=0.5pt,arc=2.5pt]
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Suite & Passed & Skipped & Failed & Total \\
+\midrule
+Java (all modules) & 437 & 0 & 0 & 437 \\
+\quad of which \texttt{-Punit} & & & & 349 \\
+\quad of which \texttt{-Pintegration} & & & & 88 \\
+SE (ctest) & 15 & 0 & 0 & 15 \\
+\midrule
+\textbf{Total} & \textbf{452} & \textbf{0} & \textbf{0} & \textbf{452} \\
+\bottomrule
+\end{tabular}
+\end{tcolorbox}
+
+\section{Test strategy}
+
+Tests in \texttt{JAVA\_APPS} are split with the JUnit~5 \texttt{@Tag} annotation into \emph{unit} tests (\texttt{@Tag("unit")}) and \emph{integration} tests (\texttt{@Tag("integration")}). Tests that need the HSM also carry \texttt{@Tag("hsm")}.
+
+\subsection{Unit tests}
+Unit tests check one class in isolation and run in milliseconds. Collaborators (RMI, QKD client, HSM, USB link) are replaced with Mockito mocks or simple fakes, or the test uses a single SQLite map, a decision table, a parser, framing, store tamper or status strings.
+
+\subsection{Integration tests}
+Integration tests combine several real components: a real \texttt{NodeCommandsService} on two or three SQLite maps, the production \texttt{ProvisionSession} FSM (including three-node handover via \texttt{ProvisionCluster}), exported RMI over TLS, an embedded HTTP KME, a real TLS handshake, the HSM simulator, or multi-node concurrency.
+
+\subsection{HSM tests}
+Eight tests carry \texttt{@Tag("hsm")}: six in \texttt{HsmSimulatorTest} and two in \texttt{HsmLiveNoFallbackTest}. All eight pass against the Utimaco CryptoServer simulator and are included in the integration total.
+\begin{itemize}
+  \item \texttt{HsmSimulatorTest} (\texttt{tls-hsm}) runs when \texttt{HSM\_DEVICE} is set and the given \texttt{port@host} accepts TCP connections. See Section~\ref{sec:hsm-sim}.
+  \item \texttt{HsmLiveNoFallbackTest} runs with \texttt{env/hsm.env} sourced and the simulator reachable.
+  \item \texttt{HsmAesGcmAliasTest} does not need the simulator. It is a unit test and is counted with the other unit tests.
+\end{itemize}
+
+\section{Integration tests}
+
+\subsection{Multi-SAE consistency and transmit failure}
+\paragraph{integration / multi-SAE}
+
+\testcase{PeerRecordSyncTest.successfulExchangeWritesBothSidesWithOneToken}{passed}{Under both pair locks, \texttt{prepare}, \texttt{insertPeer} and \texttt{writeOrigin} store one token on both rows, both \texttt{KEYS\_AVAILABLE}, the negotiated \texttt{padPlainLen}, and key material only on the peer.}
+\testcase{PeerRecordSyncTest.originWriteFailureRemovesThePeerRowByToken}{passed}{The peer row is written, then the origin write throws: the peer row is removed by that token, both sides are empty and the pair is free, and a later exchange succeeds.}
+\testcase{LateInsertAfterReplugTest.lateOldInsertBeforeTheNewInsertIsRefusedAndWritesNothing}{passed}{An insert from an ended attempt arrives after the issuer has taken a new lease and before the new insert: it is refused and writes no row and no key material.}
+\testcase{LateInsertAfterReplugTest.lateOldInsertAfterTheNewInsertIsRefusedAndKeepsTheNewShare}{passed}{An insert from an ended attempt that arrives after the new share is stored is refused, and the newer row and its key material stay.}
+\testcase{LateInsertAfterReplugTest.lateRollbackDeleteOfTheOldAttemptDoesNotDeleteTheNewShare}{passed}{The old attempt's compare-and-delete, with the old token or with the live lease and the old row token, does not remove the newer share.}
+\testcase{ConcurrentRmiTest.concurrentInsertsOfSameHashPairLeaveOnePeerRow}{passed}{8 threads of one issuer lock and insert the same pair through one exported stub: at least one succeeds, and the peer holds exactly one \texttt{KEYS\_AVAILABLE} row and one key-material row.}
+\testcase{ConcurrentRmiTest.concurrentInsertsOfDifferentHashPairsAllSucceed}{passed}{8 threads insert 8 distinct pairs through one exported stub: every insert succeeds and the peer database has 8 rows.}
+\testcase{ConcurrentRmiTest.mixedRpcsFromSeveralClientsDoNotCorruptState}{passed}{12 threads each insert, ping, read metadata and remove their own pair in parallel: no call throws and the peer database ends with 0 rows.}
+\testcase{ConcurrentRmiTest.twoExportedNodesAcceptConcurrentInsertsOnSeparateDatabases}{passed}{Origin and peer are exported separately and receive concurrent inserts: both succeed and each SQLite database holds exactly one row.}
+\testcase{MultiSaeCrossfireTest.bothOriginsOfOnePairAtOnceNeverDeadlockAndExactlyOneWins}{passed}{Both ends of one pair start an exchange at the same moment: the fixed lock order does not deadlock, exactly one origin wins and both rows carry that token. A later insert by the refused side is refused, and the winner's share stays.}
+\testcase{MultiSaeCrossfireTest.twoSaesOriginatingTowardsOnePeerForTheSamePairAreSerialisedOnThatPeer}{passed}{sae-1 and sae-3 both originate the same pair toward sae-2 at once: exactly one wins, the other writes nothing, and every pair lock is released.}
+\testcase{MultiSaeCrossfireTest.disjointPairsAcrossThreeNodesAllSucceedConcurrently}{passed}{Three disjoint exchanges across sae-1, sae-2 and sae-3 run together: each pair ends consistent, with one token on both of its rows.}
+\testcase{TransmitAbortConsistencyTest.connectionDroppedAfterThePeerCommittedLeavesAnOrphanThatAnotherSaeReplaces}{passed}{The peer commits the insert and the reply is then lost, so the rollback never runs: the origin has no row and the peer row is an orphan. Another SAE's insert is refused. After it deletes that row by the shown token, the new share is stored.}
+\testcase{TransmitAbortConsistencyTest.lostInsertReplyRemovesThePeerRowByTokenAndAnImmediateRetrySucceeds}{passed}{The peer commits and the reply is lost, but the caller still holds the lease and deletes the peer row by token: both sides are empty, and an immediate retry writes one consistent share.}
+
+\subsection{Provision consistency}
+\paragraph{integration / provision}
+
+\testcase{KeystreamOnceTest.sameIssuerReplacesItsShareOnThePeerAndDropsTheOldKeys}{passed}{The same issuer provisions the pair again: the peer keeps one key-material row, its ciphertext changes, and both rows carry the new token.}
+\testcase{KeystreamOnceTest.secondSaeCannotLockOrWriteWhileTheIssuerHoldsThePair}{passed}{While the issuer holds both locks, another SAE cannot lock the peer, and an insert with a fresh token or with the issuer's token throws \texttt{PairLockLostException}. The ciphertext and the peer row stay.}
+\testcase{KeystreamOnceTest.anotherSaeCannotInsertOverAShareIssuedBySomeoneElse}{passed}{Another SAE that locks both sides still cannot insert over a share the origin issued. The insert is refused, and the peer ciphertext, token and key material stay.}
+
+\subsection{Re-provision handover and end-to-end provision}
+\paragraph{integration / handover}
+
+These tests run the production \texttt{ProvisionSession} end to end through the \texttt{ProvisionCluster} harness: three SAE nodes (sae-1 origin, sae-2 peer A, sae-3 peer B), each with its own SQLite database and a real \texttt{NodeCommandsService} exported over in-process RMI, \texttt{PeerRecordSync} as the exchange, and mocked HSM, QKD and device downlink. The initial share is created by a real session from the origin to peer A. A row is \texttt{KEYS\_AVAILABLE} and is identified by its token.
+
+\testcase{ReprovisionHandoverTest.peerBContactsOriginDeletesOldShareAndCreatesNewOne}{passed}{Peer B confirms deletion of the origin--A share and a new share is created: A is empty, the origin holds the new row and the key material, and B's row carries the same token.}
+\testcase{ReprovisionHandoverTest.peerBContactsPeerADeletesOldShareAndCreatesNewOne}{passed}{Peer B confirms deletion of the origin--A share by contacting peer A. The origin ends empty, A holds the new row and the key material, and B's row carries the same token.}
+\testcase{ReprovisionHandoverTest.handoverRefusedWhileAnotherOperationHoldsTheTargetPair}{passed}{The target pair is already leased: the session returns the lock-busy message, there is no delete prompt, the old share stays, and B releases its own lock.}
+\testcase{ReprovisionHandoverTest.handoverDeleteRefusedWhileTheOldCounterpartIsBusy}{passed}{Peer A still holds the old pair: the delete is refused as busy, the old share stays, and the origin and B locks are released.}
+\testcase{ReprovisionHandoverTest.handoverRemovesAnOrphanTargetRow}{passed}{A's half has expired, so the target row is an orphan: the handover deletes it and the new origin--B share is stored.}
+\testcase{ReprovisionHandoverTest.declinedDeleteKeepsOldShareAndLeavesBEmpty}{passed}{B confirms generate but declines ``permanently delete'': the outcome is \texttt{InProgress}, B is empty, and the origin--A share keeps its token and A's key material.}
+\testcase{ReprovisionHandoverTest.oldShareReprovisionedDuringTheDeletePromptSurvives}{passed}{While B's operator is deciding, the origin--A share is provisioned again with a new token: the delete compares the shown token, refuses, asks again, and the newer share survives with B still empty.}
+\testcase{ReprovisionHandoverTest.unreachablePeerADuringTheDeleteDeletesNothing}{passed}{Peer A is unreachable when the delete takes both locks: \texttt{RemoteException}, nothing is deleted, the locks are released, and after A returns the handover succeeds.}
+\testcase{ReprovisionHandoverTest.failedRemoteDeleteKeepsTheShownRow}{passed}{Peer A accepts the lock but the delete call fails: the remote-first delete keeps the origin row, the old share stays, and every lock is released.}
+\testcase{ReprovisionHandoverTest.unreachableOriginLeavesOldShareIntact}{passed}{The origin is unreachable before the new share's locks are taken: the session returns the unreachable message, there is no delete prompt, B is empty, and the origin--A share and its locks are untouched.}
+\testcase{ProvisionSessionEndToEndTest.generateThenDeliverToPeerDeviceClearsBothNodes}{passed}{The origin generates a share (\texttt{KEYS\_AVAILABLE} on both sides, one token, key material only on the peer). The peer device then receives the stored half without a prompt and both databases end empty.}
+\testcase{ProvisionSessionEndToEndTest.gapGuardBeforeShareCompleteRefusesTheCommitWhenALeaseWasLost}{passed}{The peer lease is released while the device is being written: \texttt{afterDeviceAck} throws \texttt{PairLockLostException}, no origin row is written, and the peer row stays as an orphan.}
+\testcase{ProvisionSessionEndToEndTest.peerRowExistsBeforeTheDeviceTransfer}{passed}{The peer row and its token exist before the payload is handed to the device; the origin row is written only after the device acknowledgement.}
+\testcase{ProvisionSessionEndToEndTest.endToEndTransferFailureDeletesThePeerRow}{passed}{The device never acknowledges: closing the delivery deletes the peer row by token and both databases are empty.}
+\testcase{ProvisionSessionEndToEndTest.originLeaseLostBeforeTheOriginWriteDeletesThePeerRow}{passed}{The origin lease is lost during the transfer: the device acknowledgement does not commit, no origin row is written, and the peer row is deleted by token.}
+\testcase{ProvisionSessionEndToEndTest.qkdFailureOnPeerInsertSendsNothingToTheDeviceAndAllowsARetry}{passed}{The peer cannot store the share: nothing is sent to the device and nothing is written. After the KME stub is restored, the same pair generates normally.}
+\testcase{ProvisionSessionEndToEndTest.peerUnreachableDuringGenerateLeavesNothingLocked}{passed}{The peer is unreachable while the new share's locks are taken: the session returns the unreachable message, both databases stay empty, and the first lock is released.}
+\testcase{ProvisionSessionEndToEndTest.endToEndOperatorDeclinesGenerateReselectsAndLeavesNoRows}{passed}{The operator declines generating new keys: the outcome is \texttt{Reselect} and both databases stay empty.}
+\testcase{ProvisionSessionEndToEndTest.endToEndPeerRowWhoseOriginRowIsGoneIsDeletedAsOrphan}{passed}{The origin row has expired when the peer device asks for the share: the session deletes the orphan and does not send keys.}
+\testcase{ProvisionSessionEndToEndTest.endToEndMismatchedTokensAreNeverDeliveredAndBothOrphansAreDeleted}{passed}{The two rows no longer carry the same token: the share is not delivered and both rows are deleted.}
+\testcase{ProvisionSessionEndToEndTest.originRowOfAnotherShareIsNotTouchedWhenThePeerOrphanIsDeleted}{passed}{The origin row has been replaced by a share with another SAE: deleting the peer orphan does not change that origin row.}
+\testcase{ProvisionSessionEndToEndTest.endToEndDeliveryWithOriginUnreachableKeepsPeerShare}{passed}{The origin is unreachable when the peer device asks for the stored share: the session returns the unreachable message, and the peer key material and the origin row stay.}
+\testcase{ProvisionSessionEndToEndTest.originReprovisionDeletesAndRegeneratesWithANewToken}{passed}{The origin re-provisions an existing share: after the delete is confirmed, both rows carry a new lease token and the peer holds fresh key material.}
+\testcase{ProvisionSessionEndToEndTest.operatorDeleteRacingAReplugKeepsTheNewerShare}{passed}{A newer share is created while the operator is looking at the old one: the delete compares the shown lease token, refuses, and the newer share survives.}
+\testcase{ProvisionSessionEndToEndTest.newShareOverwritesNewerCounterpartRowThatOperatorDeleteKeeps}{passed}{The counterpart already holds a newer row: the compare-and-delete keeps it, and the new share then overwrites it under both locks.}
+
+\subsection{ETSI GS QKD 014 flow into SQLite (sae-node)}
+\paragraph{integration / qkd}
+
+A mock KME (\texttt{MockKme}, \texttt{com.sun.net.httpserver}) implements \texttt{status}, \texttt{enc\_keys} and \texttt{dec\_keys} (GET and POST). 
+
+\testcase{Qkd014KeyExchangeFlowTest.keysFlowFromKmeIntoBothDatabases}{passed}{Keys from \texttt{enc\_keys} reach the peer through \texttt{dec\_keys}. Both rows are \texttt{KEYS\_AVAILABLE} with the same token, the peer's sealed material equals the origin's, and every issued identifier is consumed.}
+
+\testcase{Qkd014KeyExchangeFlowTest.largeKeyIdListIsBatchedThroughPost}{passed}{With small keys and \texttt{max\_key\_per\_request}=2 the ID list is split into several \texttt{dec\_keys} batches; the result is identical on both sides.}
+
+\testcase{Qkd014KeyExchangeFlowTest.peerKmeRefusalWritesNothingOnBothSides}{passed}{The peer's KME answers HTTP 400: the exchange ends with \texttt{RemoteException}, neither side has a row or key material, and both leases are free.}
+
+\subsection{TLS between two nodes (tls-software)}
+\paragraph{integration / tls}
+
+\testcase{SoftwareTlsTwoNodeTest.mutualPqcHandshakeAndApplicationDataBothDirections}{passed}{A PEM context and a PKCS12 context complete a mutually authenticated pure post-quantum handshake, data flows in both directions and each side sees the peer's CN.}
+
+\testcase{SoftwareTlsTwoNodeTest.classicalProfileClientNegotiatesPqcWithPureServer}{passed}{A client with the \texttt{CLASSICAL} profile negotiates with a server in the \texttt{PURE\_PQC} profile.}
+
+\testcase{SoftwareTlsTwoNodeTest.nodeFromForeignCaIsRejectedByServer}{passed}{The server rejects a client whose certificate comes from a foreign CA.}
+
+\testcase{SoftwareTlsTwoNodeTest.clientRejectsServerFromForeignCa}{passed}{The client rejects a server whose certificate comes from a foreign CA.}
+
+\testcase{SoftwareTlsTwoNodeTest.deviceLeafIssuedFromRawKeyAuthenticatesOverWrappedTransport}{passed}{A leaf issued from a raw ML-DSA-65 key (\texttt{SoftwareLeaf}) authenticates through \texttt{SoftwareTls.wrapServer} over an already open transport.}
+
+\testcase{SoftwareTlsTwoNodeTest.trustStoreHelpersRoundTrip}{passed}{The \texttt{TlsStores} helpers (trust store from a certificate, PKCS12 loading, leaf from PKCS12) return the original certificates.}
+
+\testcase{SoftwareTlsTwoNodeTest.handshakeFailsWhenThePeerAcceptsAndSendsNothing}{passed}{A peer that accepts the TCP connection and then sends no TLS records makes the handshake fail instead of waiting forever.}
+
+\subsection{Security}
+\paragraph{integration / security}
+
+\testcase{HsmLiveNoFallbackTest.encryptDecryptRoundTripOnCryptoServer}{passed}{Against the live CryptoServer, \texttt{HsmAesGcm} provisions the node key, seals a plaintext under that HSM alias (not \texttt{BC}) and decrypts it back.}
+
+\testcase{HsmLiveNoFallbackTest.missingAliasDoesNotFallBackToInMemoryAes}{passed}{Decrypting a blob under a non-existent HSM alias throws instead of falling back to in-memory AES. Runs with \texttt{env/hsm.env} sourced and the simulator reachable.}
+
+\testcase{NodeTlsSoftwareIdentityTest.pkcs12AndPemLeavesMatch}{passed}{The ML-DSA leaf loaded from PEM and from PKCS12 has the same DER encoding as the generated certificate.}
+
+\testcase{NodeTlsSoftwareIdentityTest.pemAndPkcs12ContextsHandshake}{passed}{An SSL context built from PKCS12 and one built from PEM complete a TLS handshake in both server/client directions.}
+
+\testcase{NodeTlsSoftwareIdentityTest.missingPkcs12FailsClosed}{passed}{A missing \texttt{.p12} makes both context creation and leaf loading throw \texttt{IllegalStateException} instead of falling back to an empty identity.}
+
+\testcase{NodeTlsSoftwareIdentityTest.rejectsLegacyPublicKeyRelabeledWithMlDsa65Oid}{passed}{A public key that carries the ML-DSA-65 OID but not 1952 raw bytes is rejected before a context is built, with the raw length in the message.}
+\testcase{NodeTlsSoftwareIdentityTest.rejectsMlDsa44IdentityBeforeHandshake}{passed}{An ML-DSA-44 identity is rejected when the PEM or PKCS\#12 context is created, before any handshake.}
+\testcase{NodeTlsSoftwareIdentityTest.rejectsMlDsa65LeafSignedByMlDsa44Ca}{passed}{An ML-DSA-65 leaf signed by an ML-DSA-44 CA is rejected, and the message names the ML-DSA-44 signature.}
+\testcase{NodeTlsSoftwareIdentityTest.handshakeRejectsMlDsa44ServerWithoutCipherSuiteMatch}{passed}{Against a server that still offers ML-DSA-44 and skips the production check, the handshake fails because no cipher suite can be selected.}
+
+\testcase{ApplicationLogNoSecretsTest.successfulExchangeDoesNotLogPadOrHsmKeyAlias}{passed}{A full origin--peer exchange with a marker-tagged QKD key writes rows to \texttt{application\_log}, but none of them contains the marker, the Base64 key material or the HSM key alias.}
+
+\testcase{Qkd014ClientTest.getKeyWithKeyIdsBatchesUsingStatusLimit}{passed}{With \texttt{max\_key\_per\_request}=3 on an embedded KME, 4 key IDs are fetched as one POST and one GET batch, no request exceeds the limit, and all keys come back in order.}
+\testcase{Qkd014ClientTest.getKeyWithKeyIdsRestoresRequestOrderWhenBatchesAreReversed}{passed}{With \texttt{max\_key\_per\_request}=2, the embedded KME returns each \texttt{dec\_keys} batch reversed. The client restores the requested order of the key identifiers and their material.}
+
+\testcase{Qkd014ClientTest.qkdErrorOnDecKeysIsSerializableThroughRemoteException}{passed}{A \texttt{Qkd014ClientException} wrapped in a \texttt{RemoteException} survives Java serialization with its cause and message intact.}
+
+\testcase{Qkd014ClientTest.singleKeyDecryptionRequestSurfacesKmeError}{passed}{A single-key \texttt{dec\_keys} request that the KME answers with HTTP 400 and an error body: the client throws \texttt{Qkd014ClientException} carrying code 400 and the KME message.}
+
+\testcase{Qkd014ClientTest.getStatusParsesKmeLimits}{passed}{\texttt{getStatus} parses \texttt{max\_key\_size} and \texttt{max\_key\_per\_request} into \texttt{KmeStatus} and its accessor methods.}
+
+\testcase{Qkd014ClientTest.getStatusParsesStatusExtension}{passed}{The vendor \texttt{status\_extension} object in the status JSON is kept in \texttt{KmeStatus} rather than dropped.}
+
+\subsection{RMI over TLS, authorization and peer pinning (sae-node)}
+\paragraph{integration / rmi}
+
+Two \texttt{RmiManager} instances run in one JVM over TLS (\texttt{PURE\_PQC}). The registry uses port $p$ and the export uses port $40000+p$, so the test picks a free port pair at runtime. The managers carry no SAE directory, so \texttt{connectBySaeId} cannot resolve the peer and the origin side uses a Mockito \texttt{spy} redirected to \texttt{connect(Address)}. No environment variables are needed. The server is started with an empty SAE directory and the origin as its own SAE ID; both nodes share one test identity, which the server accepts as its own leaf, so ping, record queries and the full exchange pass the authorization checks.
+
+\testcase{RmiTlsTwoNodeTest.pingLocksAndRecordQueriesTravelOverRmiTls}{passed}{\texttt{ping}, \texttt{lockPair}, \texttt{renewPair}, \texttt{getRecordMetadata}, \texttt{deleteRecord} and \texttt{releasePair} go over real RMI. The lease is issued in the name of the pinned certificate.}
+\testcase{RmiTlsTwoNodeTest.fullExchangeOverRealRmiWritesBothDatabasesWithOneToken}{passed}{A full \texttt{PeerRecordSync} exchange with a mock KME writes both rows with one token, the peer key material matches the origin, and both leases are released, the remote one first.}
+\testcase{RmiTlsTwoNodeTest.insertWithoutTheLeaseIsRefusedOverTheWire}{passed}{An \texttt{insert} without a lease is refused over the wire with \texttt{PairLockLostException} and the database stays empty.}
+\testcase{RmiTlsTwoNodeTest.stopUnexportsAndSameAddressCanBeRestarted}{passed}{A repeated \texttt{start} has no effect, after \texttt{stop} the old stub fails, and the node can be started again on the same address.}
+
+\paragraph{integration / rmi authorization and pinning}
+
+\testcase{RmiAuthorizationTest.anotherSaeCannotUseTheIssuersLeaseToken}{passed}{sae-3 can read the row token, but it cannot lock, renew, release or delete the peer row with the issuer's token or with the row token. The lease and the key material stay.}
+\testcase{RmiAuthorizationTest.spoofedIssuingSaeIsRejected}{passed}{sae-3 takes a lease in its own name and then inserts a record that claims the origin as issuer. The insert is refused with \texttt{AccessException} and the peer database stays empty.}
+\testcase{RmiAuthorizationTest.partyDeletesOnlyUnderItsOwnLeaseAndOnlyTheShownToken}{passed}{The origin deletes the peer row only while it holds the lease and only when the row token matches. A foreign token and a mismatched row token do not delete.}
+\testcase{RmiAuthorizationTest.handoverOfACompletedShareByANonPartyUnderItsOwnLeases}{passed}{sae-3, which is not a party of the existing share, deletes both rows under leases it took itself and with the shown token. That is the handover delete.}
+\testcase{RmiPeerPinningTest.pinnedPeerIsBoundAsCallerOnTheReadingThread}{passed}{A mutual-TLS connection from a CA-signed, pinned leaf: the server-side pinning socket binds the pinned SAE ID as the caller on the thread that reads the stream (the RMI dispatch thread).}
+
+\testcase{RmiPeerPinningTest.ownLeafIsBoundAsSelf}{passed}{A connection that presents the node's own leaf resolves to the node's own SAE ID.}
+
+\testcase{RmiPeerPinningTest.caSignedButUnpinnedPeerIsDisconnectedBeforeAnyRead}{passed}{A leaf signed by the same CA but not in the known-peers list: the handshake completes, then the first read fails with ``not pinned'' and the socket is closed before any RMI byte is processed.}
+
+\testcase{RmiPeerPinningTest.clientRejectsServerThatIsNotTheExpectedPinnedSae}{passed}{Client side: a server whose pinned SAE differs from the one expected for that endpoint is rejected, and an unpinned server is rejected too.}
+
+\testcase{RmiPeerPinningTest.endpointsMapToConfiguredPins}{passed}{\texttt{expectedSaeIdFor} maps a registry port, and that SAE's object port (+40000), to the SAE's SPKI SHA-384 pin. An unknown port or host maps to none.}
+\testcase{RmiPeerPinningTest.realRmiBindsCallerFiltersArgumentsAndListensOnlyOnBindAddress}{passed}{On a real exported object, \texttt{getRecordMetadata} runs as the pinned caller. A payload that smuggles a \texttt{HashMap} is rejected before the service runs. The registry port and the object port accept connections only on the bind address.}
+
+\subsection{HSM simulator (tls-hsm)}\label{sec:hsm-sim}
+\paragraph{integration / hsm}
+
+\testcase{HsmSimulatorTest.aesGcmRoundTripUsesHsmKey}{passed}{The node key is provisioned in the HSM, and a second \texttt{provisionSharedKey()} leaves it in place. Every encryption uses a fresh IV, and decryption returns the original data.}
+
+\testcase{HsmSimulatorTest.aesGcmDetectsTamperingAndUnknownAlias}{passed}{A modified ciphertext throws on decrypt. A blob whose alias is not this node key throws \texttt{IllegalArgumentException} before decrypt.}
+
+\testcase{HsmSimulatorTest.encryptWithoutProvisionThrows}{passed}{Encrypting with an alias that was never provisioned throws \texttt{IllegalStateException} saying that the key does not exist.}
+
+\testcase{HsmSimulatorTest.decryptRejectsBlobAliasedToASecondRealAesKey}{passed}{A blob sealed under a second real AES key is refused by the node key with \texttt{IllegalArgumentException}. That second key still opens its own blob.}
+
+\testcase{HsmSimulatorTest.pqmiIdentityKeySignsVerifiablyWithMlDsa65}{passed}{PQMI creates an ML-DSA-65 identity key, exports a 1952\,B public key, and a signature over a message verifies with that key. An existing key is not silently replaced.}
+
+\testcase{HsmSimulatorTest.hsmBackedNodeCompletesPqcHandshakeWithSoftwarePeer}{passed}{\texttt{HsmNodeTls.createContextForNode} with the key in the HSM completes a mutual PQC handshake with a software node.}
+
+\section{Unit tests}
+
+Unit tests cover parsers, decision tables, framing, store tamper, QKD packing, pair locks, and the \texttt{ProvisionSession} and \texttt{ShareConsistency} checks with fakes.
+
+\subsection{sae-node}
+\paragraph{unit / sae-node / node}
+
+\testcase{PeerRecordSyncTest.prepareFetchesKeysAndWritesNothing}{passed}{\texttt{prepare} returns key identifiers and key material and writes no row on either SAE.}
+\testcase{PeerRecordSyncTest.insertPeerThenWriteOriginWritesBothRowsWithOneToken}{passed}{\texttt{insertPeer} runs while the origin row is still absent; \texttt{writeOrigin} then stores the same token on both rows, with key material only on the peer.}
+\testcase{PeerRecordSyncTest.connectFailureWritesNothing}{passed}{\texttt{connectBySaeId} throws \texttt{RemoteException}: the insert throws, both maps stay empty, and the pair can be written again.}
+\testcase{PeerRecordSyncTest.lostReplyAfterThePeerCommittedRemovesThePeerRowByToken}{passed}{The peer insert commits and the reply is lost: the peer row is removed by token and both sides are empty and writable again.}
+\testcase{PeerRecordSyncTest.peerWithoutTheLeaseRefusesTheInsert}{passed}{The peer lease is released before \texttt{insertPeer}: the call throws \texttt{PairLockLostException} and neither side gains a row.}
+\testcase{PeerRecordSyncTest.originWriteFailureThenRemovePeerDeletesThePeerRowByToken}{passed}{The origin lease is lost before \texttt{writeOrigin}: the write throws, \texttt{removePeer} deletes the peer row by token, and the pair can be written again.}
+\testcase{PeerRecordSyncTest.qkdFailureInPrepareWritesNothing}{passed}{The KME \texttt{getKey} fails with HTTP 503 during \texttt{prepare}: the call throws and both sides stay empty.}
+\testcase{ProvisionSessionTest.confirmedGenerateHoldsBothLocksUntilTheDeliveryCloses}{passed}{The operator confirms generation: the outcome is \texttt{Generated}, the peer row exists before the device acknowledgement, the origin row is written on acknowledgement, and both locks are held until the delivery closes.}
+\testcase{ProvisionSessionTest.peerInsertFailureHandsNothingToTheDevice}{passed}{The peer cannot store the new keys: the outcome is the peer-insert failure message and nothing is handed to the device.}
+\testcase{ProvisionSessionTest.unitDeliveryClosedWithoutDeviceAckDeletesThePeerRow}{passed}{Closing a delivery that the device did not acknowledge deletes the peer row written for that token.}
+\testcase{ProvisionSessionTest.unitDeclinedGenerateReselectsWithoutLocking}{passed}{The operator declines generation: the outcome is \texttt{Reselect} and no pair lock is taken.}
+\testcase{ProvisionSessionTest.pairLockedOnThePeerIsReportedBusyAndReleasesTheFirstLock}{passed}{The peer already holds the pair: the session reports the lock busy and releases the lock it took first.}
+\testcase{ProvisionSessionTest.ownShareAsksBeforeDeleteAndKeepsItWhenDeclined}{passed}{This SAE issued the stored share: declining ``Delete them and generate new keys?'' keeps the keys and sends nothing.}
+\testcase{ProvisionSessionTest.ownShareDeletedWhenConfirmedThenRegenerated}{passed}{This SAE issued the stored share. Confirming ``Delete them and generate new keys?'' deletes the old share and produces a new \texttt{Generated} share.}
+\testcase{ProvisionSessionTest.peerDeviceGetsTheStoredHalfAndBothRowsAreConsumedRemoteFirst}{passed}{The peer device asks for a consistent stored share: the outcome is \texttt{Existing}, and both rows are deleted, the remote row first, before the payload is handed out.}
+\testcase{ProvisionSessionTest.shareWithAnotherSaeIsUsedWhenConfirmed}{passed}{The local share names another SAE: confirming that those keys were intended delivers the stored share as \texttt{Existing}.}
+\testcase{ProvisionSessionTest.shareWithAnotherSaeKeptWhenDeleteDeclined}{passed}{The operator declines using that share and declines the permanent delete: nothing is deleted and the keys are kept.}
+\testcase{ProvisionSessionTest.shareWithAnotherSaeDeletedOnBothWhenConfirmed}{passed}{The operator confirms the permanent delete: both rows of that share are removed and a new exchange produces \texttt{Generated}.}
+\testcase{ProvisionSessionTest.targetSharingThePairWithAnotherSaeIsDeletedOnlyWhenConfirmed}{passed}{The target SAE already shares the pair with someone else: the locks are dropped, and the old share is deleted only after the operator confirms.}
+\testcase{ProvisionSessionTest.ownIssuedShareOnTheOriginDeviceIsNotResent}{passed}{The device that created the share asks this SAE for it again: the session returns the own-issued message and does not send keys.}
+\testcase{ProvisionSessionTest.smallerChipIsRefused}{passed}{The stored pads are larger than this chip: the session refuses with a message that names both sizes and deletes nothing.}
+\testcase{ProvisionSessionTest.unitUnreachableCounterpartKeepsTheRow}{passed}{The counterpart is unreachable: the session returns the unreachable message, the local row stays, and the pair lock is released.}
+\testcase{ProvisionSessionTest.unitPeerRowWithoutTheOriginRowIsDeletedAsOrphan}{passed}{The origin row is gone: the peer row is deleted as an orphan and is not delivered.}
+\testcase{ProvisionSessionTest.unitMismatchedTokensAreNotDeliveredAndBothRowsAreDeleted}{passed}{The two rows carry different tokens: nothing is delivered and both rows are deleted under both locks.}
+\testcase{ProvisionSessionTest.payloadMissingIsReported}{passed}{The rows match but the stored payload is missing: the session reports that and does not send keys.}
+\testcase{ShareConsistencyTest.sameTokenNamingEachOtherIsConsistent}{passed}{Two rows that name each other, share one token and one issuer, are a consistent share.}
+\testcase{ShareConsistencyTest.mismatchedTokensAreNotConsistent}{passed}{Rows that differ in token are not a consistent share.}
+\testcase{ShareConsistencyTest.missingCounterpartRowIsNotConsistent}{passed}{A missing counterpart row is not a consistent share.}
+\testcase{ShareConsistencyTest.counterpartNamingAnotherSaeIsNotConsistent}{passed}{A counterpart row that names a third SAE is not a consistent share.}
+\testcase{ShareConsistencyTest.differentIssuerIsNotConsistent}{passed}{Rows with different issuing SAE identifiers are not a consistent share.}
+\testcase{ShareConsistencyTest.localRowIsRequired}{passed}{Consistency requires the local row; a missing local row is not a share.}
+\testcase{InputHandlerTest.selectForUplinkStoresMinWhenChipIsSmaller}{passed}{Chip slot 64 and peer pad 64: the selected header stores the chip's usable size ($64 -$ \texttt{RMEM\_OVERHEAD}), the smaller of the two.}
+\testcase{InputHandlerTest.selectForUplinkStoresMinWhenPeerIsSmaller}{passed}{Chip slot 475 and peer pad 35: the selected header stores the peer's 35, the smaller of the two.}
+\testcase{InputHandlerTest.selectForUplinkTellsTheOperatorWhenTheDeviceHasNoPeers}{passed}{An uplink with no peers is refused with a message the operator can read, before a share is selected.}
+\testcase{ProvisionTerminalStatusTest.newSharePrintsSuccessOnlyAfterMarkReturns}{passed}{A new share whose device acknowledgement committed: \texttt{afterDeviceAckStatus} prints the 100\,\% download line followed by \texttt{SHARE\_SUCCESSFUL}.}
+\testcase{ProvisionTerminalStatusTest.newShareWithoutMarkIsNotSuccess}{passed}{A new share whose acknowledgement did not commit: the status is \texttt{SHARE\_NOT\_CONSISTENT}, not success.}
+\testcase{ProvisionTerminalStatusTest.storedShareThatWasNotMarkedReportsTheAbort}{passed}{Delivery of an existing share whose acknowledgement did not commit: the status is the abort message, not success.}
+\testcase{ProvisionTerminalStatusTest.uninitializedDeviceIsNamedOnTheTerminal}{passed}{A device that has not been initialized is reported on the terminal by that condition, not as a successful share.}
+
+\paragraph{unit / sae-node / access control and fail-closed checks}
+
+\testcase{NodeCommandsServiceTest.callsWithoutAuthenticatedCallerAreRefused}{passed}{Every mutating call and \texttt{getRecordMetadata}, invoked with no bound caller, throws \texttt{AccessException}.}
+\testcase{NodeCommandsServiceTest.lockPairIsTakenInTheCallersNameAndRefusedToAnotherCaller}{passed}{\texttt{lockPair} records the authenticated caller as the lease issuer. Another caller cannot take that pair while the lease is live.}
+\testcase{NodeCommandsServiceTest.anotherSaeCannotRenewOrReleaseTheLeaseEvenWithItsToken}{passed}{A caller that did not take the lease cannot renew or release it, even when it presents the token.}
+\testcase{NodeCommandsServiceTest.insertWithoutTheCallersLeaseIsRefusedBeforeQkd}{passed}{\texttt{insert} without the caller's live lease throws \texttt{PairLockLostException} before any key is fetched.}
+\testcase{NodeCommandsServiceTest.insertHeaderMustNameTheCaller}{passed}{An insert whose header names a different SAE than the authenticated caller is refused.}
+\testcase{NodeCommandsServiceTest.insertRefusesToOverwriteShareFromDifferentIssuer}{passed}{Another SAE inserts over a share the origin already stored: \texttt{AccessException}, the KME is not called, and the origin token, issuer and payload stay.}
+\testcase{NodeCommandsServiceTest.insertResolvesKeyIdsAndStoresTheRowWithTheToken}{passed}{A leased insert resolves the key identifiers at the KME and stores the row and the key material under that token.}
+\testcase{NodeCommandsServiceTest.qkdFailureLeavesNothingStored}{passed}{A KME failure during insert stores no row and no key material.}
+\testcase{NodeCommandsServiceTest.lateInsertAndDeleteOfAnOldAttemptAreRefusedByToken}{passed}{An insert or delete that still carries a replaced lease token is refused and does not change the current row.}
+\testcase{NodeCommandsServiceTest.deleteRecordIsACompareAndDeleteUnderTheCallersLease}{passed}{\texttt{deleteRecord} deletes the row only when the caller holds the lease and the row token matches the one shown.}
+\testcase{RmiManagerTest.bindAddressDefaultsToAdvertisedHostAndCanBeOverridden}{passed}{Without \texttt{NODE\_RMI\_BIND} (or with a blank value) the listener binds to the advertised host; an explicit address overrides it.}
+
+\testcase{RmiManagerTest.startWithoutSaeDirectoryFailsClosed}{passed}{\texttt{start} without an SAE directory throws ``Failed to start RMI manager.'' with a cause that names \texttt{SAE\_NODES\_FILE}, and the manager is not running.}
+
+\testcase{RmiManagerTest.forSelfTakesAdvertisedAddressFromOwnEntry}{passed}{\texttt{RmiManager.forSelf} takes the advertised hostname, registry port and name from the own SAE directory entry, binds to that hostname unless \texttt{NODE\_RMI\_BIND} is given, and fails for an SAE ID with no entry.}
+
+\testcase{RmiManagerTest.knownNodesComeFromTheSaeDirectory}{passed}{The SAE identifiers \texttt{RmiManager} will call are the ones loaded from the SAE directory.}
+
+\testcase{RmiManagerTest.connectBySaeIdValidatesSaeIdBeforeNetwork}{passed}{\texttt{connectBySaeId} rejects a malformed SAE identifier before it opens a connection.}
+
+\testcase{RmiManagerTest.startFailureLeavesManagerStoppedAndTlsUninstalled}{passed}{If \texttt{start} fails, the manager is not running and the TLS provider it installed is removed.}
+
+\testcase{KnownPeersTest.fingerprintIsSha384OfSubjectPublicKeyInfo}{passed}{The pin is the SHA-384 of the certificate's SubjectPublicKeyInfo DER, as lowercase hex.}
+
+\testcase{KnownPeersTest.mapsPinnedLeafToSaeIdAndIgnoresOthers}{passed}{A pinned leaf maps to its SAE ID (pins are case- and colon-insensitive); any other certificate maps to none.}
+
+\testcase{KnownPeersTest.rejectsMalformedEntries}{passed}{Blank SAE IDs, fingerprints that are not 96 hex digits and one key pinned for two SAE IDs are rejected.}
+
+\testcase{KnownPeersTest.pinsComeFromTheSaeDirectory}{passed}{\texttt{KnownPeers.from} maps each SAE directory entry's \texttt{spkiSha384} to its SAE ID; another key with the same subject maps to none.}
+
+\testcase{SaeNodesTest.loadsDirectoryAndDerivesOwnNamePortAndHostname}{passed}{A \texttt{[\{"saeId","name","location","hostname","port","spkiSha384"\}]} file loads; the own entry gives the name, location, hostname, port and pin, and an SAE ID with no entry is refused.}
+
+\testcase{SaeNodesTest.rejectsMalformedEntries}{passed}{Each missing field, a blank ID, a name that is not a plain file name, ports 0 and 65536, pins that are not 96 lowercase hex digits, an unknown field and a non-array file are rejected.}
+
+\testcase{SaeNodesTest.rejectsDuplicateIdsNamesPinsAndEndpoints}{passed}{A second entry with the same \texttt{saeId}, \texttt{name} (case-insensitive), \texttt{spkiSha384} or \texttt{hostname} and \texttt{port} is rejected.}
+
+\testcase{SaeNodesTest.refusesWritableOrIrregularFiles}{passed}{Mode 0644 loads; group- or other-writable files, a symlink to a writable file, a directory and a missing path are refused; a symlink to a 0644 file loads.}
+
+\testcase{SaeNodesTest.fromEnvironmentRequiresSaeNodesFile}{passed}{\texttt{SaeNodes.fromEnvironment} fails with a message naming \texttt{SAE\_NODES\_FILE} when it is unset.}
+
+\testcase{SaeNodesTest.ownPinMustMatchOwnLeaf}{passed}{The own entry's pin equal to the own leaf's SPKI SHA-384 passes; a different leaf stops the start.}
+
+\testcase{RmiSerialFilterTest.acceptsEveryArgumentShapeNodeCommandsUses}{passed}{Strings, \texttt{Address}, \texttt{ClientHeader}, \texttt{ClientRecord} and every list implementation the callers use (\texttt{List.of}, \texttt{ArrayList}, \texttt{Arrays.asList}, empty, singleton and unmodifiable lists) round-trip through the filter.}
+
+\testcase{RmiSerialFilterTest.rejectsTypesOutsideTheAllowlist}{passed}{Non-allowlisted top-level types (\texttt{HashMap}, \texttt{PriorityQueue}, \texttt{Date}) are rejected.}
+\testcase{RmiSerialFilterTest.rejectsDisallowedObjectSmuggledInsidePayload}{passed}{A \texttt{ClientRecord} whose payload list contains a \texttt{HashMap} is rejected by the argument filter.}
+
+\testcase{RmiSerialFilterTest.enforcesDepthAndArrayLimits}{passed}{A 12-level nested list (limit 8) and a 20\,000-element list (array limit 10\,000) are rejected.}
+
+\testcase{RmiSerialFilterTest.repliesAcceptEveryReturnTypeAndCallFailure}{passed}{The reply filter accepts every return type \texttt{NodeCommands} uses, and a call failure is still serializable.}
+
+\testcase{RmiSerialFilterTest.repliesRejectTypesOutsideTheAllowlist}{passed}{A reply whose type is outside the allowlist is rejected.}
+
+\testcase{RmiSerialFilterTest.replyFilterIsInstalledJvmWide}{passed}{The reply filter is installed for the JVM, not only for one export.}
+
+\testcase{EnvSecretsTest.withoutConsoleFailsClearlyAndNeverReadsStdin}{passed}{With the variable unset and no interactive console, \texttt{envOrScan} throws \texttt{IllegalStateException} naming the variable and leaves the supplied stdin unread.}
+
+\testcase{EnvSecretsTest.blankFileValueStillFailsWithoutConsole}{passed}{A blank value from the env file counts as unset and also fails clearly without a console.}
+
+\testcase{EnvSecretsTest.processEnvironmentWinsOverFileValues}{passed}{A value set in the process environment overrides the same name in the env file.}
+
+\testcase{EnvSecretsTest.fileValuesUsedWhenEnvMissingAndAreTrimmed}{passed}{When the process environment has no value, the env file is used and the value is trimmed.}
+
+\paragraph{unit / sae-node / db}
+
+\testcase{RecordRetentionTest.purgeDeletesRowsOlderThanRetentionAndKeepsNewer}{passed}{\texttt{purgeExpired} deletes a \texttt{KEYS\_AVAILABLE} row older than the retention window and keeps a younger one; exactly one row remains.}
+
+\testcase{RecordRetentionTest.purgeCascadesSharedKeyMaterialForDeletedParentsOnly}{passed}{Purging an expired parent cascades its key material, while the younger parent's key material and row stay.}
+
+\testcase{RecordRetentionTest.purgeDeletesEveryExpiredRow}{passed}{\texttt{purgeExpired} deletes every row older than the retention window; the table ends empty.}
+\testcase{RecordRetentionTest.purgeSkipsAPairWhoseLockIsHeld}{passed}{A pair with a live lease is not purged and the lease is not touched. After the lease is released, that expired row is deleted.}
+\testcase{RecordRetentionTest.newShareReplacesAnExpiredRowAndItsKeys}{passed}{\texttt{writeOrigin} under a new lease replaces an expired row and drops its key material.}
+
+\testcase{RecordRetentionTest.parseRetentionDaysDefaultsToFourteenWhenUnsetOrBlank}{passed}{\texttt{null}, empty and blank \texttt{RECORD\_RETENTION\_DAYS} all parse to the 14-day default.}
+
+\testcase{RecordRetentionTest.parseRetentionDaysAcceptsCustomPositiveValue}{passed}{Positive day counts (``7'', `` 30 '') parse to the matching \texttt{Duration}.}
+
+\testcase{RecordRetentionTest.parseRetentionDaysRejectsInvalidValues}{passed}{``0'', ``-1'', ``abc'' and ``14.5'' each throw \texttt{IllegalStateException} naming \texttt{RECORD\_RETENTION\_DAYS}.}
+
+\testcase{RecordRetentionTest.getRefusesExpiredMetadata}{passed}{\texttt{AtomicRecordStateMap.get} returns empty for a row past retention, while the row still sits in SQLite until purge.}
+
+\testcase{RecordRetentionTest.readPayloadRefusesExpiredKeyMaterial}{passed}{\texttt{readPayload} returns empty for a row past retention while the ciphertext row remains in the table.}
+
+\testcase{ConcurrentRecordStateTest.concurrentIssuersOfOnePairGetOneLeaseAndOneRow}{passed}{8 threads write the same pair at once: one lease and exactly one row remain.}
+
+\testcase{ConcurrentRecordStateTest.concurrentOperationsOnDifferentPairsAllSucceed}{passed}{8 threads write 8 distinct pairs: every write succeeds and the table holds 8 rows.}
+
+\testcase{SharedKeyMaterialLeaseGuardTest.writeWithoutLeaseIsRefusedAndWritesNothing}{passed}{A key-material write with no live lease is refused and stores nothing.}
+\testcase{SharedKeyMaterialLeaseGuardTest.writeUnderAnotherIssuersLeaseIsRefused}{passed}{A write that presents another issuer's lease is refused.}
+\testcase{SharedKeyMaterialLeaseGuardTest.writeRefusesToOverwriteDifferentIssuingSae}{passed}{After the origin releases the pair, another SAE that holds a new lease cannot overwrite the stored key material. The write throws \texttt{IssuingSaeMismatchException}, and the origin token and payload stay.}
+\testcase{SharedKeyMaterialLeaseGuardTest.lateWriteOfAnOldAttemptIsRefusedAndTheNewShareSurvives}{passed}{A late write that still carries the old attempt's token is refused, and the newer share stays.}
+\testcase{SharedKeyMaterialLeaseGuardTest.writeAfterTheLeaseExpiredIsRefused}{passed}{A write after the lease has expired is refused.}
+\testcase{SharedKeyMaterialLeaseGuardTest.writeStoresRowAndMaterialWithTheToken}{passed}{A write under the live lease stores the row and the sealed key material with that token.}
+\testcase{RecordRetentionSchedulerTest.cutoffAndExpiryFollowRetention}{passed}{The scheduler's cutoff and expiry follow the configured retention, 14 days when it is unset.}
+\testcase{RecordRetentionSchedulerTest.startPurgesImmediatelyAndIsIdempotent}{passed}{\texttt{start} purges once immediately, and a second \texttt{start} does not schedule a second task.}
+\testcase{RecordRetentionSchedulerTest.scheduledPurgeFailureIsLoggedNotThrown}{passed}{A purge that throws is logged and does not escape the scheduled task.}
+\testcase{RecordRetentionSchedulerTest.restartAfterCloseSchedulesAgain}{passed}{After \texttt{close}, \texttt{start} schedules the purge again.}
+\testcase{SqliteLogHandlerTest.refusesDatabaseWithoutApplicationLogTable}{passed}{Installing the handler on a database without \texttt{application\_log} fails closed.}
+\testcase{SqliteLogHandlerTest.publishStoresFormattedMessageLevelLoggerThreadAndStackTrace}{passed}{A published record stores the formatted message, level, logger, thread and stack trace.}
+\testcase{SqliteLogHandlerTest.respectsHandlerLevelAndStoresEmptyLoggerName}{passed}{Records below the handler level are dropped, and a record with no logger name is still stored.}
+\testcase{SqliteLogHandlerTest.publishAndFlushAfterCloseAreNoOps}{passed}{After \texttt{close}, \texttt{publish} and \texttt{flush} do not write.}
+\testcase{SqliteLoggingTest.storesApplicationLogsAndWarningsFromOtherLoggers}{passed}{After install, \texttt{application\_log} keeps INFO+ from \texttt{fel.cvut.*} (with thrown text) and WARNING+ from BC/Hikari, but not FINE or library INFO.}
+
+\testcase{SharedKeyMaterialTamperTest.roundTripReturnsOriginalPayload}{passed}{Writing a payload through the mock-HSM store and reading it back returns the same list of QKD key strings.}
+
+\testcase{SharedKeyMaterialTamperTest.flippedCiphertextIsRejected}{passed}{Flipping one bit of the stored ciphertext makes \texttt{readPayload} throw \texttt{IOException}; no plaintext is returned.}
+
+\testcase{SharedKeyMaterialTamperTest.flippedIvIsRejected}{passed}{Flipping one bit of the stored GCM IV likewise makes \texttt{readPayload} throw \texttt{IOException}.}
+
+\testcase{SharedKeyMaterialTamperTest.ciphertextCopiedOntoReversedPairIsRejected}{passed}{Copying one row's ciphertext and IV onto the reversed pair makes \texttt{readPayload} throw \texttt{IOException}. The original orientation still returns its payload.}
+
+\testcase{SharedKeyMaterialTamperTest.changedCreationDateIsRejected}{passed}{Changing the stored creation date makes \texttt{readPayload} throw \texttt{IOException}. The sealed bytes bind the hashes, the creation date and the payload.}
+
+\testcase{SharedKeyMaterialTamperTest.sqlCheckRejectsNon128TagBits}{passed}{Updating \texttt{gcm\_tag\_bits} to 96 is rejected by the SQL CHECK constraint, and the original payload can still be read.}
+
+\testcase{SharedKeyMaterialTamperTest.sealedBlobRejectsWrongTagBitsBeforeDecrypt}{passed}{\texttt{SealedBlob.verify} rejects a 96-bit tag with \texttt{IllegalArgumentException} before any decrypt call.}
+
+\testcase{SharedKeyMaterialTamperTest.wrongHsmAliasIsRejected}{passed}{Rewriting \texttt{hsm\_key\_alias} in SQL makes \texttt{readPayload} throw \texttt{IOException} so a foreign key is not used for decrypt.}
+
+\testcase{ClientRecordStateTamperTest.tamperedMetadataIsStillReadable}{passed}{A row whose \texttt{sae\_id} and \texttt{issuing\_sae\_id} are rewritten in SQL is read back with the forged values (the table is not integrity-protected).}
+
+\testcase{ClientRecordStateTamperTest.tamperedPeerIdIsReplacedByTheNextShareUnderTheLock}{passed}{A row whose \texttt{sae\_id} was rewritten in SQL is replaced by the next \texttt{writeOrigin} under the lease, which restores the real counterpart and a new token.}
+
+\testcase{ClientRecordStateTamperTest.tamperedTokenMakesTheShareInconsistent}{passed}{Rewriting the row token in SQL makes \texttt{ShareConsistency} reject the pair.}
+
+\testcase{ClientRecordStateTamperTest.schemaRejectsAnyOtherAvailabilityState}{passed}{SQL rejects any \texttt{record\_availability} other than \texttt{KEYS\_AVAILABLE}; the stored row stays \texttt{KEYS\_AVAILABLE}.}
+
+\testcase{ClientRecordStateTamperTest.schemaRejectsAMissingToken}{passed}{SQL rejects a row whose token is set to null.}
+
+\paragraph{unit / sae-node / qkd client errors}
+
+\testcase{Qkd014ClientErrorPathsTest.constructorValidatesBaseUrl}{passed}{The client rejects a missing or non-HTTP base URL at construction.}
+\testcase{Qkd014ClientErrorPathsTest.getKeyEncodesPathAndQueryAndStripsTrailingSlash}{passed}{\texttt{getKey} encodes the path and query and does not keep a trailing slash on the base URL.}
+\testcase{Qkd014ClientErrorPathsTest.errorJsonMessageAndStatusAreSurfaced}{passed}{A JSON error body is reported as \texttt{Qkd014ClientException} with the KME message and status.}
+\testcase{Qkd014ClientErrorPathsTest.htmlErrorPageIsSummarizedNotDumped}{passed}{An HTML error page is summarized; the client does not put the whole page in the exception.}
+\testcase{Qkd014ClientErrorPathsTest.valueTooLongLineIsExtracted}{passed}{A ``value too long'' line in a plain error body is extracted into the exception message.}
+\testcase{Qkd014ClientErrorPathsTest.longPlainBodyIsTruncatedAndEmptyBodyOmitted}{passed}{A long plain error body is truncated, and an empty body adds no extra text.}
+\testcase{Qkd014ClientErrorPathsTest.blankJsonMessageFallsBackToStatusText}{passed}{A JSON error with a blank message falls back to the HTTP status text.}
+\testcase{Qkd014ClientErrorPathsTest.unparsableSuccessBodyIsReported}{passed}{A success status with a body that is not the expected JSON is reported as a client error.}
+\testcase{Qkd014ClientErrorPathsTest.decKeysErrorPropagatesAfterStatus}{passed}{An error from \texttt{dec\_keys}, after a successful status call, propagates as \texttt{Qkd014ClientException}.}
+\testcase{Qkd014ClientErrorPathsTest.reorderedDecKeysComeBackInRequestOrder}{passed}{An HTTP 200 \texttt{dec\_keys} body whose keys are not in request order is returned in the order that was requested.}
+\testcase{Qkd014ClientErrorPathsTest.http200MissingDuplicateOrExtraKeyFailsClosed}{passed}{HTTP 200 with a missing key, a duplicate key or an extra key fails as \texttt{Qkd014ClientException} with status 400.}
+\testcase{Qkd014ClientErrorPathsTest.http200BlankKeyDoesNotReturnAPartialList}{passed}{HTTP 200 with blank key material, or a later batch that omits a requested identifier, fails closed and does not return the keys already received.}
+\testcase{Qkd014ClientErrorPathsTest.unreachableServerIsDescribedAsConnectivityProblem}{passed}{A connection failure is described as the QKD server being unreachable, with the URL.}
+
+\paragraph{unit / sae-node / dec\_keys reconciliation}
+
+\testcase{KeyItemsReconcileTest.reorderedResponseFollowsRequestOrder}{passed}{\texttt{KeyItems.reconcileDecKeysToRequest} returns the response items in the order of the requested key identifiers.}
+\testcase{KeyItemsReconcileTest.missingDuplicateExtraAndCountMismatchFailClosed}{passed}{A missing identifier, a duplicate identifier, an unexpected identifier, a swapped identifier and a count mismatch each fail as \texttt{Qkd014ClientException} with status 400.}
+\testcase{KeyItemsReconcileTest.blankIdsBlankMaterialAndDuplicateRequestFailClosed}{passed}{A null item, a blank key identifier, blank key material, a duplicate request identifier and a blank request identifier each fail closed with status 400.}
+
+\paragraph{unit / sae-node / qkd}
+
+\testcase{QkdPadMaterialFetcherTest.packedSizeIsStatusMaxKeySizeAlignedToPoolUnit}{passed}{\texttt{packedKeySizeBits} rounds \texttt{max\_key\_size} down to a multiple of the pool unit; the fixture packed size is 99\,840 bits (a multiple of the pool).}
+
+\testcase{QkdPadMaterialFetcherTest.fetchPacksOneLargeKeyWhenPoolCoversIt}{passed}{When one packed key covers the uplink budget, \texttt{fetch} issues a single \texttt{getKey} with \texttt{number}=1 at the packed bit size.}
+
+\testcase{QkdPadMaterialFetcherTest.fetchUsesMaxKeySizeFromStatus}{passed}{The packed request size comes from KME \texttt{max\_key\_size} (here 4096 bits aligned to the pool), not from a hardcoded constant.}
+
+\testcase{QkdPadMaterialFetcherTest.fetchDoesNotRequestMorePackedKeysThanThePoolHolds}{passed}{\texttt{getKey}'s \texttt{number} never exceeds how many packed keys the current \texttt{stored\_key\_count} can supply.}
+
+\testcase{QkdPadMaterialFetcherTest.http500OnPackedSizeFallsBackToKeySize}{passed}{HTTP 500 on a packed-size \texttt{getKey} makes the fetcher fall back to pool-unit sized requests instead of aborting.}
+
+\testcase{QkdPadMaterialFetcherTest.insufficientMaterialRefreshesStatus}{passed}{A ``not enough material'' response triggers a fresh \texttt{getStatus} and the fetch continues with the new pool count.}
+
+\testcase{QkdPadMaterialFetcherTest.waitsWhenPoolIsEmptyThenContinues}{passed}{Status with \texttt{stored\_key\_count}=0 waits once, refreshes status, then continues with \texttt{getKey}.}
+
+\testcase{QkdPadMaterialFetcherTest.keepsPartialFetchWhenPoolDoesNotReplenish}{passed}{When the pool never refills enough for the full budget, a partial fetch above the minimum is returned instead of throwing.}
+
+\testcase{QkdPadMaterialFetcherTest.finishesWithPoolUnitsWhenTheyCoverTheRemainder}{passed}{A remainder smaller than one packed key is filled with pool-unit \texttt{getKey} calls only (no packed-size request).}
+
+\testcase{QkdPadMaterialFetcherTest.kmeFailurePropagatesWhenNoMaterialIsFetched}{passed}{HTTP 503 on the first \texttt{getKey} with zero bytes fetched propagates \texttt{Qkd014ClientException} (no silent empty result).}
+
+\testcase{QkdPadMaterialFetcherTest.fetchUsesNegotiatedPadPlain}{passed}{\texttt{fetch(..., padPlain)} sizes the target from the negotiated length, not from the chip \texttt{plainMax}.}
+
+
+\paragraph{unit / sae-node / se}
+
+\testcase{SeProtocolTest.lvRoundTripPreservesVersionAndItems}{passed}{An LV uplink with the current version, an empty item and a 1088\,B item encodes and decodes unchanged.}
+
+\testcase{SeProtocolTest.lvRejectsWrongUplinkVersion}{passed}{An LV uplink with the wrong version fails before hashes or the ML-KEM public key are consumed.}
+
+\testcase{SeProtocolTest.lvReadDoesNotRequireEof}{passed}{Trailing bytes may remain on the stream after the LV envelope; the parser does not wait for EOF.}
+
+\testcase{SeProtocolTest.maxPadsRespects236KiBBudgetIncludingDecryptHalf}{passed}{Pad count is limited so KEM CT, decrypt-half, pad\_plain and all pad images fit the 236\,KiB downlink budget.}
+
+\testcase{SeProtocolTest.sealedFillDownlinkIsV3WithKemCtDecryptHalfPadPlainAndPadImages}{passed}{A sealed fill downlink is LV v3 with KEM CT, the decrypt-half byte, little-endian \texttt{pad\_plain} and AEAD pad images; opening pad 0 recovers the key material.}
+
+\testcase{SeProtocolTest.sealedFillDownlinkEncodesPeerDecryptHalf}{passed}{A peer fill puts \texttt{DECRYPT\_HALF\_PEER} in the half item, not the origin half.}
+
+\testcase{SeProtocolTest.sealedFillRejectsInvalidDecryptHalf}{passed}{A decrypt-half byte outside \{origin, peer\} throws \texttt{IllegalArgumentException} and no downlink is built.}
+
+\testcase{SeProtocolTest.partialFillPutsEqualPadsInEachHalf}{passed}{Four pads of material on six slots yield two live pads per half, empty middle slots and equal half lengths.}
+
+\testcase{SeProtocolTest.uplinkVerifyAcceptsValidSessionBinding}{passed}{\texttt{readAndVerify} accepts an uplink whose session signature covers the hashes, fill\_id, ML-KEM public key and peers.}
+
+\testcase{SeProtocolTest.provisionAckParsesSeOkLine}{passed}{A lone \texttt{SE\_OK} line ends the download; the complete-text helper reports the transferred size.}
+
+\testcase{SeProtocolTest.provisionAckRejectsByteCount}{passed}{\texttt{SE\_OK} followed by a byte count is rejected as a schema mismatch.}
+
+\testcase{SeProtocolTest.provisionAckRejectsUnexpectedLine}{passed}{An \texttt{SE\_ERR} line instead of \texttt{SE\_OK} throws \texttt{IOException}.}
+
+\testcase{SeProtocolTest.provisionAckAcceptsWipeFinished}{passed}{In the wipe phase the expected terminator is \texttt{TROPIC\_WIPE\_FINISHED}, not \texttt{SE\_OK}.}
+
+\testcase{SeProtocolTest.provisionAckRejectsUnexpectedWipeLine}{passed}{\texttt{SE\_OK} during wipe is rejected.}
+
+\testcase{SeProtocolTest.writeTrackingPairsTenKbChunksWithKbLines}{passed}{Every 10\,KB of payload is acknowledged by a cumulative-KB line before the final \texttt{SE\_OK}.}
+
+\testcase{SeProtocolTest.writeTrackingShortTailGoesStraightToSeOk}{passed}{A payload shorter than 10\,KB goes straight to \texttt{SE\_OK} with no progress line.}
+
+\testcase{SeProtocolTest.writeTrackingRejectsUnexpectedLine}{passed}{Non-numeric text where a KB line is expected fails tracking so the offset cannot drift.}
+
+\testcase{SeProtocolTest.downloadProgressCapsPercentUntilComplete}{passed}{Progress at full byte count still reports 99\,\%; 100\,\% appears only from \texttt{downloadComplete}.}
+
+\testcase{SeProtocolTest.uplinkRejectsVersion2AsSchemaMismatch}{passed}{An LV v2 uplink fails with an expected-version message instead of a silent parse.}
+
+\testcase{SeProtocolTest.sealedFillDownlinkUsesNegotiatedPadPlain}{passed}{AEAD images and the little-endian length field use the negotiated \texttt{pad\_plain}, not the chip \texttt{plainMax}.}
+
+\testcase{SeProtocolTest.writeTrackingDeviceFailReportsStoreFailure}{passed}{A device failure during the tracked download is reported as “The device could not store the keys. Check the device state and retry.”}
+
+\testcase{SeProtocolTest.uplinkDeviceFailNamesTheProblem}{passed}{A device failure while reading the uplink names the problem instead of a generic parse error.}
+
+\testcase{SeManageTest.ownerSetGoldenEmptyCa}{passed}{OWNER SET with password, ML-DSA SPKI and an empty CA encodes and decodes bit-identically.}
+
+\testcase{SeManageTest.ownerSetNeedMatchesFirmwareFrameNeed}{passed}{\texttt{ownerSetNeed} reports NEED\_MORE / done / NEED\_FAIL the same way as the firmware frame budget.}
+
+\testcase{SeManageTest.ownerSetRejectsEmptySpkiAndOversizeCa}{passed}{Encode rejects an empty SPKI and a CA longer than \texttt{CREDS\_DER\_MAX}.}
+
+\testcase{SeManageTest.manageRequestGoldenKemInit}{passed}{A KEM INIT MANAGE request (cmd + 8\,B PIN + empty body) matches the golden frame byte-for-byte.}
+
+\testcase{SeManageTest.manageRequestNeedMatchesFirmwareTestK}{passed}{\texttt{requestNeed} on a CREDS\_SAE body matches firmware test K for the 8\,B-at-4\,B-body budget.}
+
+\testcase{SeManageTest.manageReplyRoundTripDoesNotRequireEof}{passed}{An OK/PIN\_FAIL reply is decoded without requiring EOF, and \texttt{describe()} joins status and message.}
+
+\testcase{SeManageTest.manageReplyTruncatedThrows}{passed}{A two-byte truncated reply throws \texttt{EOFException}.}
+
+\testcase{SeManageTest.peerAndReplaceAndCertBodiesRoundTripInsideRequest}{passed}{PEER ADD/REMOVE, OWNER REPLACE and device-cert bodies encode into a MANAGE request and decode back.}
+
+\testcase{SeManageTest.pairingExportAndLoadBodies}{passed}{ASCII ``PAIRING ok'' has no key. EXPORT and LOAD bodies carry the password; the EXPORT reply is a 110-byte blob in hex. TROPIC RESET encodes as an empty MANAGE request.}
+
+\testcase{SeManageTest.pinAndPasswordAsciiRules}{passed}{PIN must be 8--16 printable ASCII and password 8--64; a newline inside the PIN is rejected.}
+
+\testcase{SeManageTest.mlDsa65EnrollmentFitsIngestBufferWithoutChangingWireFields}{passed}{An ML-DSA-65 enrollment fits the ingest buffer, and the MANAGE wire fields stay the same.}
+
+\testcase{SecureOtpTest.encryptRequestRoundTripKeepsPinAndPlaintext}{passed}{An encrypt request frame round-trips with the same PIN and plaintext bytes.}
+
+\testcase{SecureOtpTest.encryptReplyRoundTripPreservesSlotsAndChunks}{passed}{An encrypt reply preserves logical slots and XOR chunks through encode/decode.}
+
+\testcase{SecureOtpTest.decryptRequestPrefixesPinOntoEncryptReply}{passed}{A decrypt request is the PIN prefixed onto the raw encrypt reply so the chip sees the same slots.}
+
+\testcase{SecureOtpTest.decryptReplyConcatenatesChunks}{passed}{Several decrypt chunks are concatenated into one plaintext.}
+
+\testcase{SecureOtpTest.encryptReplyReadDoesNotRequireEof}{passed}{Trailing TLS bytes after the reply are left on the stream; the parser does not consume them.}
+
+\testcase{SecureOtpTest.pinMustBeEightToSixteenBytes}{passed}{7- and 17-byte PINs fail encode; 8- and 16-byte PINs succeed.}
+
+\testcase{SecureOtpTest.emptyPlaintextIsRejected}{passed}{An empty plaintext is rejected at encode so a pad is not burned for nothing.}
+
+\testcase{SecureOtpTest.zeroPadCountIsRejected}{passed}{A reply with \texttt{pad\_count}=0 throws \texttt{IOException} on both encrypt and decrypt paths.}
+
+\testcase{SecureOtpTest.errorReplyThrowsOtpExceptionWithCode}{passed}{A chip error reply (e.g.\ EXHAUSTED) becomes \texttt{OtpException} with that code, not empty plaintext.}
+
+\paragraph{unit / se-wire / bytes and session binding}
+
+\testcase{SeBytesTest.hexRoundTripAndWhitespaceTolerance}{passed}{Hex encode and decode round-trip, and whitespace inside the hex text is ignored.}
+\testcase{SeBytesTest.fromHexRejectsNullOddAndInvalid}{passed}{\texttt{fromHex} rejects null, an odd number of digits and a non-hex character.}
+\testcase{SeBytesTest.littleEndianEncodersMatchStreamDecoders}{passed}{The little-endian writers and the stream readers agree on 16-bit and 32-bit values.}
+\testcase{SeBytesTest.readU16LeArrayRejectsWrongLength}{passed}{Reading a little-endian 16-bit array rejects a buffer of the wrong length.}
+\testcase{SeBytesTest.streamReadersFailOnTruncation}{passed}{A stream that ends early throws instead of returning a short value.}
+\testcase{SeBytesTest.readFullyToleratesShortAndZeroLengthReads}{passed}{\texttt{readFully} accepts short reads and a zero-length read and still fills the buffer.}
+\testcase{SeBytesTest.requireLenAcceptsExactAndRejectsOthers}{passed}{\texttt{requireLen} accepts the exact length and rejects a shorter or longer array.}
+\testcase{SeBytesTest.decodeAndConcatBase64JoinsDecodedKeys}{passed}{Base64 key strings are decoded and concatenated in order.}
+\testcase{SeBytesTest.decodeAndConcatBase64RejectsBadInput}{passed}{A key string that is not valid Base64 is rejected.}
+\testcase{SeSessionBindingTest.wrapTrustManagersWrapsOnlyExtendedManagers}{passed}{Only an \texttt{X509ExtendedTrustManager} is wrapped; another trust manager is left as it is.}
+\testcase{SeSessionBindingTest.exportingTrustManagerDelegatesEveryCheck}{passed}{The exporting wrapper forwards every trust check to the delegate.}
+\testcase{SeSessionBindingTest.clientCheckOnNonBcSocketRecordsExportFailureForAttachedExporter}{passed}{A client check on a socket that is not a Bouncy Castle socket records the export failure for the attached exporter.}
+\testcase{SeSessionBindingTest.rejectedClientCertDoesNotCaptureExporter}{passed}{A client certificate the delegate rejects does not capture an exporter.}
+\testcase{SeSessionBindingTest.peerTlsSpkiRejectsMissingOrUnverifiedPeers}{passed}{The peer SPKI helper rejects a missing peer and a peer whose certificate was not verified.}
+\testcase{SeSessionBindingTest.peerTlsSpkiReturnsRawSubjectPublicKeyBits}{passed}{The peer SPKI helper returns the raw subject public key bits, not the full SPKI DER.}
+\testcase{SeSessionBindingTest.verifyAcceptsValidBindingAndRejectsTampering}{passed}{A session binding that covers the hashes, fill id, ML-KEM key and peers verifies; a changed byte does not.}
+
+\paragraph{unit / sae-node / terminal}
+
+\testcase{AppLoggingTest.onlyFullAndTerminal}{passed}{\texttt{AppLogging.parse} accepts only \texttt{full}/\texttt{terminal} (default TERMINAL); ``debug'' throws \texttt{IllegalStateException}.}
+
+\testcase{AppLoggingTest.sqliteStoresAppInfoAndWarningsAndLibraryWarningsOnly}{passed}{\texttt{storedInSqlite} keeps INFO and WARNING from application loggers and WARNING from library loggers; FINE records and library INFO records are not stored.}
+
+\testcase{AppLoggingTest.terminalLineIsLevelMessageAndExceptionMessage}{passed}{A terminal-mode line contains the level, the message and, when present, the exception message.}
+
+\testcase{AppLoggingTest.terminalPrintsErrorsOnly}{passed}{Terminal mode prints errors and does not print informational lines.}
+
+\paragraph{unit / sae-node / utimaco}
+
+\testcase{HsmFailClosedTest.storeWriteDoesNotPersistWhenEncryptFails}{passed}{When the mock HSM throws on encrypt, \texttt{SharedKeyMaterialStore.write} throws \texttt{IOException} and \texttt{shared\_key\_material} stays empty.}
+
+\testcase{HsmFailClosedTest.encryptWithoutCryptoServerDoesNotFallBackToSoftwareAes}{passed}{Without CryptoServer JCE installed, \texttt{HsmAesGcm.encrypt} fails with a message mentioning CryptoServer instead of falling back to software AES (aborts if CryptoServer is already present).}
+
+\paragraph{unit / sae-node / pair locks}
+
+\testcase{PairLockRegistryTest.pairKeyIgnoresOrientation}{passed}{The pair key is the same for \texttt{(h1,h2)} and \texttt{(h2,h1)}.}
+\testcase{PairLockRegistryTest.tokensAre128BitAndFresh}{passed}{A new lease token is 128 bits and is not reused.}
+\testcase{PairLockRegistryTest.freePairIsAcquired}{passed}{A free pair is acquired by the caller and the lease records that issuer and token.}
+\testcase{PairLockRegistryTest.anotherIssuerIsRefusedWhileTheLeaseIsLive}{passed}{A second issuer cannot acquire the pair while the lease has not expired.}
+\testcase{PairLockRegistryTest.sameIssuerReplacesItsLeaseAndTheOldTokenIsDead}{passed}{The same issuer can take the pair again: the new token is live and the old token no longer matches.}
+\testcase{PairLockRegistryTest.expiredLeaseIsTakenByAnyIssuer}{passed}{After the lease expires, any issuer can acquire the pair.}
+\testcase{PairLockRegistryTest.renewExtendsTheLeaseOnlyForTheHolder}{passed}{Renewal extends the expiry only when the caller is the holder of that token.}
+\testcase{PairLockRegistryTest.renewInsideTheCapExtendsTheSlidingWindow}{passed}{Inside the 30-minute cap, renew extends the five-minute sliding window and does not restart the cap. The lease ends when that window expires.}
+\testcase{PairLockRegistryTest.renewIsRefusedAfterMaxLifetimeAndAnotherIssuerCanAcquire}{passed}{Renewal stops 30 minutes after acquire. The lease is no longer held, \texttt{withLease} throws \texttt{PairLockLostException}, \texttt{withFreePair} can run, and another issuer can take the pair. A capped lease is swept like an expired one.}
+\testcase{PairLockRegistryTest.sameIssuerTryAcquireResetsTheMaxLifetime}{passed}{The same issuer taking the pair again replaces the token and starts a new 30-minute cap. Another issuer is refused until that new cap ends.}
+\testcase{PairLockRegistryTest.releaseNeedsTheToken}{passed}{Release succeeds only for the live token and then the pair is free.}
+\testcase{PairLockRegistryTest.withLeaseRunsOnlyForTheLiveHolder}{passed}{\texttt{withLease} runs the action only while that issuer still holds the token.}
+\testcase{PairLockRegistryTest.withLeaseRollsBackOnFailure}{passed}{A failure inside \texttt{withLease} rolls the transaction back.}
+\testcase{PairLockRegistryTest.withFreePairSkipsALockedPairAndRunsOnAFreeOrExpiredOne}{passed}{\texttt{withFreePair} skips a pair with a live lease and runs for a free or expired pair.}
+\testcase{PairLockRegistryTest.slowTransactionOnOnePairDoesNotBlockACollidingPair}{passed}{A transaction that holds one pair does not block a transaction on a different pair.}
+\testcase{PairLockRegistryTest.transactionSeesNoLeaseChangeUntilItCommits}{passed}{A lease change made in a transaction is invisible to other readers until that transaction commits.}
+\testcase{PairLockRegistryTest.pairSlotsDoNotLeak}{passed}{Releasing a lease returns the pair slot; the registry does not keep a live entry for it.}
+\testcase{PairLocksTest.acquireLocksBothWithOneTokenIssuedByTheCaller}{passed}{\texttt{acquire} locks both SAEs, lower SAE ID first in lexicographic order of the SAE IDs, with one token issued in the caller's name.}
+\testcase{PairLocksTest.refusedFirstLockNeverTouchesTheSecondSae}{passed}{If the first SAE refuses the lock, the second SAE is not contacted.}
+\testcase{PairLocksTest.refusedSecondLockReleasesTheFirst}{passed}{If the second SAE refuses the lock, the first lock is released.}
+\testcase{PairLocksTest.unreachableSecondSaeReleasesTheFirstAndFails}{passed}{If the second SAE is unreachable, the first lock is released and the acquire fails.}
+\testcase{PairLocksTest.bothOriginsAtOnceNeverDeadlockAndExactlyOneWins}{passed}{Two operations that lock the same two SAEs in opposite order do not deadlock, and exactly one acquires both locks.}
+\testcase{PairLocksTest.releaseIsByTokenOnly}{passed}{A release with a different token does not drop the live lease.}
+\testcase{PairLocksTest.closeReleasesTheRemoteSaeBeforeThisOne}{passed}{Closing an operation releases the remote lease first and the local lease after it.}
+\testcase{PairLocksTest.renewalKeepsBothLeasesAlive}{passed}{The renewal task extends both leases so a long operation does not expire.}
+\testcase{PairLocksTest.renewalFailureAbortsTheOperation}{passed}{If a renewal is refused, the operation is aborted and both locks are released.}
+\testcase{PairLocksTest.unreachablePeerDuringRenewalAbortsTheOperation}{passed}{If the peer is unreachable during renewal, the operation is aborted.}
+\testcase{PairLocksTest.gapGuardRenewsBothOrAborts}{passed}{The gap guard before the share is reported complete renews both leases, or aborts if either renewal fails.}
+\testcase{PairLocksTest.anOperationNeedsTwoDifferentSaes}{passed}{Acquiring a pair lock with the same SAE on both sides is rejected.}
+\testcase{AtomicRecordStateMapTest.writeOriginStoresKeysAvailableIssuedByThisSaeWithTheToken}{passed}{\texttt{writeOrigin} stores a \texttt{KEYS\_AVAILABLE} row issued by this SAE, with the lease token.}
+\testcase{AtomicRecordStateMapTest.writeOriginReplacesAnOlderRowAndDropsItsKeyMaterial}{passed}{A new origin write replaces the older row of the same issuer and deletes that row's key material.}
+\testcase{AtomicRecordStateMapTest.writeOriginRefusesARowIssuedByAnotherSae}{passed}{\texttt{writeOrigin} over a row issued by another SAE throws \texttt{IssuingSaeMismatchException}. The planted token, issuer and key material stay.}
+\testcase{AtomicRecordStateMapTest.writeOriginWithoutTheLeaseWritesNothing}{passed}{\texttt{writeOrigin} without the live lease writes no row and no key material.}
+\testcase{AtomicRecordStateMapTest.deleteIfTokenComparesTheRowToken}{passed}{\texttt{deleteIfToken} deletes the row only when the stored token equals the token shown.}
+\testcase{AtomicRecordStateMapTest.deleteIfTokenNeedsTheLeaseAndOptionallyItsIssuer}{passed}{The delete also requires the live lease, and can require that the caller be the issuer of that lease.}
+\testcase{AtomicRecordStateMapTest.getRefusesRowsOlderThanRetention}{passed}{\texttt{get} returns empty for a row older than the retention window, while the SQL row is still present until purge.}
+\testcase{AtomicRecordStateMapTest.metadataNeedsAToken}{passed}{A row without a token is not accepted as metadata.}
+\testcase{AtomicRecordStateMapTest.databaseFailuresAreWrappedAsIllegalState}{passed}{A database failure during a map operation is reported as \texttt{IllegalStateException}.}
+\testcase{AtomicRecordStateMapTest.repositoryFailureInsideTheLeaseRollsBack}{passed}{A repository failure inside the lease transaction rolls the write back.}
+
+\subsection{tls-hsm}
+\paragraph{unit / tls-hsm}
+
+\testcase{HsmAesGcmAliasTest.blobNamingASecondAesKeyIsRejected}{passed}{A blob whose alias names a second real AES key is rejected before any HSM call, and the message names both aliases. That second key still opens the blob.}
+
+\subsection{usb-cdc}
+\paragraph{unit / usb-cdc}
+
+\testcase{UsbFrameTest.roundTripCommand}{passed}{A CMD frame (magic+type+len+payload) encodes ``CLIENT CSR'' and the decoder returns the same command.}
+
+\testcase{UsbFrameTest.splitHeaderThenPayload}{passed}{A SECURE frame split as 3\,B then the rest is only returned by \texttt{take()} once header and body are complete.}
+
+\testcase{UsbFrameTest.commandLeftAsideFromSecure}{passed}{CMD HELP and a SECURE TLS byte in one buffer yield console then TLS takes, without mixing.}
+
+\testcase{UsbFrameTest.junkBeforeMagicIsSkipped}{passed}{Random bytes before the magic are discarded and the first valid CMD is still found.}
+
+\testcase{UsbFrameTest.encodeSplitChunksAtMaxPayload}{passed}{A body larger than \texttt{MAX\_PAYLOAD} is split into two SECURE frames that the decoder reassembles.}
+
+\testcase{CdcPortScanTest.autoTokens}{passed}{Tokens \texttt{auto}/\texttt{SCAN} start port selection; a concrete \texttt{/dev/ttyACM1} does not.}
+
+\testcase{CdcPortScanTest.prefersKeychainIdOverStLink}{passed}{ST-Link on ACM0 versus a keychain PID on ACM1 selects ACM1 so the debugger is not opened.}
+
+\testcase{CdcPortScanTest.singleAcmWhenIdsAreMissing}{passed}{A single ACM device without USB IDs is chosen.}
+
+\testcase{CdcPortScanTest.waitsWhenSeveralAcmHaveNoKeychainId}{passed}{Two unlabeled ACM devices: choose is null and the wait message lists both paths.}
+
+\testcase{CdcPortScanTest.emptyListWaits}{passed}{An empty ACM list waits without throwing NPE.}
+
+\testcase{TimedInputStreamTest.readWithoutDataThrowsSocketTimeoutAfterTheTimeout}{passed}{A read with no bytes available throws \texttt{SocketTimeoutException} once the configured timeout elapses.}
+\testcase{TimedInputStreamTest.streamStaysUsableAfterATimeout}{passed}{After a timeout the same stream can still return bytes that arrive later.}
+\testcase{TimedInputStreamTest.dataBeforeTheTimeoutIsReturned}{passed}{Bytes that arrive before the timeout are returned and are not reported as a timeout.}
+\testcase{TimedInputStreamTest.zeroTimeoutWaitsUntilData}{passed}{A zero timeout waits until data arrives instead of failing immediately.}
+\testcase{TimedInputStreamTest.endOfLinkReadsEndOfStream}{passed}{When the link closes, the read returns end of stream.}
+\testcase{TimedInputStreamTest.streamSocketSoTimeoutSetsTheReadTimeout}{passed}{\texttt{setSoTimeout} on the stream socket is the timeout used by the read.}
+\testcase{TimedInputStreamTest.sslSocketSoTimeoutReachesTheUsbStream}{passed}{\texttt{setSoTimeout} on the SSL socket reaches the USB stream underneath it.}
+
+\subsection{cert-generator}
+\paragraph{unit / cert-generator}
+
+\testcase{CertGeneratorHsmFallbackTest.treatsUtimacoNoConnectionAsConnectionFailure}{passed}{Utimaco \texttt{NO\_CONNECTION 0xbe000015} is classified as a connection failure so the software CA path is used.}
+
+\testcase{CertGeneratorHsmFallbackTest.treatsConnectExceptionCauseAsConnectionFailure}{passed}{A \texttt{ConnectException} in the cause chain is likewise a connection failure (fallback, not a crash).}
+
+\testcase{CertGeneratorHsmFallbackTest.treatsMissingHsmEnvAsConnectionFailure}{passed}{A missing \texttt{HSM\_DEVICE} env is a connection failure, not a wrong-PIN class error.}
+
+\testcase{CertGeneratorHsmFallbackTest.doesNotTreatWrongPinAsConnectionFailure}{passed}{``login failed: invalid PIN'' is not a connection failure, so the generator does not silently fall back to software keys.}
+
+\testcase{CertGeneratorHsmFallbackTest.sessionErrorsOtherThanConnectionFailuresDoNotFallBack}{passed}{An invalid PIN reported while opening the HSM session is not classified as a connection failure.}
+
+\testcase{CertGeneratorTest.rejectsLegacyHsmPublicKeyBeforeRelabelingItAsMlDsa65}{passed}{An HSM public key that is not a raw ML-DSA-65 key is rejected before it can be relabelled with that OID.}
+\testcase{CertGeneratorTest.networkStyleFailuresCountAsHsmUnreachable}{passed}{Network-style failures while talking to the HSM count as the HSM being unreachable, so the software CA path is used.}
+\testcase{CertGeneratorTest.otherFailuresAreNotHsmConnectionProblems}{passed}{A failure that is not a connection problem does not take the software-CA fallback.}
+\testcase{CertGeneratorTest.signsRawMlDsaLeafWithClientCaAndWritesPem}{passed}{A raw ML-DSA leaf is signed by the client CA and written as PEM.}
+\testcase{CertGeneratorTest.signRejectsWrongKeyLength}{passed}{Signing is rejected when the public key does not have the ML-DSA-65 length.}
+\testcase{CertGeneratorTest.createsSelfSignedMlDsa65OwnerAndLeavesDeviceDirsAlone}{passed}{A self-signed ML-DSA-65 owner certificate is created, and the \texttt{client} and \texttt{client2} directories are not created.}
+\testcase{CertGeneratorTest.reissuesOwnerCertSignedByClientCaAsSelfSignedAndKeepsTheSameKey}{passed}{An owner certificate signed by the client CA is reissued as a self-signed certificate, and the owner key stays the same.}
+\testcase{CertGeneratorTest.refusesMlDsa44OwnerMaterial}{passed}{Owner material that is ML-DSA-44 is refused.}
+\testcase{CertGeneratorTest.refusesAPartialOwnerBundle}{passed}{An owner bundle that is missing a file is refused.}
+\testcase{CertGeneratorTest.leavesALoneOwnerPkcs12Untouched}{passed}{A lone owner PKCS\#12, with no matching certificate to reissue, is left untouched.}
+
+\testcase{CertGeneratorTest.privateKeysAndPkcs12FilesAreOwnerOnly}{passed}{On a POSIX file system, the owner private key and PKCS\#12, and a newly created CA PKCS\#12, have permissions \texttt{rw-------}. An owner PKCS\#12 that is readable by others gets these permissions when the owner identity is provisioned again.}
+\testcase{CertGenConfigTest.tokenStripsCertExtensionsAndTrims}{passed}{A certificate token has certificate extensions stripped and surrounding space trimmed.}
+\testcase{CertGenConfigTest.tokenRejectsPathTraversalAndEmpty}{passed}{A token that is empty or contains a path traversal is rejected.}
+\testcase{CertGenConfigTest.namesSplitsCsvAndRejectsDuplicates}{passed}{The name list is split on commas and a duplicate name is rejected.}
+\testcase{CertGenConfigTest.parseEnvFileHandlesCommentsExportQuotesAndJunk}{passed}{The env-file parser keeps assignments, skips comments, accepts \texttt{export} and quotes, and ignores junk lines.}
+\testcase{CertGenConfigTest.fromUsesFileValuesAndDefaults}{passed}{\texttt{from} uses values from the env file and fills the documented defaults.}
+\testcase{CertGenConfigTest.fromRejectsEmptyNodesAndIdenticalCas}{passed}{An empty node list, and a client CA that is the same as the root CA, are rejected.}
+\testcase{CertGenConfigTest.envFilePathDefaultsAndMissingFileYieldsEmptyValues}{passed}{The env-file path has a default, and a missing file yields empty values rather than a crash.}
+
+\subsection{lab-switch}
+\paragraph{unit / lab-switch}
+
+\testcase{LabSwitchTest.concurrentSameJvmPollsDoNotThrowOverlappingFileLock}{passed}{Two \texttt{open()} calls on the same JSON in one JVM share the instance; 8 threads read and switch USER/SAE without \texttt{OverlappingFileLockException}.}
+
+\testcase{LabSwitchTest.ownerToggleKeepsBothClientNodes}{passed}{Switching USER$\to$SAE changes mode while both clients' \texttt{ttyACM-se1/se2} entries stay.}
+
+\testcase{LabSwitchTest.corruptedJsonFailsAndLeavesFileUnchanged}{passed}{Opening a file that is not valid JSON fails with \texttt{IllegalStateException} mentioning corrupted JSON, and the file content stays unchanged.}
+
+\section{UserApp}
+
+User-application tests cover chip INIT (LAB/PROD), owner auth, PEER ADD pad length, peer certificate hashes, and console style.
+
+\paragraph{unit / user-app}
+
+\testcase{ChipInitTest.ownerPasswordRequiresMatchingConfirmation}{passed}{Two matching 8+ ASCII lines yield the password; mismatch or too-short input returns null and INIT does not continue.}
+
+\testcase{ChipInitTest.pairingChoiceAcceptsSlotsOrSkip}{passed}{Inputs \texttt{1}--\texttt{3} select a pairing slot, \texttt{n} skips pairing, and \texttt{0}/empty are invalid.}
+
+\testcase{ChipInitTest.reusePairingAcceptsYesOrNo}{passed}{INIT PROD restore accepts y/yes or n/no when pairing-key.hex is present.}
+
+\testcase{ChipInitTest.initLabAndProdCommandsAreRecognized}{passed}{The console accepts ``INIT LAB''/``INITLAB'' versus ``INIT PROD''; bare INIT is neither.}
+
+\testcase{ChipInitTest.csrFileRoundTrip}{passed}{An ML-DSA public key written as hex to \texttt{client-csr.hex} is read back unchanged.}
+
+\testcase{ChipInitTest.pairingBlobFileRoundTrip}{passed}{The pairing blob file (mode 600) next to \texttt{client-cert.pem} round-trips the export blob.}
+
+\testcase{ChipInitTest.exportPasswordRequiresMatchingConfirmation}{passed}{PAIRING EXPORT asks for the password twice and rejects a mismatch or a short password.}
+
+\testcase{ChipInitTest.pairingExportWritesBlobAndLoadDeletesIt}{passed}{PAIRING EXPORT writes the blob; a successful PAIRING LOAD deletes pairing-key.hex.}
+
+\testcase{ChipInitTest.prodRestoreReusesPairingAndDeletesBlobOnFullSuccess}{passed}{INIT PROD restore runs PAIRING LOAD, TROPIC RESET, KEYGEN and KEM INIT, then deletes pairing-key.hex only after the full restore succeeds.}
+
+\testcase{ChipInitTest.prodRestoreContinuesWhenPairingAlreadyPresent}{passed}{A retry after a partial restore continues when PAIRING LOAD reports that pairing is already present.}
+
+\testcase{ChipInitTest.prodRestoreKeepsFileWhenLoadFails}{passed}{A failed PAIRING LOAD during INIT PROD restore leaves pairing-key.hex in place.}
+
+\testcase{ChipInitTest.prodRestoreKeepsFileWhenKemInitFails}{passed}{If KEM INIT fails after LOAD and TROPIC RESET, INIT PROD restore keeps pairing-key.hex.}
+
+\testcase{ChipInitTest.prodRestoreRefusesWhenKemAlreadyProvisioned}{passed}{INIT PROD restore is refused while TROPIC KEM PUB is present, and the blob file stays.}
+
+\testcase{ChipInitTest.pairingLoadKeepsFileWhenPasswordFails}{passed}{A failed PAIRING LOAD leaves pairing-key.hex in place.}
+
+\testcase{ChipInitTest.labRejectsAllZeroClientCsr}{passed}{LAB treats an all-zero CSR as ``chip did not issue a key'' and enrollment fails.}
+
+\testcase{ChipInitTest.labFreshOwnerKeygenKemSignCreds}{passed}{LAB from empty runs OWNER SET, KEYGEN, KEM INIT, INSERT SIGNED CSR and prints the client hash.}
+
+\testcase{ChipInitTest.labSkipsOccupiedEcc}{passed}{An occupied ECC slot is skipped during LAB KEYGEN; KEM and CSR continue.}
+
+\testcase{ChipInitTest.alreadyEnrolledContinues}{passed}{``Owner already enrolled'' is non-fatal: KEYGEN/KEM/CSR still continue.}
+
+\testcase{ChipInitTest.prodMissingCertWarnsAndSkipsPairing}{passed}{PROD without a signed cert writes the CSR and skips INSERT and PAIRING.}
+
+\testcase{ChipInitTest.prodDoesNotInstallExistingCert}{passed}{PROD with an existing PEM cert does not send INSERT again; pairing leaves the key in the token and does not write pairing-key.hex.}
+
+\testcase{ChipInitTest.prodPairingWarnsToExportBeforeReflash}{passed}{After PROD pairing, INIT warns that PAIRING EXPORT must run before a reflash, that L3 pairing is otherwise lost, and that the export is best done just before the reflash.}
+
+\testcase{ChipInitTest.prodOccupiedEccReplacesWithoutPin}{passed}{PROD KEYGEN on an occupied ECC proceeds without a PIN (replace), unlike PIN-gated OTP.}
+
+\testcase{ChipInitTest.keygenFailureStops}{passed}{KEYGEN ERR stops INIT at KEYGEN with no KEM/CSR.}
+
+\testcase{ChipInitTest.kemFailureStops}{passed}{KEM SLOT\_OCC stops at KEM INIT and the CSR is not signed.}
+
+\testcase{ChipInitTest.kemAlreadyProvisionedRefusesBeforeManage}{passed}{An ML-KEM public key already on the chip ends INIT before OWNER/MANAGE so the seed is not overwritten.}
+
+\testcase{ChipInitTest.credsFailureStops}{passed}{INSERT SIGNED CSR ERR after KEYGEN+KEM stops INIT (owner may already be written).}
+
+\testcase{ChipInitTest.ownerSetFailureStops}{passed}{OWNER SET failure stops INIT with no MANAGE and no client-hash read.}
+
+\testcase{ChipInitTest.missingClientHashDoesNotFailInit}{passed}{If the chip returns no client hash, enrollment still succeeds and the hash is simply not printed.}
+
+\testcase{OwnerAuthTest.ownerSetAsciiStatuses}{passed}{Firmware text ``ok'' and ``refused'' (already enrolled) map to success/refused; anything else is Failed with detail.}
+
+\testcase{OwnerAuthTest.clientCsrIgnoresTruncatedHex}{passed}{``failed'' and short hex yield null; a full ML-DSA public key is assembled even when a newline splits the hex.}
+
+\testcase{PeerCommandsTest.parsePadPlainAcceptsDecimal}{passed}{PEER ADD accepts decimal pad lengths such as ``446'' and ``35'' followed by a newline.}
+
+\testcase{PeerCommandsTest.parsePadPlainRejectsZeroAndNonDecimal}{passed}{0 and non-decimal strings (``failed'', ``abc'') are rejected and not sent to firmware.}
+
+\testcase{PeerCertHashTest.hashIsSha384OfRawSubjectPublicKeyBitsNotFullSpkiDer}{passed}{Peer ID is SHA-384 of the raw subjectPublicKey bits (96 hex), not a hash of the full SPKI DER.}
+
+\testcase{PeerCertHashTest.hashFromPemPathMatchesInMemoryCert}{passed}{The same certificate from a PEM file and from an in-memory object yields the same peer hash.}
+
+\testcase{PeerCertHashTest.parseHashHexAccepts96Hex}{passed}{96 hex digits, including uppercase, are accepted as a peer ID.}
+
+\testcase{PeerCertHashTest.parseHashHexRejectsCertNamesAndBadLength}{passed}{A file name like ``client2'' and short hex are rejected: a cert name is not a PEER ADD argument.}
+
+\testcase{PeerCertHashTest.nicknameAcceptsAllowedCharactersUpTo16AndRejectsOthers}{passed}{Nicknames must be 1--16 characters of alnum/\texttt{\_}/-/.; spaces are rejected, matching firmware NV rules.}
+
+
+\testcase{PeerCertHashTest.mlDsa65PemMatchesFirmwareRawSpkiLength}{passed}{A disposable ML-DSA-65 certificate has a 1952\,B raw SPKI. Its hash covers those bits, not the full encoded SPKI.}
+
+\testcase{ConsoleStyleTest.colorIsMeaningAndCanBeTurnedOff}{passed}{With color off the text stays ``OK''; with color on it is ANSI bold+green with reset.}
+
+\testcase{ConsoleStyleTest.noColorKeepsBoldAndDropsHue}{passed}{Under NO\_COLOR, bold INIT remains but the blue hue code is dropped.}
+
+\testcase{ConsoleStyleTest.repliesSplitFailureFromHex}{passed}{A ``failed\ldots'' line is treated as an error, a clean hex block as data, and a prefixed ``OK encrypt reply'' is not hex.}
+
+\testcase{ChipInitEdgeCasesTest.labStopsWhenClientCaPkcs12Missing}{passed}{LAB INIT stops when the client-CA PKCS\#12 is missing.}
+\testcase{ChipInitEdgeCasesTest.labStopsWhenClientCaPasswordMissing}{passed}{LAB INIT stops when the client-CA password is missing.}
+\testcase{ChipInitEdgeCasesTest.labInsertFailureIsReported}{passed}{A failure of INSERT SIGNED CSR in LAB is reported and INIT stops.}
+\testcase{ChipInitEdgeCasesTest.prodPairingFailureStops}{passed}{A pairing failure in PROD stops INIT.}
+\testcase{ChipInitEdgeCasesTest.finishedEnrollmentIncludesClientHashWhenAvailable}{passed}{A finished enrollment includes the client hash when the chip returned one.}
+\testcase{ChipInitEdgeCasesTest.exportClientCsrValidatesDevicePublicKey}{passed}{Exporting the client CSR checks that the device public key has the expected length.}
+\testcase{ChipInitEdgeCasesTest.insertSignedCsrReturnsDeviceMessage}{passed}{INSERT SIGNED CSR returns the device's message to the operator.}
+\testcase{ChipInitEdgeCasesTest.readPairingBlobHexRejectsMalformedFiles}{passed}{A malformed pairing blob file is rejected and is not sent to the chip.}
+\testcase{ChipInitEdgeCasesTest.fileCertsBasics}{passed}{A missing path is not a regular file and loads as empty. A written CSR hex file and a pairing blob file round-trip.}
+\testcase{OwnerAuthUsbTest.ownerSetRefusedAtBeginNeverSendsBlob}{passed}{OWNER SET that is refused at the first reply does not send the credential blob.}
+\testcase{OwnerAuthUsbTest.ownerSetUnexpectedBeginFails}{passed}{An unexpected first reply to OWNER SET fails the command.}
+\testcase{OwnerAuthUsbTest.ownerSetOkSendsBlobThenReadsApplyStatus}{passed}{An OK begin sends the blob and then reads the apply status.}
+\testcase{OwnerAuthUsbTest.ownerSetApplyStatusIsClassified}{passed}{The apply status is classified as success, already enrolled, or failure.}
+\testcase{OwnerAuthUsbTest.consoleHexQueriesMapEmptyFailedAndHex}{passed}{Console hex queries map an empty reply, a failed reply and a hex reply to those three outcomes.}
+\testcase{OwnerAuthUsbTest.clientCsrPubReassemblesHexAcrossChunks}{passed}{The client CSR public key is reassembled when the hex arrives in more than one chunk.}
+\testcase{OwnerAuthUsbTest.clientCsrPubFailsOnDeviceErrorEmptyOrTruncation}{passed}{A device error, an empty reply or a truncated key fails the CSR read.}
+\testcase{PeerCommandsFlowTest.listPrintsPeersOrPlaceholder}{passed}{PEER LIST prints the peers the chip returned, or a placeholder when the list is empty.}
+\testcase{PeerCommandsFlowTest.bareCommandPromptsForSubcommand}{passed}{A bare PEER command asks for the subcommand instead of sending a frame.}
+\testcase{PeerCommandsFlowTest.addWithInlineNicknameSendsParsedHashAndPad}{passed}{PEER ADD with the nickname on the same line sends the parsed hash and pad length.}
+\testcase{PeerCommandsFlowTest.addPromptsForNicknameWhenMissing}{passed}{PEER ADD asks for the nickname when it was not given.}
+\testcase{PeerCommandsFlowTest.addStopsOnInvalidInputs}{passed}{PEER ADD stops when the hash, nickname or pad length is invalid, and sends nothing.}
+\testcase{PeerCommandsFlowTest.removeReportsSuccessAndFailure}{passed}{PEER REMOVE reports the chip's success and its failure.}
+\testcase{PeerCommandsFlowTest.removeRejectsInvalidNickname}{passed}{PEER REMOVE rejects a nickname the firmware would reject.}
+\testcase{PeerCommandsFlowTest.cardReadsLocalIdentity}{passed}{The card command reads the local identity the chip reports.}
+\testcase{PeerCommandsFlowTest.cardStopsWhenChipHashIsInvalid}{passed}{The card command stops when the chip hash is not 96 hex digits.}
+\testcase{PeerCommandsFlowTest.clientInfoValidatesNicknameAndReadsIdentity}{passed}{Client info checks the nickname and then reads the identity.}
+\testcase{PeerCommandsFlowTest.clientInfoPromptsForName}{passed}{Client info asks for the name when it was not given.}
+
+\testcase{PeerCommandsFlowTest.subcommandsWithSuffixesAreRejected}{passed}{\texttt{PEER REMOVEbob}, \texttt{PEER ADDbob} and \texttt{PEER CARDbob} are reported as an unknown PEER subcommand, and nothing is sent to the chip.}
+
+\section{SE}
+
+Host and TROPIC01 model tests (ctest in \path{stm32u535-trustzone-usb/host/tropic_model/build}).
+
+\paragraph{SE model}
+
+\testcase{test_a_session}{passed}{L2 session against the model: init, ping, info, deinit; a second init after deinit pings again.}
+
+\testcase{test_b_ecc}{passed}{Empty ECC slot reports INVALID\_KEY and empty PUB; import, generate, occupied-slot replace, and P-256 sign+verify succeed.}
+
+\testcase{test_c_rmem}{passed}{R-MEM: encrypted write, raw slot is not plaintext, overwrite after erase, write forbidden to PIN and ML-KEM seed slots, logical pad 0 map.}
+
+\testcase{test_d_pin}{passed}{MAC-and-Destroy PIN: setup, correct PIN, wrong PIN consumes a try and wipes final\_key; after exhaustion even the correct PIN fails.}
+
+\testcase{test_e_mcounter}{passed}{Two cursors (encrypt first half, decrypt second); advance without XOR burns the slot; encrypt exhausts while decrypt still lives.}
+
+\testcase{test_f_mlkem}{passed}{Host as SAE: encapsulate ML-KEM-768, chip decapsulate, pad in R-MEM under PIN-gated XOR; wrong PIN does not load the pad.}
+
+\testcase{test_g_ingest}{passed}{Downlink v3 in 17\,B chunks; FINISH commits fill\_id; OTP burns pad 0; skip-ahead and rewind with half=0 fail.}
+
+\testcase{test_h_pairing}{passed}{New pairing key invalidates factory SH0; PAIRING returns no key; a second PAIRING is refused; EXPORT wraps the key and rejects a 7-character or 65-character password; a wrong password, a version-1 blob, a damaged tag, and a 65-byte body fail LOAD; the right password restores L3 after an NV wipe; PAIRING LOAD leaves occupied slot 510; TROPIC RESET fails without L3 and, after LOAD, empties slot 510 so KEM INIT can run again.}
+
+\testcase{test_i_post_tls}{passed}{Production \texttt{secure\_otp\_session\_feed}: PIN+plaintext, slot ID in the reply, 100\,KiB, remaining bytes, decrypt skip-ahead; refuse when fewer pads remain than the message.}
+
+\testcase{test_j_peers}{passed}{NV PEER add/remove/list; the uplink carries $7+3n$ LV items for $n$ peers.}
+
+\testcase{test_k_owner}{passed}{First OWNER SET wins, second is refused; REPLACE; unsigned MANAGE CREDS stream; ML-KEM in NV; ENCRYPT/PROVISION ready only after creds.}
+
+\testcase{test_l_end_cursor}{passed}{Per-half end cursors: a partial fill reports the written pad count, consuming past the end is exhausted rather than a generic failure, the other half is independent, an NV end that disagrees with the Tropic end counter is tamper, and OWNER REPLACE resets the end counters to 0 pads.}
+
+\testcase{test_m_nv_journal}{passed}{The NV tail is append-only. A torn cursor record leaves the previous cursor and does not erase the page. A later provision keeps the cold prefix, the new arm bases and the time floor. A provision record that does not fit is refused and the page stays. Time and cursor updates append until the reserve, then fold once; a fold that disagrees with the Tropic counter is tamper and does not erase. A peer write folds the tail and keeps the floor. The floor is not lowered.}
+
+\testcase{test_time_floor}{passed}{The NV time floor is written only after a committed TLS handshake. Host time, including a far-future value, stays in RAM. An aborted handshake restores RAM to the stored floor and writes nothing. A stale host does not lower RAM or NV. A successful handshake writes a strictly higher session time once, and clearing the session then stores the ticks since that handshake. A time equal to the floor does not write on commit. The first commit creates the floor, and Unix time 0 is rejected.}
+
+\testcase{brick_lab}{passed}{Model only: irreversible config writes and occupying SH0. Not run on silicon.}
+
+\section{Code coverage}
+
+JaCoCo runs in the \texttt{verify} phase of every module; the \texttt{modules/coverage-report} module (\texttt{report-aggregate}) also merges the data of all eight modules into one report, \\
+\texttt{modules/coverage-report/target/site/jacoco-aggregate/index.html} (plus \texttt{jacoco.csv}). The combined report is produced by \texttt{mvn -B verify}. The figures below are from the 29 Dec 2026 run, measured with the HSM simulator reachable.
+
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Module & Lines & Lines [\%] & Branches & Branches [\%] \\
+\midrule
+cert-generator & 213 / 403 & 52.9 & 98 / 195 & 50.3 \\
+lab-switch & 72 / 79 & 91.1 & 25 / 33 & 75.8 \\
+sae-node & 1860 / 2102 & 88.5 & 699 / 929 & 75.2 \\
+se-wire & 787 / 1076 & 73.1 & 338 / 562 & 60.1 \\
+tls-hsm & 334 / 492 & 67.9 & 65 / 143 & 45.5 \\
+tls-software & 197 / 262 & 75.2 & 55 / 110 & 50.9 \\
+usb-cdc & 134 / 555 & 24.1 & 70 / 280 & 25.0 \\
+user-app & 493 / 681 & 72.4 & 263 / 406 & 64.8 \\
+\midrule
+\textbf{Total} & \textbf{4090 / 5650} & \textbf{72.4} & \textbf{1613 / 2658} & \textbf{60.7} \\
+\bottomrule
+\end{tabular}
+\end{center}
+

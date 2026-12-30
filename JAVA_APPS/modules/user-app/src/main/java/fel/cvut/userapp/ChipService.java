@@ -49,13 +49,6 @@ final class ChipService {
                 SeManage.encodeDeviceCertBody(certDer));
     }
 
-    SeManage.Reply pairingLoad(SeManage.PairingKey key) throws Exception {
-        Objects.requireNonNull(key, "key");
-        return OwnerAuth.manage(
-                usb, ctx, SeManage.CMD_PAIRING_LOAD, null,
-                SeManage.encodePairingLoadBody(key));
-    }
-
     String peerList() throws Exception {
         return usb.transact("PEER LIST");
     }
@@ -86,10 +79,6 @@ final class ChipService {
         return OwnerAuth.manage(
                 usb, ctx, SeManage.CMD_OWNER_REPLACE, null,
                 SeManage.encodeOwnerReplaceBody(oldPassword, newPassword, ownerSpki));
-    }
-
-    String console(String command) throws Exception {
-        return usb.transact(command, SeUsbLink.CONSOLE_IDLE_MS, SeUsbLink.CONSOLE_SLOW_MAX_MS);
     }
 
     String transact(String line) throws Exception {

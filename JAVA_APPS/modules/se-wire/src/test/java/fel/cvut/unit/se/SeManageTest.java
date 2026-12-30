@@ -170,33 +170,48 @@ class SeManageTest {
     }
 
     @Test
-    void pairingOkMsgAndLoadBodyRoundTrip() throws Exception {
-        byte[] priv = filled(SeConstants.PAIRING_KEY_LEN, (byte) 0xAB);
-        byte[] pub = filled(SeConstants.PAIRING_KEY_LEN, (byte) 0xCD);
-        SeManage.PairingKey key = new SeManage.PairingKey(2, priv, pub);
-        String msg = SeManage.formatPairingOkMsg(key);
-        assertEquals(142, msg.length());
-        SeManage.PairingKey parsed = SeManage.parsePairingOkMsg(msg);
-        assertEquals(2, parsed.slot());
-        assertArrayEquals(priv, parsed.priv());
-        assertArrayEquals(pub, parsed.pub());
-        assertThrows(IllegalArgumentException.class, () -> SeManage.parsePairingOkMsg("PAIRING ok"));
-        assertThrows(IllegalArgumentException.class, () -> SeManage.parsePairingOkMsg(null));
+    void pairingExportAndLoadBodies() throws Exception {
+        assertTrue(SeManage.pairingOkMsg("PAIRING ok"));
+        assertFalse(SeManage.pairingOkMsg("PAIRING ok 2"));
+        assertFalse(SeManage.pairingOkMsg(null));
 
-        byte[] body = SeManage.encodePairingLoadBody(key);
-        assertEquals(65, body.length);
-        assertEquals(2, body[0] & 0xFF);
-        SeManage.PairingKey loaded = SeManage.decodePairingLoadBody(body);
-        assertEquals(2, loaded.slot());
-        assertArrayEquals(priv, loaded.priv());
-        assertArrayEquals(pub, loaded.pub());
-        byte[] req = SeManage.encodeRequest(SeManage.CMD_PAIRING_LOAD, new byte[0], body);
+        byte[] password = "exportpw".getBytes(StandardCharsets.US_ASCII);
+        byte[] exportBody = SeManage.encodePairingExportBody(password);
+        assertEquals(1 + password.length, exportBody.length);
+        assertEquals(password.length, exportBody[0] & 0xFF);
+        byte[] exportReq = SeManage.encodeRequest(SeManage.CMD_PAIRING_EXPORT, new byte[0], exportBody);
+        assertEquals(SeManage.CMD_PAIRING_EXPORT, SeManage.decodeRequest(exportReq).cmd());
+
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        String hex = SeBytes.toHex(blob);
+        assertEquals(SeConstants.PAIRING_WRAP_BLOB_LEN * 2, hex.length());
+        assertTrue(hex.length() <= SeConstants.MANAGE_MSG_MAX);
+        assertArrayEquals(blob, SeManage.parsePairingExportMsg(hex));
+        assertThrows(IllegalArgumentException.class, () -> SeManage.parsePairingExportMsg("PAIRING ok"));
+        assertEquals(hex, SeManage.decodeReply(SeManage.encodeReply(new SeManage.Reply(SeManage.OK, hex))).msg());
+
+        byte[] loadBody = SeManage.encodePairingLoadBody(password, blob);
+        assertEquals(1 + password.length + blob.length, loadBody.length);
+        assertEquals(password.length, loadBody[0] & 0xFF);
+        byte[] req = SeManage.encodeRequest(SeManage.CMD_PAIRING_LOAD, new byte[0], loadBody);
         SeManage.Request decoded = SeManage.decodeRequest(req);
         assertEquals(SeManage.CMD_PAIRING_LOAD, decoded.cmd());
         assertEquals(0, decoded.pin().length);
-        assertArrayEquals(body, decoded.body());
-        assertEquals(msg, SeManage.decodeReply(SeManage.encodeReply(new SeManage.Reply(SeManage.OK, msg))).msg());
-        assertThrows(IllegalArgumentException.class, () -> SeManage.encodePairingLoadBody(0, priv, pub));
+        assertArrayEquals(loadBody, decoded.body());
+        assertThrows(IllegalArgumentException.class,
+                () -> SeManage.encodePairingExportBody("short".getBytes(StandardCharsets.US_ASCII)));
+        assertThrows(IllegalArgumentException.class,
+                () -> SeManage.encodePairingExportBody("x".repeat(65).getBytes(StandardCharsets.US_ASCII)));
+        assertThrows(IllegalArgumentException.class,
+                () -> SeManage.encodePairingLoadBody(password, new byte[8]));
+        assertThrows(IllegalArgumentException.class,
+                () -> SeManage.encodePairingLoadBody(password, new byte[65]));
+
+        byte[] resetReq = SeManage.encodeRequest(SeManage.CMD_TROPIC_RESET, new byte[0], new byte[0]);
+        SeManage.Request reset = SeManage.decodeRequest(resetReq);
+        assertEquals(SeManage.CMD_TROPIC_RESET, reset.cmd());
+        assertEquals(0, reset.pin().length);
+        assertEquals(0, reset.body().length);
     }
 
     @Test

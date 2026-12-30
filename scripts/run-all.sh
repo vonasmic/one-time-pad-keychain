@@ -22,7 +22,7 @@ kill_session() {
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [CONFIG]
+Usage: $(basename "$0") [CONFIG | --config CONFIG]
 
 Start the HSM simulator first. CONFIG is a file in scripts/configs/
 (default: run-all). The file lists pane names; it does not define commands.
@@ -56,7 +56,6 @@ auto (no second tropic model or se_host). node-2 / userapp-2 scan for the
 keychain CDC device (0483:5710) when they own USB. Pin a node with
 serial client-2 /dev/ttyACM1 in the config if several boards are plugged in.
 
-Or from the repo root: ./run-all.sh
 Detach or Ctrl-C tears down session '$SESSION'.
 If a leftover session exists: tmux kill-session -t $SESSION
 See RUN_ALL.md.

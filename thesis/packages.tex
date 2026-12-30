@@ -1,0 +1,86 @@
+% necessary packages
+\usepackage{amsmath}
+\usepackage{iftex}
+\ifPDFTeX
+\usepackage[T1]{fontenc}    % kódování písma
+\usepackage[utf8]{inputenc}     % vstupní znaková sada tohoto dokumentu: UTF-8
+
+\usepackage[resetfonts]{cmap}
+\usepackage{lmodern}
+\else
+\usepackage{fontspec}
+\setmainfont{lmroman10-regular.otf}[BoldFont=lmroman10-bold.otf,ItalicFont=lmroman10-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf]
+\setsansfont{lmsans10-regular.otf}[BoldFont=lmsans10-bold.otf,ItalicFont=lmsans10-oblique.otf,BoldItalicFont=lmsans10-boldoblique.otf]
+\setmonofont{lmmono10-regular.otf}[ItalicFont=lmmono10-italic.otf,BoldFont=lmmonolt10-bold.otf,BoldItalicFont=lmmonolt10-boldoblique.otf]
+\fi
+\usepackage{makecell}
+\usepackage[nottoc]{tocbibind}
+\usepackage{xargs}
+\usepackage[title]{appendix}
+\usepackage{amsmath}
+\usepackage{import}
+\usepackage[a4paper, hmarginratio=3:2]{geometry} % využití A4 stránky a nastavení okrajů (u vazby bude širší)
+\usepackage{upgreek}
+\usepackage{newunicodechar}
+%\newunicodechar{ }{~} % This line caused an error because the argument is not a valid Unicode character
+\usepackage{pdfpages} % pokud nemáte formulář "Zadání bak./dipl. práce" naskenovaný jako PDF, tak ZAKOMENTUJTE
+\usepackage[hidelinks,unicode]{hyperref} % v PDF budou klikací odkazy ("hidelinks" je nebude rámovat)
+\usepackage{xurl}
+\usepackage{emptypage}
+\usepackage{graphicx} % balíček pro vkládání rastrových grafických souborů (PNG apod.)
+%\usepackage{epsfig} % balíčky pro vkládání grafických souborů typu EPS
+\usepackage{float} % rozšířené možnosti umístění obrázků
+\usepackage{verbatim}
+\usepackage[font=small,labelfont=bf]{caption}
+%\usepackage{caption} % pro popisky obrázků, tabulek atd.
+
+\usepackage{tabularx} % rozšířené možnosti tabulek
+
+\usepackage{listings}  % balíček vhodný pro ukázky zdrojového kódu v~textu práce/příloh. Nutno nastavit! http://ftp.cvut.cz/tex-archive/macros/latex/contrib/listings/listings.pdf
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{paralist}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{placeins}
+\usepackage[most,listings]{tcolorbox}
+\usepackage{amsmath} % balíček pro pokročilou matematickou sazbu
+\usepackage{amssymb}
+\usepackage{microtype}
+%\usepackage{color} % pro možnost barevného textu
+%\usepackage{fancybox} % umožňuje pokročilé rámečkování
+%\usepackage{minipage}
+%\usepackage{index} % nutno použít v případě tvorby rejstříku balíčkem makeindex
+%\newindex{default}{idx}{ind}{Rejstřík} % zavádí rejstřík v případě použití balíku index
+\usepackage{tocloft}
+% Proper bibliography
+\usepackage[
+  backend=biber,
+  style=iso-numeric,
+  autocite=plain,
+  sorting=none,
+  language=auto,
+  autolang=other
+]{biblatex}
+\usepackage{csquotes}
+\usepackage{amsthm}
+\addbibresource{ref.bib}
+
+
+
+\theoremstyle{definition}
+\newtheorem{define}{Definition}[section]
+
+%% nice header style
+\usepackage{fancyhdr}
+
+%% elements, isotopes,...
+\usepackage[version=3]{mhchem}
+
+\usepackage{gensymb}
+
+\usepackage[printonlyused,noforwardlinks]{acronym}
+

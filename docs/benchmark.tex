@@ -50,7 +50,7 @@
 
 This document reports the performance benchmark of the one-time-pad keychain. It covers the latency of the keychain operations as seen by the host over USB, the flash and RAM footprint of the keychain firmware, and the CPU and memory usage of the two host applications (SAE node and UserApp).
 
-Keychain latencies come from the 11 November 2026 run against the real keychain (\texttt{JAVA\_APPS/bench-results/20261111-174521.csv}). The host resource usage comes from a lab run with simulated keychains (\texttt{JAVA\_APPS/bench-results/resources-sim-20261022-170130/}). PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The firmware footprint comes from the linker scripts and the built ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
+Keychain latencies come from the 13 November 2026 run against the real keychain (\texttt{JAVA\_APPS/bench-results/20261113-123553.csv}). The host resource usage comes from a lab run with simulated keychains (\texttt{JAVA\_APPS/bench-results/resources-sim-20261022-170130/}). PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The firmware footprint comes from the linker scripts and the built ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
 
 %% ===================================================================
 \chapter{Test setup}
@@ -67,12 +67,12 @@ Parameter & Value \\
 \midrule
 MCU & STMicroelectronics STM32U535CCT6 (LQFP48), Arm TrustZone with a secure and a non-secure firmware image \\
 CPU / architecture & Arm Cortex-M33 (Armv8-M Mainline), 1 core \\
-Clock & 48\,MHz SYSCLK (MSI) \\
-Flash & 256\,KiB (secure 192\,KiB incl.\ two 8\,KiB data pages and one 8\,KiB veneer page, non-secure 64\,KiB); usage in Chapter~\ref{ch:fw-res} \\
+Clock & 160\,MHz SYSCLK (PLL from HSI16, voltage range~1); TROPIC01 SPI at 20\,MHz \\
+Flash & 256\,KiB (secure 192\,KiB incl.\ three 8\,KiB data pages and one 8\,KiB NSC page, non-secure 64\,KiB); usage in Chapter~\ref{ch:fw-res} \\
 RAM & 272\,KiB SRAM mapped by the linker scripts (secure 224\,KiB, non-secure 32\,KiB, SRAM4 16\,KiB); usage in Chapter~\ref{ch:fw-res} \\
 Secure element & Tropic Square TROPIC01 (one-time pads in R-MEM, ECC keys), accessed via libtropic v4.1.0; \\
 TLS & wolfSSL 5.9.4, TLS~1.3 client on the device (TLS13-AES256-GCM-SHA384), ML-KEM-768, ML-DSA-65 \\
-Firmware build & firmware repository commit \texttt{14ba624} (11 Nov 2026), main repository commit \texttt{00721fe} (7 Nov 2026); Release configuration, \texttt{-Os} \\
+Firmware build & firmware repository commit \texttt{b90c99e} (13 Nov 2026), main repository commit \texttt{b94d6b7} (7 Nov 2026) with its ML-DSA-65 working tree; Release configuration, \texttt{-Os} \\
 Toolchain & GNU Tools for STM32 14.3.rel1 (arm-none-eabi-gcc 14.3.1), STM32CubeIDE 1.19.0 \\
 Host interface & USB full-speed CDC ACM. \\
 One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pads in the decrypt half, 254 in the encrypt half \\
@@ -167,7 +167,7 @@ QKD (SAE) & QuKayDee ETSI GS QKD 014 KME (remote, mTLS) \\
 %% ===================================================================
 \chapter{Results: keychain latency}
 
-Run \texttt{20261111-174521.csv}, 11 November 2026, real keychain, ML-DSA-65 firmware commit \texttt{14ba624}. Each operation is 1 warm-up + 10 iterations, the refill writes 507 pads, and the message is 9216\,B. All five operations complete with 0 failed iterations.
+Run \texttt{20261113-123553.csv}, 13 November 2026, real keychain, ML-DSA-65 firmware commit \texttt{b90c99e} (160\,MHz SYSCLK, 20\,MHz TROPIC01 SPI). Each operation is 1 warm-up + 10 iterations, the refill writes 507 pads, and the message is 9216\,B. All five operations complete with 0 failed iterations.
 
 \section{Summary}
 
@@ -178,14 +178,14 @@ Run \texttt{20261111-174521.csv}, 11 November 2026, real keychain, ML-DSA-65 fir
 \toprule
 Operation & $n$ & failed & min [s] & max [s] & mean [s] & median [s] & stddev [s] & CV [\%] \\
 \midrule
-INIT LAB                          & 10 & 0 &  25.74 &  25.92 &  25.80 &  25.77 & 0.07 & 0.27 \\
-OWNER REPLACE                     & 10 & 0 &  36.22 &  36.30 &  36.28 &  36.28 & 0.02 & 0.06 \\
-PROVISION (507 pads)              & 10 & 0 & 187.24 & 189.95 & 188.51 & 188.71 & 0.88 & 0.47 \\
-Handshake (ENCRYPT session)       & 10 & 0 &   5.68 &   7.91 &   6.67 &   6.56 & 0.69 & 10.38 \\
-Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  33.48 &  35.50 &  34.47 &  34.38 & 0.51 & 1.49 \\
+INIT LAB                          & 10 & 0 &  17.99 &  18.27 &  18.13 &  18.14 & 0.09 & 0.48 \\
+OWNER REPLACE                     & 10 & 0 &  30.61 &  30.82 &  30.77 &  30.82 & 0.07 & 0.23 \\
+PROVISION (507 pads)              & 10 & 0 & 100.86 & 101.79 & 101.12 & 101.01 & 0.29 & 0.29 \\
+Handshake (ENCRYPT session)       & 10 & 0 &   2.87 &   3.46 &   3.14 &   3.07 & 0.22 & 6.86 \\
+Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  24.50 &  25.40 &  24.78 &  24.65 & 0.34 & 1.37 \\
 \bottomrule
 \end{tabular}}
-\caption{Keychain operation latency, real ML-DSA-65 keychain (warm-up excluded, sample stddev). Source: summary block of \texttt{20261111-174521.csv}, converted from ms; CV computed from it.}
+\caption{Keychain operation latency, real ML-DSA-65 keychain (warm-up excluded, sample stddev). Source: summary block of \texttt{20261113-123553.csv}, converted from ms; CV computed from it.}
 \label{tab:summary}
 \end{table}
 
@@ -194,7 +194,7 @@ Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  33.48 &  35.50 &  34.47 &  34.38 
 \begin{tikzpicture}
 \begin{axis}[
   xbar, width=0.85\textwidth, height=6cm,
-  xmin=0, xmax=230,
+  xmin=0, xmax=120,
   xlabel={mean latency [s]},
   symbolic y coords={Handshake,Encrypt/decrypt,INIT LAB,OWNER REPLACE,PROVISION},
   ytick=data, y tick label style={font=\small},
@@ -203,17 +203,17 @@ Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  33.48 &  35.50 &  34.47 &  34.38 
   every node near coord/.append style={font=\footnotesize, xshift=6pt},
   point meta=explicit symbolic,
 ]
-% Means and sample stddev from 20261111-174521.csv (ms / 1000)
+% Means and sample stddev from 20261113-123553.csv (ms / 1000)
 \addplot+[error bars/.cd, x dir=both, x explicit] coordinates {
-  (6.669,Handshake) +- (0.692,0) [6.67]
-  (34.470,Encrypt/decrypt) +- (0.512,0) [34.47]
-  (25.804,INIT LAB) +- (0.069,0) [25.80]
-  (36.279,OWNER REPLACE) +- (0.020,0) [36.28]
-  (188.513,PROVISION) +- (0.884,0) [188.51]
+  (3.142,Handshake) +- (0.216,0) [3.14]
+  (24.777,Encrypt/decrypt) +- (0.339,0) [24.78]
+  (18.128,INIT LAB) +- (0.088,0) [18.13]
+  (30.772,OWNER REPLACE) +- (0.071,0) [30.77]
+  (101.116,PROVISION) +- (0.290,0) [101.12]
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Mean latency per operation with $\pm 1$ sample stddev (real ML-DSA-65 keychain, $n = 10$). Source: \texttt{20261111-174521.csv}.}
+\caption{Mean latency per operation with $\pm 1$ sample stddev (real ML-DSA-65 keychain, $n = 10$). Source: \texttt{20261113-123553.csv}.}
 \label{fig:means}
 \end{figure}
 
@@ -225,19 +225,19 @@ Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  33.48 &  35.50 &  34.47 &  34.38 
 \toprule
 Iteration & INIT LAB & OWNER REPLACE & PROVISION & Handshake & Encrypt/decrypt \\
 \midrule
-1  & 25.86 & 36.29 & 188.70 & 6.98 & 34.28 \\
-2  & 25.76 & 36.29 & 188.71 & 6.21 & 34.38 \\
-3  & 25.77 & 36.28 & 187.49 & 7.91 & 33.48 \\
-4  & 25.87 & 36.30 & 189.04 & 6.05 & 35.50 \\
-5  & 25.87 & 36.28 & 188.00 & 6.71 & 34.38 \\
-6  & 25.75 & 36.29 & 189.95 & 6.46 & 34.85 \\
-7  & 25.75 & 36.28 & 189.20 & 5.68 & 34.71 \\
-8  & 25.92 & 36.28 & 187.63 & 6.38 & 34.31 \\
-9  & 25.74 & 36.28 & 187.24 & 7.65 & 34.32 \\
-10 & 25.74 & 36.22 & 189.16 & 6.66 & 34.50 \\
+1  & 18.27 & 30.72 & 101.25 & 3.40 & 24.79 \\
+2  & 18.14 & 30.73 & 101.79 & 3.00 & 24.50 \\
+3  & 18.24 & 30.82 & 100.92 & 3.46 & 25.40 \\
+4  & 18.14 & 30.72 & 100.91 & 2.87 & 24.51 \\
+5  & 18.18 & 30.82 & 100.98 & 2.99 & 24.85 \\
+6  & 18.05 & 30.61 & 100.86 & 2.92 & 24.50 \\
+7  & 18.14 & 30.82 & 100.96 & 3.00 & 24.57 \\
+8  & 18.03 & 30.82 & 101.04 & 3.36 & 24.65 \\
+9  & 17.99 & 30.82 & 101.04 & 3.27 & 24.65 \\
+10 & 18.12 & 30.82 & 101.42 & 3.14 & 25.36 \\
 \bottomrule
 \end{tabular}
-\caption{Per-iteration latency in s (warm-up excluded). Source: per-iteration rows of \texttt{20261111-174521.csv}, converted from ms.}
+\caption{Per-iteration latency in s (warm-up excluded). Source: per-iteration rows of \texttt{20261113-123553.csv}, converted from ms.}
 \label{tab:iter}
 \end{table}
 
@@ -248,23 +248,23 @@ Iteration & INIT LAB & OWNER REPLACE & PROVISION & Handshake & Encrypt/decrypt \
   width=0.9\textwidth, height=6.5cm,
   xlabel={iteration}, ylabel={deviation from the median [\%]},
   xmin=0.5, xmax=10.5, xtick={1,...,10},
-  ymin=-18, ymax=26, grid=major,
+  ymin=-10, ymax=16, grid=major,
   legend pos=north east, legend style={font=\footnotesize},
 ]
-% (latency - median) / median * 100, from 20261111-174521.csv
-\addplot+[mark=*] coordinates {(1,0.38)(2,-0.02)(3,0.02)(4,0.42)(5,0.41)(6,-0.05)(7,-0.04)(8,0.59)(9,-0.11)(10,-0.11)};
+% (latency - median) / median * 100, from 20261113-123553.csv
+\addplot+[mark=*] coordinates {(1,0.71)(2,0.00)(3,0.58)(4,0.01)(5,0.22)(6,-0.49)(7,0.00)(8,-0.61)(9,-0.79)(10,-0.10)};
 \addlegendentry{INIT LAB}
-\addplot+[mark=square*] coordinates {(1,0.01)(2,0.01)(3,0.00)(4,0.03)(5,0.00)(6,0.02)(7,-0.02)(8,0.00)(9,0.00)(10,-0.16)};
+\addplot+[mark=square*] coordinates {(1,-0.31)(2,-0.28)(3,0.02)(4,-0.31)(5,0.02)(6,-0.66)(7,0.01)(8,0.02)(9,-0.01)(10,0.02)};
 \addlegendentry{OWNER REPLACE}
-\addplot+[mark=triangle*] coordinates {(1,0.00)(2,0.00)(3,-0.65)(4,0.18)(5,-0.38)(6,0.66)(7,0.26)(8,-0.57)(9,-0.78)(10,0.24)};
+\addplot+[mark=triangle*] coordinates {(1,0.23)(2,0.77)(3,-0.09)(4,-0.10)(5,-0.03)(6,-0.15)(7,-0.05)(8,0.03)(9,0.03)(10,0.40)};
 \addlegendentry{PROVISION}
-\addplot+[mark=diamond*] coordinates {(1,6.36)(2,-5.32)(3,20.62)(4,-7.80)(5,2.25)(6,-1.58)(7,-13.39)(8,-2.75)(9,16.66)(10,1.58)};
+\addplot+[mark=diamond*] coordinates {(1,10.72)(2,-2.34)(3,12.65)(4,-6.70)(5,-2.60)(6,-4.81)(7,-2.34)(8,9.28)(9,6.53)(10,2.34)};
 \addlegendentry{Handshake}
-\addplot+[mark=pentagon*] coordinates {(1,-0.27)(2,0.00)(3,-2.62)(4,3.28)(5,0.00)(6,1.37)(7,0.98)(8,-0.19)(9,-0.16)(10,0.35)};
+\addplot+[mark=pentagon*] coordinates {(1,0.56)(2,-0.62)(3,3.04)(4,-0.57)(5,0.82)(6,-0.61)(7,-0.31)(8,0.01)(9,-0.01)(10,2.88)};
 \addlegendentry{Encrypt/decrypt}
 \end{axis}
 \end{tikzpicture}
-\caption{Run-to-run variation: deviation of each iteration from the median of its operation. Source: \texttt{20261111-174521.csv}.}
+\caption{Run-to-run variation: deviation of each iteration from the median of its operation. Source: \texttt{20261113-123553.csv}.}
 \label{fig:iter}
 \end{figure}
 
@@ -278,13 +278,13 @@ The following values are computed from the means in Table~\ref{tab:summary}; the
 \toprule
 Derived value & Value \\
 \midrule
-PROVISION mean / 507 pads (handshake, wipe and writes included) & 0.372\,s per pad \\
-PROVISION pad plaintext ($507 \times 415$\,B = 210\,405\,B) / mean & 1\,116\,B/s \\
-Encrypt/decrypt mean / 23 pads (handshake included) & 1.499\,s per pad \\
-(Encrypt/decrypt mean $-$ handshake mean) / 23 pads & 1.209\,s per pad \\
-9216\,B / encrypt/decrypt mean & 267\,B/s \\
-Handshake share of the encrypt/decrypt mean & 19.3\,\% \\
-OWNER REPLACE mean + INIT LAB mean (reset and new enrollment) & 62.08\,s \\
+PROVISION mean / 507 pads (handshake, wipe and writes included) & 0.199\,s per pad \\
+PROVISION pad plaintext ($507 \times 415$\,B = 210\,405\,B) / mean & 2\,081\,B/s \\
+Encrypt/decrypt mean / 23 pads (handshake included) & 1.077\,s per pad \\
+(Encrypt/decrypt mean $-$ handshake mean) / 23 pads & 0.941\,s per pad \\
+9216\,B / encrypt/decrypt mean & 372\,B/s \\
+Handshake share of the encrypt/decrypt mean & 12.7\,\% \\
+OWNER REPLACE mean + INIT LAB mean (reset and new enrollment) & 48.90\,s \\
 \bottomrule
 \end{tabular}
 \caption{Values derived from Table~\ref{tab:summary}.}
@@ -296,30 +296,30 @@ OWNER REPLACE mean + INIT LAB mean (reset and new enrollment) & 62.08\,s \\
 \begin{tikzpicture}
 \begin{axis}[
   xbar stacked, width=0.85\textwidth, height=3.6cm,
-  xmin=0, xmax=42, xlabel={mean latency [s]},
+  xmin=0, xmax=30, xlabel={mean latency [s]},
   symbolic y coords={Encrypt/decrypt 9216\,B},
   ytick=data, bar width=14pt, enlarge y limits=0.6,
   legend style={at={(0.5,-0.55)}, anchor=north, legend columns=2, font=\footnotesize},
 ]
-\addplot coordinates {(6.67,Encrypt/decrypt 9216\,B)};
+\addplot coordinates {(3.14,Encrypt/decrypt 9216\,B)};
 \addlegendentry{TLS handshake (measured separately)}
-\addplot coordinates {(27.80,Encrypt/decrypt 9216\,B)};
+\addplot coordinates {(21.64,Encrypt/decrypt 9216\,B)};
 \addlegendentry{request and 23 pad records (derived)}
 \end{axis}
 \end{tikzpicture}
-\caption{Split of the encrypt/decrypt mean (34.47\,s) into the handshake mean and the remainder.}
+\caption{Split of the encrypt/decrypt mean (24.78\,s) into the handshake mean and the remainder.}
 \label{fig:split}
 \end{figure}
 
 \section{Handshake in PROVISION and in ENCRYPT sessions}
 
-The ENCRYPT handshake takes 6.67\,s on average (median 6.56\,s). PROVISION is timed as a full session, so this run does not separate its handshake. In PROVISION mode the device verifies the SAE certificate chain against the stored SAE CA, which adds post-quantum signature verification on the 48\,MHz Cortex-M33; in ENCRYPT and DECRYPT mode the peer certificate is accepted without that chain verification.
+The ENCRYPT handshake takes 3.14\,s on average (median 3.07\,s). PROVISION is timed as a full session, so this run does not separate its handshake. In PROVISION mode the device verifies the SAE certificate chain against the stored SAE CA; in ENCRYPT and DECRYPT mode the peer certificate is accepted without that chain verification.
 
 %% ===================================================================
 \chapter{Results: firmware flash and RAM usage}
 \label{ch:fw-res}
 
-The figures are static sizes of the ML-DSA-65 working-tree Secure and NonSecure images built on 10 Nov 2026 with GNU Tools for STM32 14.3.1 and \texttt{-Os}. The latency run is firmware commit \texttt{14ba624} (11 Nov 2026). The build reconstructs the Release source lists, definitions and include paths from the CubeIDE project files; it is not a CubeIDE headless invocation. We read the ELF sections and linker region usage. Main Secure RAM includes alignment and the reserved 16\,KiB stack and 512-byte heap. NonSecure \texttt{.bss} includes its 512-byte heap and 1\,KiB stack, so those reservations are subtracted in the data-plus-BSS column and are not counted twice.
+The figures are static sizes of the ML-DSA-65 working-tree Secure and NonSecure images built on 10 Nov 2026 with GNU Tools for STM32 14.3.1 and \texttt{-Os}. The latency run is firmware commit \texttt{b90c99e} (13 Nov 2026). The build reconstructs the Release source lists, definitions and include paths from the CubeIDE project files; it is not a CubeIDE headless invocation. We read the ELF sections and linker region usage. Main Secure RAM includes alignment and the reserved 16\,KiB stack and 512-byte heap. NonSecure \texttt{.bss} includes its 512-byte heap and 1\,KiB stack, so those reservations are subtracted in the data-plus-BSS column and are not counted twice.
 
 \section{Flash}
 
@@ -502,23 +502,23 @@ The applications need about 20--29\,MiB of live heap (SAE node) and 15--24\,MiB 
 
 \begin{itemize}
 \item \textbf{The keychain is the bottleneck, not the host.} During encrypt/decrypt the UserApp averages 2--8\,\% of one core and during PROVISION the SAE node 6--8\,\%. PROVISION peaks at 23.8\,\% of one core on the origin and 11.8\,\% on the peer. The host mostly waits for the device.
-\item \textbf{PROVISION} is the most expensive operation: 188.51\,s for 507 pads, 0.372\,s per pad including the handshake, the TROPIC01 wipe and the R-MEM writes, an effective rate of 1\,116\,B/s of pad plaintext.
-\item \textbf{Encrypt/decrypt} of 9216\,B takes 34.47\,s. The handshake accounts for 6.67\,s (19.3\,\%); the remaining 27.80\,s scale with the 23 pads used, i.e.\ about 1.21\,s per pad. A pad in a request costs more than three times a pad in PROVISION (0.372\,s).
-\item \textbf{Owner reset and enrollment} take 62.08\,s together, of which OWNER REPLACE (pad and key wipe) is 36.28\,s and INIT LAB 25.80\,s.
-\item \textbf{TLS handshake:} 6.67\,s for an ENCRYPT session. PROVISION is not split into a separate handshake time.
+\item \textbf{PROVISION} is the most expensive operation: 101.12\,s for 507 pads, 0.199\,s per pad including the handshake, the TROPIC01 wipe and the R-MEM writes, an effective rate of 2\,081\,B/s of pad plaintext.
+\item \textbf{Encrypt/decrypt} of 9216\,B takes 24.78\,s. The handshake accounts for 3.14\,s (12.7\,\%); the remaining 21.64\,s scale with the 23 pads used, i.e.\ about 0.94\,s per pad. A pad in a request costs more than four times a pad in PROVISION (0.199\,s).
+\item \textbf{Owner reset and enrollment} take 48.90\,s together, of which OWNER REPLACE (pad and key wipe) is 30.77\,s and INIT LAB 18.13\,s.
+\item \textbf{TLS handshake:} 3.14\,s for an ENCRYPT session. PROVISION is not split into a separate handshake time.
 \end{itemize}
 
 \section{Scaling}
 
 The encrypt/decrypt latency follows approximately
 \[
-t(L) \approx t_\text{handshake} + \left\lceil L / 415\,\text{B} \right\rceil \cdot 1.21\,\text{s},
+t(L) \approx t_\text{handshake} + \left\lceil L / 415\,\text{B} \right\rceil \cdot 0.94\,\text{s},
 \]
-with $t_\text{handshake} = 6.67$\,s, derived from the 9216\,B measurement only. A short message (one pad) is therefore dominated by the handshake (about 7.9\,s estimated); the throughput approaches 415\,B / 1.21\,s $\approx$ 343\,B/s for long messages. PROVISION time is measured only for the full fill of 507 pads. Its 0.372\,s per pad includes the handshake, the wipe and the writes.
+with $t_\text{handshake} = 3.14$\,s, derived from the 9216\,B measurement only. A short message (one pad) is therefore dominated by the handshake (about 4.1\,s estimated); the throughput approaches 415\,B / 0.94\,s $\approx$ 441\,B/s for long messages. PROVISION time is measured only for the full fill of 507 pads. Its 0.199\,s per pad includes the handshake, the wipe and the writes.
 
 \section{Stability}
 
-OWNER REPLACE, INIT LAB and PROVISION are stable (CV 0.06\,\%, 0.27\,\% and 0.47\,\%). Encrypt/decrypt varies by 1.49\,\%. The handshake varies most (CV 10.38\,\%), from 5.68\,s to 7.91\,s.
+OWNER REPLACE, INIT LAB, and PROVISION are stable (CV 0.23\,\%, 0.48\,\%, and 0.29\,\%). Encrypt/decrypt varies by 1.37\,\%. The handshake varies the most (CV 6.86\,\%), from 2.87\,s to 3.46\,s.
 
 \section{Resources}
 
@@ -528,7 +528,7 @@ The ML-DSA-65 firmware images leave 28.7\,\% of flash free (19.3\,\% with reserv
 \chapter{Limitations}
 
 \begin{itemize}
-\item One run with $n = 10$ iterations per operation on one keychain; no data across devices, temperatures or USB hosts. The 95\,\% confidence interval half-width of the mean is 0.63\,s (PROVISION).
+\item One run with $n = 10$ iterations per operation on one keychain; no data across devices, temperatures or USB hosts. The 95\,\% confidence interval half-width of the mean is at most 0.24\,s (encrypt/decrypt).
 \item Latencies are end-to-end host wall-clock times; the split between USB transfer, MCU computation and TROPIC01 access is not measured.
 \item Encrypt/decrypt is measured for one message size (9216\,B); the per-pad cost and the scaling formula are derived, not measured for other sizes. Decrypt is not timed separately. PROVISION is not split into a separate handshake time.
 \item The host is shared with other work (JFR machine CPU load averaged 14--17\,\% over the recordings) and runs inside WSL2, which can affect host latencies and CPU figures.

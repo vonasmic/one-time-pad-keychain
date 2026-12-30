@@ -31,6 +31,12 @@ start() {
     setsid model_server tcp -c libtropic/scripts/tropic01_model/model_cfg.yml -p "$PORT" \
       >"$RUN/model.log" 2>&1 < /dev/null & echo $! >"$RUN/model.pid" )
   for _ in $(seq 100); do ss -ltn | grep -q ":$PORT " && break; sleep 0.1; done
+  if ! ss -ltn | grep -q ":$PORT "; then
+    echo "model_server did not start listening on port $PORT" >&2
+    tail -20 "$RUN/model.log" >&2
+    stop
+    exit 1
+  fi
   ( cd "$SE_DIR/host/tropic_model/build"
     # keep stdin open (se_host mirrors stdin when no slave is attached)
     setsid bash -c 'sleep infinity | ./se_host --tty "$0" --tty-sae none --tropic-port "$1"; echo "se_host exit=$?" >&2' \

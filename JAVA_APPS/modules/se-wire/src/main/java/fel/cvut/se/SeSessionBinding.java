@@ -89,11 +89,7 @@ public final class SeSessionBinding {
         return wrapped;
     }
 
-    /**
-     * Raw {@code subjectPublicKey} bits, not the SPKI DER: the firmware hashes
-     * the enrolled device-cert SPKI, which {@code PeerCertHash} strips down to
-     * the BIT STRING payload.
-     */
+    /** Raw {@code subjectPublicKey} bits, not the SPKI DER; the firmware hashes the same bits. */
     public static byte[] peerTlsSpki(SSLSession session) throws IOException {
         try {
             Certificate[] chain = session.getPeerCertificates();

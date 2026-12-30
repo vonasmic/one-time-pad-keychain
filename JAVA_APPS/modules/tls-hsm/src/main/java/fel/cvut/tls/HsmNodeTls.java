@@ -34,40 +34,37 @@ public final class HsmNodeTls {
         return hsmContext(id.key(), id.chain(), TlsStores.loadTrustStore(trustStorePath, trustStorePassword));
     }
 
+    /** Trusts the SAE root CA. */
     public static SSLContext createContextForNode(Pqmi session, String nodeId) throws Exception {
-        install(session);
-        session.loadIdentityKey(session.keyRefForNode(nodeId));
-
-        Path leafPem = TlsStores.nodeLeafPem(nodeId);
-        Path caPem = TlsStores.rootCaPem();
-        SoftwareTls.requireFile(leafPem, "Node certificate");
-        SoftwareTls.requireFile(caPem, "Root CA PEM");
-
-        X509Certificate leaf = TlsStores.readPemCerts(leafPem).get(0);
-        X509Certificate ca = TlsStores.readPemCerts(caPem).get(0);
-        X509Certificate[] chain = {leaf, ca};
-        return hsmContext(new TlsProviders.HsmPrivateKey(session), chain, TlsStores.trustStoreFromCert(ca, caPem));
+        return nodeContext(session, nodeId, false);
     }
 
+    /** Trusts the client CA. */
     public static SSLContext createContextForCommandServer(Pqmi session, String nodeId) throws Exception {
+        return nodeContext(session, nodeId, true);
+    }
+
+    private static SSLContext nodeContext(Pqmi session, String nodeId, boolean trustClientCa) throws Exception {
         install(session);
         session.loadIdentityKey(session.keyRefForNode(nodeId));
 
         Path leafPem = TlsStores.nodeLeafPem(nodeId);
         Path saeCaPem = TlsStores.rootCaPem();
-        Path clientCaPem = TlsStores.clientCaPem();
+        Path trustCaPem = trustClientCa ? TlsStores.clientCaPem() : saeCaPem;
         SoftwareTls.requireFile(leafPem, "Node certificate");
         SoftwareTls.requireFile(saeCaPem, "Root CA PEM");
-        SoftwareTls.requireFile(clientCaPem, "Client CA PEM");
+        if (trustClientCa) {
+            SoftwareTls.requireFile(trustCaPem, "Client CA PEM");
+        }
 
         X509Certificate leaf = TlsStores.readPemCerts(leafPem).get(0);
         X509Certificate saeCa = TlsStores.readPemCerts(saeCaPem).get(0);
-        X509Certificate clientCa = TlsStores.readPemCerts(clientCaPem).get(0);
+        X509Certificate trustCa = trustClientCa ? TlsStores.readPemCerts(trustCaPem).get(0) : saeCa;
         X509Certificate[] chain = {leaf, saeCa};
         return hsmContext(
                 new TlsProviders.HsmPrivateKey(session),
                 chain,
-                TlsStores.trustStoreFromCert(clientCa, clientCaPem));
+                TlsStores.trustStoreFromCert(trustCa, trustCaPem));
     }
 
     public static CryptoServerProvider requireCryptoServer() {

@@ -42,7 +42,9 @@ final class OwnerAuth implements ChipInit.ChipPort {
             return new ChipInit.OwnerSetResult.AlreadyEnrolled();
         }
         if (!"ok".equals(begin)) {
-            return new ChipInit.OwnerSetResult.Failed("failed");
+            return new ChipInit.OwnerSetResult.Failed(begin.isEmpty()
+                    ? "no reply from device to OWNER SET"
+                    : "unexpected device reply to OWNER SET: " + begin);
         }
         usb.writeRaw(SeManage.encodeOwnerSet(password, spki, saeCa));
         /* Apply status is se_usb_debug_puts: type 0x00, not a Secure span. */
@@ -105,7 +107,9 @@ final class OwnerAuth implements ChipInit.ChipPort {
             acc.append(chunk);
             String word = asciiWord(acc.toString());
             if ("failed".equals(word) || "empty".equals(word)) {
-                throw new IOException("failed");
+                throw new IOException("empty".equals(word)
+                        ? "CLIENT CSR: device returned no public key"
+                        : "CLIENT CSR: device reported a failure");
             }
             byte[] pub = csrPubOrNull(acc.toString());
             if (pub != null && pub.length == SeConstants.MLDSA_PUB_LEN) {
@@ -114,7 +118,9 @@ final class OwnerAuth implements ChipInit.ChipPort {
         }
         byte[] pub = csrPubOrNull(acc.toString());
         if (pub == null) {
-            throw new IOException("failed");
+            throw new IOException(acc.isEmpty()
+                    ? "CLIENT CSR: no reply from device"
+                    : "CLIENT CSR: device reply is not a hex public key");
         }
         if (pub.length != SeConstants.MLDSA_PUB_LEN) {
             throw new IOException("CLIENT CSR truncated (" + pub.length + " of "
@@ -150,7 +156,7 @@ final class OwnerAuth implements ChipInit.ChipPort {
         return switch (word) {
             case "ok" -> new ChipInit.OwnerSetResult.Ok();
             case "refused" -> new ChipInit.OwnerSetResult.AlreadyEnrolled();
-            case "" -> new ChipInit.OwnerSetResult.Failed("failed");
+            case "" -> new ChipInit.OwnerSetResult.Failed("no status reply from device after sending OWNER SET");
             default -> new ChipInit.OwnerSetResult.Failed(word);
         };
     }
@@ -173,14 +179,14 @@ final class OwnerAuth implements ChipInit.ChipPort {
         String word = asciiWord(reply);
         if (word.isEmpty() || "empty".equals(word) || "failed".equals(word)) {
             if ("failed".equals(word)) {
-                throw new IOException("failed");
+                throw new IOException("device reported a failure");
             }
             return Optional.empty();
         }
         try {
             return Optional.of(SeBytes.fromHex(reply));
         } catch (RuntimeException e) {
-            throw new IOException("failed");
+            throw new IOException("device reply is not hex", e);
         }
     }
 }

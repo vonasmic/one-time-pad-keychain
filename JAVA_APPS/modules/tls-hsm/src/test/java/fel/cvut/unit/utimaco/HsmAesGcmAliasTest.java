@@ -48,9 +48,4 @@ class HsmAesGcmAliasTest {
         cipher.init(Cipher.DECRYPT_MODE, otherKey, new GCMParameterSpec(HsmAesGcm.GCM_TAG_BITS, iv));
         assertArrayEquals(plain, cipher.doFinal(ciphertext));
     }
-
-    @Test
-    void provisionSharedKeyRefusesOverwrite() {
-        assertThrows(IllegalArgumentException.class, () -> new HsmAesGcm().provisionSharedKey(true));
-    }
 }

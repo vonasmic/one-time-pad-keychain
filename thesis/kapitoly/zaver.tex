@@ -1,0 +1,21 @@
+\chapter*{Conclusion} % SEM NESAHEJTE!
+\addcontentsline{toc}{chapter}{Conclusion} % SEM NESAHEJTE!
+\markboth{Conclusion}{Conclusion}
+This thesis designed, implemented, and evaluated a reference system for managing and using quantum-distributed key material in a one-time pad (\ac{OTP}) scheme. By combining a Quantum Key Distribution (\ac{QKD}) network interface with a hardware-backed personal token, the system addresses the primary practical barrier of the Vernam cipher: the secure distribution and storage of single-use key material without exposing raw pads to the host computer.
+
+The architecture separates responsibilities across three components. The \ac{USB} link and the links between kiosks use a pure post-quantum cryptographic profile (ML-DSA-65, ML-KEM-768, \ac{AES}-256-\ac{GCM}, and SHA-384 over \ac{TLS}~1.3). The connection to the \ac{KME}, the TROPIC01 level-3 session, and the mutual TLS session with the \ac{HSM} remain classical.
+\begin{itemize}
+    \item \textbf{UserApp:} Manages device enrollment, peer-card exchange, and \ac{OTP} encryption/decryption requests over \ac{USB} without ever accessing raw key material.
+    \item \textbf{Secure Application Entity (\ac{SAE}):} Operates at the quantum kiosk to retrieve keys via \ac{ETSI} GS \ac{QKD}~014, protects shares at rest with a Hardware Security Module (\ac{HSM}), coordinates peer-to-peer distribution, and provisions personal tokens.
+    \item \textbf{Token firmware (\ac{SE}):} Runs on an Arm TrustZone-enabled microcontroller paired with a dedicated cryptographic coprocessor, executing memory-bounded post-quantum \ac{TLS} on the \ac{USB} link and enforcing strict single-use pad consumption through hardware-backed \ac{PIN} attempt limits, non-rewindable cursors, and mandatory key erasure prior to releasing XOR output.
+\end{itemize}
+
+Formal verification, automated testing, and hardware benchmarks confirm both the correctness and practical feasibility of the approach:
+\begin{itemize}
+    \item \textbf{Verification and Testing:} TLA+ model checking across multiple configurations confirmed that the distributed kiosk provisioning protocol is free of invariant and deadlock violations, while automated unit, integration, and host-model test suites passed without regressions.
+    \item \textbf{Hardware Measurements:} Benchmarks on the TS1302 development kit demonstrate practical throughput for low-volume, high-security messaging, completing a full 507-pad refill in a mean of about 101\,s and processing a 9\,KiB message in a mean of about 18\,s. Performance is bounded by cryptographic operations on the token rather than host CPU overhead, and the firmware fits within the microcontroller's tight flash and RAM limits.
+\end{itemize}
+
+These results establish technical feasibility for confidentiality-critical messaging, though the system remains a laboratory reference implementation rather than a production-ready product. Moving to production requires replacing the lab simulators with physical \ac{QKD} and \ac{HSM} infrastructure, locking down the microcontroller by applying the production option bytes, hardening the kiosk host where pad plaintext briefly resides during provisioning, and transporting ciphertexts over an external authenticated channel to compensate for \ac{OTP}'s lack of message integrity. Furthermore, because the evaluation did not cover physical fault injection or side-channel analysis, unmasked post-quantum operations on the microcontroller remain an open exposure.
+
+Future work should focus on three directions: migrating to a custom hardware platform with greater memory capacity and hardware cryptographic accelerators to reduce latency and support side-channel-masked post-quantum libraries; validating the \ac{SAE} against production \ac{QKD} and \ac{HSM} deployments; and conducting physical side-channel, fault-injection, and fuzzing evaluations across multiple hardware units.

@@ -1,6 +1,7 @@
 package fel.cvut.unit.node;
 
 import fel.cvut.node.*;
+import fel.cvut.node.pairlock.PairLockLostException;
 import fel.cvut.se.SeProvisionAck;
 import fel.cvut.usb.SeUsbLink;
 import org.junit.jupiter.api.Test;
@@ -35,9 +36,9 @@ class ProvisionTerminalStatusTest {
     }
 
     @Test
-    void storedShareStillPrintsSuccess() {
+    void storedShareThatWasNotMarkedReportsTheAbort() {
         assertEquals(
-                SeProvisionAck.downloadComplete(4096) + "\n" + Node.SHARE_SUCCESSFUL,
+                PairLockLostException.ABORT_MESSAGE,
                 Node.afterDeviceAckStatus(false, false, 4096));
     }
 }

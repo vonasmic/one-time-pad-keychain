@@ -2,7 +2,6 @@ package fel.cvut.integration.utimaco;
 
 import fel.cvut.utimaco.*;
 import fel.cvut.tls.HsmNodeTls;
-import fel.cvut.tls.SoftwareTls;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -11,7 +10,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Tag("hsm")
@@ -25,10 +24,10 @@ class HsmLiveNoFallbackTest {
         try (Pqmi pqmi = Pqmi.fromEnvironment()) {
             HsmNodeTls.install(pqmi);
             HsmAesGcm hsm = new HsmAesGcm();
-            hsm.provisionSharedKey(false);
+            hsm.provisionSharedKey();
             byte[] plaintext = "sae-hsm-roundtrip".getBytes(StandardCharsets.UTF_8);
             HsmAesGcm.SealedBlob sealed = hsm.encrypt(plaintext);
-            assertNotEquals("BC", sealed.hsmKeyAlias());
+            assertEquals(HsmAesGcm.KEY_ALIAS, sealed.hsmKeyAlias());
             assertArrayEquals(plaintext, hsm.decrypt(sealed));
         }
     }

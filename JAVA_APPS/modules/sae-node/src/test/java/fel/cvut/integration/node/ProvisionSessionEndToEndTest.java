@@ -120,7 +120,7 @@ class ProvisionSessionEndToEndTest {
 
     /** The device never acked (transfer failed): closing the delivery deletes the peer row by token. */
     @Test
-    void transferFailureDeletesThePeerRow() throws Exception {
+    void endToEndTransferFailureDeletesThePeerRow() throws Exception {
         ProvisionSession.Outcome generated = originSession(new ScriptedOperator(true));
         ProvisionSession.Delivery delivery =
                 assertInstanceOf(ProvisionSession.Outcome.Generated.class, generated).delivery();
@@ -178,7 +178,7 @@ class ProvisionSessionEndToEndTest {
     }
 
     @Test
-    void peerRowWhoseOriginRowIsGoneIsDeletedAsOrphan() throws Exception {
+    void endToEndPeerRowWhoseOriginRowIsGoneIsDeletedAsOrphan() throws Exception {
         assertTrue(ProvisionCluster.deviceAcked(originSession(new ScriptedOperator(true))));
         SaeFixtures.age(SQLITE.origin(), HASH_1, HASH_2, java.time.Instant.EPOCH);
 
@@ -190,7 +190,7 @@ class ProvisionSessionEndToEndTest {
 
     /** Consistency check: tokens differ (crash leftover of another attempt); never delivered. */
     @Test
-    void mismatchedTokensAreNeverDeliveredAndBothOrphansAreDeleted() throws Exception {
+    void endToEndMismatchedTokensAreNeverDeliveredAndBothOrphansAreDeleted() throws Exception {
         assertTrue(ProvisionCluster.deviceAcked(originSession(new ScriptedOperator(true))));
         SaeFixtures.insertRow(SQLITE.origin(), HASH_1, HASH_2, peer.id(), origin.id(), PairLockRegistry.newToken());
 
@@ -217,7 +217,7 @@ class ProvisionSessionEndToEndTest {
     }
 
     @Test
-    void deliveryWithOriginUnreachableKeepsPeerShare() throws Exception {
+    void endToEndDeliveryWithOriginUnreachableKeepsPeerShare() throws Exception {
         assertTrue(ProvisionCluster.deviceAcked(originSession(new ScriptedOperator(true))));
         cluster.setUnreachable(origin.id(), true);
 
@@ -279,7 +279,7 @@ class ProvisionSessionEndToEndTest {
      * new share overwrites it under both locks.
      */
     @Test
-    void operatorDeleteKeepsANewerCounterpartRow() throws Exception {
+    void newShareOverwritesNewerCounterpartRowThatOperatorDeleteKeeps() throws Exception {
         assertTrue(ProvisionCluster.deviceAcked(originSession(new ScriptedOperator(true))));
         String newer = PairLockRegistry.newToken();
         SaeFixtures.insertRow(SQLITE.peer(), HASH_2, HASH_1, origin.id(), origin.id(), newer);
@@ -293,7 +293,7 @@ class ProvisionSessionEndToEndTest {
     }
 
     @Test
-    void operatorDeclinesGenerateReselectsAndLeavesNoRows() throws Exception {
+    void endToEndOperatorDeclinesGenerateReselectsAndLeavesNoRows() throws Exception {
         assertInstanceOf(ProvisionSession.Outcome.Reselect.class, originSession(new ScriptedOperator(false)));
         assertTrue(origin.isEmpty());
         assertTrue(peer.isEmpty());

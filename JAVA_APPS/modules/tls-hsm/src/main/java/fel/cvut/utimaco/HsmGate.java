@@ -28,15 +28,10 @@ public final class HsmGate {
     }
 
     public static void run(HsmAction action) throws Exception {
-        if (!LOCK.tryLock(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            throw new IllegalStateException(
-                    "Timed out waiting for HSM gate lock after " + LOCK_TIMEOUT_SECONDS + " seconds");
-        }
-        try {
+        call(() -> {
             action.run();
-        } finally {
-            LOCK.unlock();
-        }
+            return null;
+        });
     }
 
     public static <T> T call(HsmCallable<T> callable) throws Exception {
@@ -50,6 +45,7 @@ public final class HsmGate {
             LOCK.unlock();
         }
     }
+
 
     @FunctionalInterface
     public interface HsmAction {

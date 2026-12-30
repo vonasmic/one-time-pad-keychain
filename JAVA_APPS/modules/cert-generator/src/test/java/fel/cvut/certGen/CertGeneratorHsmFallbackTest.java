@@ -31,6 +31,12 @@ class CertGeneratorHsmFallbackTest {
     }
 
     @Test
+    void sessionErrorsOtherThanConnectionFailuresDoNotFallBack() {
+        assertFalse(CertGenerator.isHsmConnectionFailure(
+                new RuntimeException("invalid PIN thrown in open_session")));
+    }
+
+    @Test
     void doesNotTreatWrongPinAsConnectionFailure() {
         assertFalse(CertGenerator.isHsmConnectionFailure(
                 new IllegalStateException("login failed: invalid PIN")));

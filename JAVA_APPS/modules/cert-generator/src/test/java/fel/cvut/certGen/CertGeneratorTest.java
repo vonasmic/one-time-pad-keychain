@@ -1,5 +1,6 @@
 package fel.cvut.certGen;
 
+import fel.cvut.tls.SoftwareLeaf;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -7,6 +8,7 @@ import org.bouncycastle.jcajce.interfaces.MLDSAPublicKey;
 import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -21,7 +23,9 @@ import java.nio.charset.StandardCharsets;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -100,7 +104,7 @@ class CertGeneratorTest {
         byte[] rawPub = ((MLDSAPublicKey) device.getPublic()).getPublicData();
         assertEquals(1952, rawPub.length);
 
-        X509Certificate leaf = CertGenerator.signRawMlDsa65Leaf(p12, PASSWORD, rawPub, "device-7");
+        X509Certificate leaf = SoftwareLeaf.signRawMlDsa65Leaf(p12, PASSWORD, rawPub, "device-7");
 
         assertEquals("CN=device-7", leaf.getSubjectX500Principal().getName());
         assertEquals(caCert.getSubjectX500Principal(), leaf.getIssuerX500Principal());
@@ -108,7 +112,7 @@ class CertGeneratorTest {
         assertArrayEquals(rawPub, ((MLDSAPublicKey) leaf.getPublicKey()).getPublicData());
 
         Path pem = dir.resolve("out").resolve("device.pem");
-        CertGenerator.writeCertPem(leaf, pem);
+        SoftwareLeaf.writeCertPem(leaf, pem);
         String text = Files.readString(pem);
         assertTrue(text.startsWith("-----BEGIN CERTIFICATE-----\n"));
         assertTrue(text.endsWith("-----END CERTIFICATE-----\n"));
@@ -122,14 +126,14 @@ class CertGeneratorTest {
     @Test
     void signRejectsWrongKeyLength(@TempDir Path dir) {
         assertThrows(IllegalArgumentException.class,
-                () -> CertGenerator.signRawMlDsa65Leaf(dir.resolve("none.p12"), PASSWORD, new byte[32], "x"));
+                () -> SoftwareLeaf.signRawMlDsa65Leaf(dir.resolve("none.p12"), PASSWORD, new byte[32], "x"));
     }
 
     @Test
-    void createsMlDsa65OwnerSignedByClientCaAndLeavesDeviceDirsAlone(@TempDir Path dir) throws Throwable {
+    void createsSelfSignedMlDsa65OwnerAndLeavesDeviceDirsAlone(@TempDir Path dir) throws Throwable {
         CertGenerator.CaMaterial ca = clientCa("CN=PQC-Client-CA");
         withPkcs12Password(() -> {
-            CertGenerator.provisionOwnerIdentity(ca, dir);
+            CertGenerator.provisionOwnerIdentity(dir);
             CertGenerator.OwnerBundle bundle = CertGenerator.ownerBundle(dir);
             assertTrue(Files.isRegularFile(bundle.certPath()));
             assertTrue(Files.isRegularFile(bundle.keyPath()));
@@ -142,11 +146,11 @@ class CertGeneratorTest {
             assertEquals("ML-DSA-65", leaf.getPublicKey().getAlgorithm());
             assertEquals(1952, ((MLDSAPublicKey) leaf.getPublicKey()).getPublicData().length);
             assertEquals("2.16.840.1.101.3.4.3.18", leaf.getSigAlgOID());
-            assertDoesNotThrow(() -> leaf.verify(ca.cert().getPublicKey(), "BC"));
+            assertSelfSignedAndNotClientCaLeaf(leaf, ca.cert());
 
             byte[] certBytes = Files.readAllBytes(bundle.certPath());
             byte[] keyBytes = Files.readAllBytes(bundle.keyPath());
-            CertGenerator.provisionOwnerIdentity(ca, dir);
+            CertGenerator.provisionOwnerIdentity(dir);
             assertArrayEquals(certBytes, Files.readAllBytes(bundle.certPath()));
             assertArrayEquals(keyBytes, Files.readAllBytes(bundle.keyPath()));
 
@@ -156,23 +160,50 @@ class CertGeneratorTest {
             }
             assertEquals("ML-DSA-65", ks.getKey("user", PASSWORD.toCharArray()).getAlgorithm());
             assertEquals(leaf, ks.getCertificate("user"));
+            assertEquals(1, ks.getCertificateChain("user").length);
         });
     }
 
     @Test
-    void reissuesOwnerCertWhenClientCaChangesAndKeepsTheSameKey(@TempDir Path dir) throws Throwable {
-        CertGenerator.CaMaterial first = clientCa("CN=Old-Client-CA");
-        CertGenerator.CaMaterial second = clientCa("CN=PQC-Client-CA");
+    void reissuesOwnerCertSignedByClientCaAsSelfSignedAndKeepsTheSameKey(@TempDir Path dir) throws Throwable {
+        CertGenerator.CaMaterial ca = clientCa("CN=PQC-Client-CA");
+        CertGenerator.OwnerBundle bundle = CertGenerator.ownerBundle(dir);
+        KeyPair owner = mlDsa();
+        X509Certificate caSigned = new JcaX509CertificateConverter().setProvider("BC").getCertificate(
+                new JcaX509v3CertificateBuilder(
+                        ca.cert(), BigInteger.TWO, new Date(),
+                        new Date(System.currentTimeMillis() + 86_400_000L),
+                        new X500Name("CN=otp-user"), owner.getPublic())
+                        .build(new JcaContentSignerBuilder("ML-DSA").setProvider("BC").build(ca.keys().getPrivate())));
+        Files.createDirectories(bundle.dir());
+        writePem(bundle.certPath(), "CERTIFICATE", caSigned.getEncoded());
+        writePem(bundle.keyPath(), "PRIVATE KEY", owner.getPrivate().getEncoded());
+        byte[] originalPub = ((MLDSAPublicKey) owner.getPublic()).getPublicData();
         withPkcs12Password(() -> {
-            CertGenerator.provisionOwnerIdentity(first, dir);
-            byte[] originalPub = ((MLDSAPublicKey) readPem(CertGenerator.ownerBundle(dir).certPath())
-                    .getPublicKey()).getPublicData();
-            CertGenerator.provisionOwnerIdentity(second, dir);
-            X509Certificate reissued = readPem(CertGenerator.ownerBundle(dir).certPath());
+            CertGenerator.provisionOwnerIdentity(dir);
+            X509Certificate reissued = readPem(bundle.certPath());
             assertArrayEquals(originalPub, ((MLDSAPublicKey) reissued.getPublicKey()).getPublicData());
-            assertEquals(second.cert().getSubjectX500Principal(), reissued.getIssuerX500Principal());
-            assertDoesNotThrow(() -> reissued.verify(second.cert().getPublicKey(), "BC"));
+            assertSelfSignedAndNotClientCaLeaf(reissued, ca.cert());
+            assertDoesNotThrow(() -> reissued.verify(owner.getPublic(), "BC"));
+
+            byte[] certBytes = Files.readAllBytes(bundle.certPath());
+            CertGenerator.provisionOwnerIdentity(dir);
+            assertArrayEquals(certBytes, Files.readAllBytes(bundle.certPath()));
+
+            KeyStore ks = KeyStore.getInstance("PKCS12", "BC");
+            try (FileInputStream in = new FileInputStream(bundle.p12Path().toFile())) {
+                ks.load(in, PASSWORD.toCharArray());
+            }
+            assertEquals(reissued, ks.getCertificate("user"));
+            assertEquals(1, ks.getCertificateChain("user").length);
         });
+    }
+
+    private static void assertSelfSignedAndNotClientCaLeaf(X509Certificate leaf, X509Certificate clientCa) {
+        assertEquals(leaf.getSubjectX500Principal(), leaf.getIssuerX500Principal());
+        assertDoesNotThrow(() -> leaf.verify(leaf.getPublicKey(), "BC"));
+        assertFalse(leaf.getIssuerX500Principal().equals(clientCa.getSubjectX500Principal()));
+        assertThrows(GeneralSecurityException.class, () -> leaf.verify(clientCa.getPublicKey(), "BC"));
     }
 
     @Test
@@ -194,10 +225,35 @@ class CertGeneratorTest {
         byte[] keyBefore = Files.readAllBytes(bundle.keyPath());
 
         GeneralSecurityException failure = assertThrows(GeneralSecurityException.class,
-                () -> CertGenerator.provisionOwnerIdentity(ca, dir));
+                () -> CertGenerator.provisionOwnerIdentity(dir));
         assertTrue(failure.getMessage().contains("ML-DSA-65"));
         assertTrue(failure.getMessage().contains("1312"));
         assertArrayEquals(keyBefore, Files.readAllBytes(bundle.keyPath()));
+    }
+
+    @Test
+    void privateKeysAndPkcs12FilesAreOwnerOnly(@TempDir Path dir) throws Throwable {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        var ownerOnly = PosixFilePermissions.fromString("rw-------");
+        var readable = PosixFilePermissions.fromString("rw-r--r--");
+        withPkcs12Password(() -> {
+            CertGenerator.provisionOwnerIdentity(dir);
+            CertGenerator.OwnerBundle bundle = CertGenerator.ownerBundle(dir);
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(bundle.keyPath()));
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(bundle.p12Path()));
+
+            Files.setPosixFilePermissions(bundle.p12Path(), readable);
+            CertGenerator.provisionOwnerIdentity(dir);
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(bundle.p12Path()));
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(bundle.keyPath()));
+
+            var loadOrCreateCa = CertGenerator.class.getDeclaredMethod(
+                    "loadOrCreateCa", Path.class, String.class, String.class, String.class);
+            loadOrCreateCa.setAccessible(true);
+            loadOrCreateCa.invoke(null, dir, "test-ca", "CN=Test-CA", "Test CA");
+            Path ca = dir.resolve("ca").resolve("test-ca.p12");
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(ca));
+        });
     }
 
     @Test
@@ -206,7 +262,7 @@ class CertGeneratorTest {
         Files.createDirectories(bundle.dir());
         Files.writeString(bundle.certPath(), "cert-only");
         IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> CertGenerator.provisionOwnerIdentity(clientCa("CN=PQC-Client-CA"), dir));
+                () -> CertGenerator.provisionOwnerIdentity(dir));
         assertTrue(failure.getMessage().contains("Incomplete owner bundle"));
     }
 
@@ -215,7 +271,7 @@ class CertGeneratorTest {
         CertGenerator.OwnerBundle bundle = CertGenerator.ownerBundle(dir);
         Files.createDirectories(bundle.dir());
         Files.writeString(bundle.p12Path(), "keep");
-        CertGenerator.provisionOwnerIdentity(clientCa("CN=PQC-Client-CA"), dir);
+        CertGenerator.provisionOwnerIdentity(dir);
         assertEquals("keep", Files.readString(bundle.p12Path()));
         assertFalse(Files.exists(bundle.certPath()));
         assertFalse(Files.exists(bundle.keyPath()));

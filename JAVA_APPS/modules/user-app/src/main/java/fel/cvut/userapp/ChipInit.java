@@ -1,6 +1,5 @@
 package fel.cvut.userapp;
 
-import fel.cvut.terminal.AppLogging;
 import fel.cvut.se.SeBytes;
 import fel.cvut.se.SeConstants;
 import fel.cvut.se.SeManage;
@@ -22,9 +21,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.Security;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,8 +32,10 @@ import java.util.function.Function;
  * Chip enrollment as one sequence. LAB signs the on-chip ML-DSA CSR with the
  * local client CA, installs via INSERT SIGNED CSR, and never pairs. PROD writes
  * the CSR only (no install); the operator runs INSERT SIGNED CSR after an
- * external CA signs. PROD may burn factory SH0 over MANAGE and write
- * pairing-key.hex for PAIRING LOAD after a reflash. USB is
+ * external CA signs. PROD may burn factory SH0 over MANAGE. The pairing
+ * private key stays in the token until PAIRING EXPORT writes a password-wrapped
+ * blob to pairing-key.hex. After an MCU erase, INIT PROD can reuse that blob,
+ * restore L3, wipe leftover Tropic user data, and finish enrollment. USB is
  * {@link ChipPort}; cert files are {@link Certs}.
  */
 final class ChipInit {
@@ -115,11 +114,13 @@ final class ChipInit {
 
         void writePem(byte[] certDer, Path path) throws Exception;
 
-        Optional<byte[]> loadDerIfPresent(Path path) throws Exception;
-
         void writeCsrHex(Path path, byte[] pub) throws IOException;
 
-        void writePairingKeyHex(Path path, int slot, byte[] priv, byte[] pub) throws IOException;
+        void writePairingBlobHex(Path path, byte[] blob) throws IOException;
+
+        byte[] readPairingBlobHex(Path path) throws IOException;
+
+        void deletePairingBlob(Path path) throws IOException;
 
         boolean isRegularFile(Path path);
     }
@@ -187,58 +188,94 @@ final class ChipInit {
         OwnerAuth chip = new OwnerAuth(usb, ctx);
         EnrollResult preflight = refuseIfKemProvisioned(chip);
         if (!preflight.ok()) {
-            ConsoleStyle.err("INIT " + profile + " refused: " + preflight.message());
+            ConsoleStyle.errResult("INIT " + profile, "refused: " + preflight.message());
             return;
+        }
+
+        boolean reusePairing = false;
+        byte[] exportPassword = null;
+        byte[] pairingBlob = null;
+        if (profile == Profile.PROD && FILE_CERTS.isRegularFile(pairingKeyPath(deviceCert))) {
+            Boolean reuse = readReusePairing(sc);
+            if (reuse == null) {
+                return;
+            }
+            reusePairing = reuse;
+            if (!reusePairing) {
+                ConsoleStyle.must("Without PAIRING LOAD, a burned factory SH0 cannot open L3.");
+            }
         }
 
         String resetPw = readOwnerPassword(sc);
         if (resetPw == null) {
             return;
         }
+        if (reusePairing) {
+            String exportPw = readLoadExportPassword(sc);
+            if (exportPw == null) {
+                return;
+            }
+            exportPassword = exportPw.getBytes(StandardCharsets.US_ASCII);
+            try {
+                pairingBlob = FILE_CERTS.readPairingBlobHex(pairingKeyPath(deviceCert));
+            } catch (IOException e) {
+                java.util.Arrays.fill(exportPassword, (byte) 0);
+                ConsoleStyle.errResult("INIT PROD", "refused: " + e.getMessage());
+                return;
+            }
+        }
         String pin = readConfirmedPin(sc, readPin);
         if (pin == null) {
+            wipeRestoreSecrets(exportPassword, pairingBlob);
             return;
         }
         Optional<Integer> slot = Optional.empty();
-        if (profile.allowPairing()) {
+        if (!reusePairing && profile.allowPairing()) {
             slot = readPairingSlot(sc);
             if (slot == null) {
+                wipeRestoreSecrets(exportPassword, pairingBlob);
                 return;
             }
         }
 
         ConsoleStyle.prompt("Type YES to continue (anything else cancels): ");
         if (!sc.hasNextLine()) {
+            wipeRestoreSecrets(exportPassword, pairingBlob);
             return;
         }
         if (!"YES".equals(sc.nextLine().trim())) {
-            ConsoleStyle.warn("INIT " + profile + " cancelled.");
+            wipeRestoreSecrets(exportPassword, pairingBlob);
+            ConsoleStyle.warn("INIT " + profile + ": cancelled.");
             return;
         }
 
-        EnrollResult result = enroll(
-                chip,
-                FILE_CERTS,
-                profile,
-                new EnrollRequest(
-                        resetPw.getBytes(StandardCharsets.US_ASCII),
-                        pin,
-                        slot,
-                        deviceCert,
-                        clientCaP12,
-                        clientCaP12Password,
-                        deviceCn,
-                        ownerSpki,
-                        derCert(saeCa)));
+        EnrollRequest req = new EnrollRequest(
+                resetPw.getBytes(StandardCharsets.US_ASCII),
+                pin,
+                slot,
+                deviceCert,
+                clientCaP12,
+                clientCaP12Password,
+                deviceCn,
+                ownerSpki,
+                derCert(saeCa));
+        EnrollResult result;
+        try {
+            result = reusePairing
+                    ? enrollRestore(chip, FILE_CERTS, profile, req, exportPassword, pairingBlob)
+                    : enroll(chip, FILE_CERTS, profile, req);
+        } finally {
+            wipeRestoreSecrets(exportPassword, pairingBlob);
+        }
         if (!result.ok()) {
             if ("INIT".equals(result.stoppedAt())) {
-                ConsoleStyle.err("INIT " + profile + " refused: " + result.message());
+                ConsoleStyle.errResult("INIT " + profile, "refused: " + result.message());
             } else {
-                ConsoleStyle.err("INIT " + profile + " stopped during "
+                ConsoleStyle.errResult("INIT " + profile, "stopped during "
                         + stepLabel(result.stoppedAt()) + ": " + result.message());
             }
         } else if (result.message() != null && !result.message().isBlank()) {
-            ConsoleStyle.okBlock(result.message());
+            ConsoleStyle.okBlock("INIT " + profile, result.message());
         }
     }
 
@@ -323,7 +360,7 @@ final class ChipInit {
         }
 
         if (!profile.allowPairing() || req.pairingSlot().isEmpty()) {
-            return finishWithClientHash(chip,
+            return finishEnrollment(chip, profile,
                     "INIT " + profile + " finished (pairing unchanged; factory SH0 not burned).");
         }
 
@@ -331,19 +368,195 @@ final class ChipInit {
                 SeManage.CMD_PAIRING, null,
                 SeManage.encodePairingBody(req.pairingSlot().orElseThrow()));
         if (!pairing.ok()) {
+            ConsoleStyle.must("If the token kept a pairing key, run PAIRING EXPORT before a reflash. "
+                    + "Without that export, L3 pairing is lost after an MCU erase.");
             return EnrollResult.stop("PAIRING", pairing.describe());
         }
-        SeManage.PairingKey key;
-        try {
-            key = SeManage.parsePairingOkMsg(pairing.msg());
-        } catch (IllegalArgumentException e) {
-            return EnrollResult.stop("PAIRING", "pairing private key was not in the reply");
+        if (!SeManage.pairingOkMsg(pairing.msg())) {
+            ConsoleStyle.must("If the token kept a pairing key, run PAIRING EXPORT before a reflash. "
+                    + "Without that export, L3 pairing is lost after an MCU erase.");
+            return EnrollResult.stop("PAIRING", pairing.describe());
         }
+        ConsoleStyle.must("Before a reflash you must run PAIRING EXPORT. "
+                + "Without that export, L3 pairing is lost after an MCU erase. "
+                + "Export just before the reflash.");
+        return finishEnrollment(chip, profile, "INIT PROD finished (pairing key stays in the token).");
+    }
+
+    /**
+     * INIT PROD restore after an MCU wipe. Reuses the exported pairing, wipes
+     * leftover Tropic user data, then finishes enrollment with a new PIN.
+     * pairing-key.hex is deleted only after every step succeeds.
+     */
+    static EnrollResult enrollRestore(ChipPort chip, Certs certs, Profile profile, EnrollRequest req,
+                                      byte[] exportPassword, byte[] blob)
+            throws Exception {
+        Objects.requireNonNull(chip, "chip");
+        Objects.requireNonNull(certs, "certs");
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(req, "req");
+        Objects.requireNonNull(exportPassword, "exportPassword");
+        Objects.requireNonNull(blob, "blob");
+
+        EnrollResult preflight = refuseIfKemProvisioned(chip);
+        if (!preflight.ok()) {
+            return preflight;
+        }
+        if (profile != Profile.PROD) {
+            return EnrollResult.stop("INIT", "pairing restore is INIT PROD only");
+        }
+
+        switch (chip.ownerSet(req.resetPassword(), req.ownerSpki(), req.saeCaDer())) {
+            case OwnerSetResult.Failed failed -> {
+                return EnrollResult.stop("OWNER SET", failed.detail());
+            }
+            case OwnerSetResult.AlreadyEnrolled ignored -> {
+                ConsoleStyle.warn("Owner already enrolled");
+            }
+            case OwnerSetResult.Ok ignored -> {
+                ConsoleStyle.ok("Owner enrolled");
+            }
+        }
+
+        SeManage.Reply load = chip.manage(
+                SeManage.CMD_PAIRING_LOAD, null, SeManage.encodePairingLoadBody(exportPassword, blob));
+        if (!load.ok()) {
+            if (!"pairing present".equals(load.msg())) {
+                return EnrollResult.stop("PAIRING LOAD", load.describe());
+            }
+            ConsoleStyle.warn("Pairing already present; continuing restore.");
+        } else {
+            ConsoleStyle.ok("PAIRING LOAD ok");
+        }
+
+        SeManage.Reply reset = chip.manage(SeManage.CMD_TROPIC_RESET, null, null);
+        if (!reset.ok()) {
+            return EnrollResult.stop("TROPIC RESET", reset.describe());
+        }
+        ConsoleStyle.ok("Tropic user data reset");
+
+        SeManage.Reply generated = chip.manage(SeManage.CMD_KEYGEN, null, null);
+        if (!generated.ok()) {
+            return EnrollResult.stop("KEYGEN", generated.describe());
+        }
+        ConsoleStyle.ok("Tropic ECC key generated");
+
+        SeManage.Reply kem = chip.manage(SeManage.CMD_KEM_INIT, req.pin(), null);
+        if (!kem.ok()) {
+            return EnrollResult.stop("KEM INIT", kem.describe());
+        }
+        ConsoleStyle.ok("Tropic PIN set");
+
+        try {
+            exportClientCsr(chip, certs, req.deviceCert());
+        } catch (IOException e) {
+            return EnrollResult.stop("CLIENT CSR", e.getMessage());
+        }
+        ConsoleStyle.warn("INIT PROD: CSR written; run INSERT SIGNED CSR after the authority signs it.");
+
         Path pairingPath = pairingKeyPath(req.deviceCert());
-        certs.writePairingKeyHex(pairingPath, key.slot(), key.priv(), key.pub());
-        ConsoleStyle.ok("Pairing key saved to " + pairingPath);
-        return finishWithClientHash(chip,
-                "INIT PROD finished (pairing key saved to " + pairingPath + ").");
+        ConsoleStyle.must("INIT PROD restore succeeded. pairing-key.hex will be deleted. "
+                + "Before the next reflash you must run PAIRING EXPORT again. "
+                + "Without that export, L3 pairing is lost after an MCU erase.");
+        certs.deletePairingBlob(pairingPath);
+        return finishEnrollment(chip, profile,
+                "INIT PROD finished (existing pairing reused; pairing key stays in the token).");
+    }
+
+    /**
+     * Standalone PAIRING EXPORT. The token wraps the key; UserApp writes only the blob.
+     */
+    static EnrollResult exportPairing(Scanner sc, ChipPort chip, Certs certs, Path deviceCert)
+            throws Exception {
+        Objects.requireNonNull(sc, "sc");
+        Objects.requireNonNull(chip, "chip");
+        Objects.requireNonNull(certs, "certs");
+        Objects.requireNonNull(deviceCert, "deviceCert");
+        String pw = readExportPassword(sc);
+        if (pw == null) {
+            return EnrollResult.stop("PAIRING EXPORT", "pairing export password was not confirmed");
+        }
+        byte[] password = pw.getBytes(StandardCharsets.US_ASCII);
+        SeManage.Reply reply = chip.manage(
+                SeManage.CMD_PAIRING_EXPORT, null, SeManage.encodePairingExportBody(password));
+        java.util.Arrays.fill(password, (byte) 0);
+        if (!reply.ok()) {
+            return EnrollResult.stop("PAIRING EXPORT", reply.describe());
+        }
+        byte[] blob;
+        try {
+            blob = SeManage.parsePairingExportMsg(reply.msg());
+        } catch (IllegalArgumentException e) {
+            return EnrollResult.stop("PAIRING EXPORT", "pairing export blob was not in the reply");
+        }
+        Path pairingPath = pairingKeyPath(deviceCert);
+        try {
+            certs.writePairingBlobHex(pairingPath, blob);
+        } finally {
+            java.util.Arrays.fill(blob, (byte) 0);
+        }
+        ConsoleStyle.ok("Pairing blob saved to " + pairingPath);
+        ConsoleStyle.must("Keep pairing-key.hex until PAIRING LOAD succeeds. "
+                + "A reflash without this export loses L3 pairing.");
+        return EnrollResult.ok("PAIRING EXPORT saved " + pairingPath);
+    }
+
+    /**
+     * Standalone PAIRING LOAD. On success the blob file is deleted.
+     */
+    static EnrollResult loadPairing(Scanner sc, ChipPort chip, Certs certs, Path deviceCert)
+            throws Exception {
+        Objects.requireNonNull(sc, "sc");
+        Objects.requireNonNull(chip, "chip");
+        Objects.requireNonNull(certs, "certs");
+        Objects.requireNonNull(deviceCert, "deviceCert");
+        Path pairingPath = pairingKeyPath(deviceCert);
+        if (!certs.isRegularFile(pairingPath)) {
+            return EnrollResult.stop("PAIRING LOAD",
+                    "PAIRING LOAD needs pairing-key.hex next to USERAPP_DEVICE_CERT ("
+                            + pairingPath + "). After a reflash: INIT PROD can reuse that file, "
+                            + "or run OWNER then PAIRING LOAD for L3 only.");
+        }
+        byte[] blob = certs.readPairingBlobHex(pairingPath);
+        try {
+            ConsoleStyle.prompt("Pairing export password: ");
+            if (!sc.hasNextLine()) {
+                return EnrollResult.stop("PAIRING LOAD", "pairing export password missing");
+            }
+            String pw = sc.nextLine();
+            byte[] password = pw.getBytes(StandardCharsets.US_ASCII);
+            if (!SeManage.passwordOk(password)) {
+                java.util.Arrays.fill(password, (byte) 0);
+                return EnrollResult.stop("PAIRING LOAD",
+                        "Pairing export password must be 8–64 printable ASCII characters.");
+            }
+            SeManage.Reply reply = chip.manage(
+                    SeManage.CMD_PAIRING_LOAD, null, SeManage.encodePairingLoadBody(password, blob));
+            java.util.Arrays.fill(password, (byte) 0);
+            if (!reply.ok()) {
+                return EnrollResult.stop("PAIRING LOAD", reply.describe());
+            }
+            ConsoleStyle.must("PAIRING LOAD succeeded. pairing-key.hex will be deleted. "
+                    + "Before the next reflash you must run PAIRING EXPORT again. "
+                    + "Without that export, L3 pairing is lost after an MCU erase.");
+            certs.deletePairingBlob(pairingPath);
+            return EnrollResult.ok("PAIRING LOAD ok");
+        } finally {
+            java.util.Arrays.fill(blob, (byte) 0);
+        }
+    }
+
+    /**
+     * LAB installs a device cert, so {@code CLIENT HASH} can succeed.
+     * INIT PROD finishes after the CSR write; the hash is available after
+     * INSERT SIGNED CSR.
+     */
+    private static EnrollResult finishEnrollment(ChipPort chip, Profile profile, String done)
+            throws Exception {
+        if (!profile.signLocally()) {
+            return EnrollResult.ok(done);
+        }
+        return finishWithClientHash(chip, done);
     }
 
     private static EnrollResult finishWithClientHash(ChipPort chip, String done) throws Exception {
@@ -366,9 +579,9 @@ final class ChipInit {
         }
         if (isAllZero(csrPub)) {
             throw new IOException(
-                    "device public key is all zeros (reflash firmware with CLIENT CSR export fix)");
+                    "device returned an all-zero public key");
         }
-        Path clientDir = deviceCert.getParent() == null ? deviceCert : deviceCert.getParent();
+        Path clientDir = deviceCert.getParent() == null ? Path.of(".") : deviceCert.getParent();
         certs.writeCsrHex(clientDir.resolve("client-csr.hex"), csrPub);
         ConsoleStyle.ok("Client CSR written (" + csrPub.length + " bytes)");
         return csrPub;
@@ -400,71 +613,135 @@ final class ChipInit {
             case "CLIENT CSR" -> "CSR export";
             case "INSERT SIGNED CSR" -> "INSERT SIGNED CSR";
             case "PAIRING" -> "pairing key";
+            case "PAIRING LOAD" -> "pairing restore";
+            case "TROPIC RESET" -> "Tropic reset";
             default -> stoppedAt;
         };
     }
 
     private static void printWizard(Profile profile) {
         ConsoleStyle.section("Profile: " + profile);
+        if (profile == Profile.PROD) {
+            ConsoleStyle.info("""
+                    INIT PROD is the production enrollment path.
+                    It will not sign the device CSR with the lab client CA.
+                    ENCRYPT, DECRYPT, and provisioning stay down until a signed cert
+                    is installed with INSERT SIGNED CSR (not during this wizard).
+                    Choosing pairing slot 1-3 burns factory SH0 and is irreversible
+                    on silicon. The pairing private key stays in the token.""");
+            ConsoleStyle.must("""
+                    Before a reflash you must run PAIRING EXPORT. Without that export, L3
+                    pairing is lost after an MCU erase. Export just before the reflash.""");
+            ConsoleStyle.info("""
+                    After an MCU erase, INIT PROD can reuse pairing-key.hex and finish
+                    enrollment. Pads, the old PIN, and device identity stay lost.""");
+        }
+        String steps;
+        String warnings = """
+                WARNING: the Tropic PIN is for ENCRYPT and DECRYPT (%s). Losing it loses the ML-KEM seed / pad unwrap.
+                WARNING: an occupied KEM slot is not overwritten (INIT %s will stop).
+                """.formatted(TROPIC_PIN_ATTEMPTS, profile);
         if (profile == Profile.LAB) {
-            AppLogging.terminalOut().println("""
-                    --- INIT LAB ---
-                    This will:
-                      1. Enroll this UserApp certificate as owner if the slot is empty
-                         (owner password + this app's key + SAE CA).
-                         The owner password is for REPLACE; it is not attempt-locked, so use a strong one.
-                      2. Generate the Tropic ECC key only if the slot is empty
-                         (an occupied slot is left alone; check with TROPIC PUB)
-                      3. Set the Tropic PIN used by ENCRYPT and DECRYPT (%s) if the KEM slot is empty
-                      4. Write the on-chip CSR into the client folder, sign it with the local client CA,
-                         and install it (same result as INSERT SIGNED CSR)
-                      5. Print the client hash (same as CLIENT HASH)
+            steps = """
+                    2. Generate the Tropic ECC key only if the slot is empty
+                       (an occupied slot is left alone; check with TROPIC PUB)
+                    3. Set the Tropic PIN used by ENCRYPT and DECRYPT (%s) if the KEM slot is empty
+                    4. Write the on-chip CSR into the client folder, sign it with the local client CA,
+                       and install it (same result as INSERT SIGNED CSR)
+                    5. Print the client hash (same as CLIENT HASH)
 
                     Pairing is not run; factory SH0 stays. ENCRYPT and DECRYPT wait until the signed
                     cert is on the device (this wizard installs it).
-
-                    WARNING: the Tropic PIN is for ENCRYPT and DECRYPT (%s). Losing it loses the ML-KEM seed / pad unwrap.
-                    WARNING: the owner password is for REPLACE and is not attempt-locked — use a strong password.
-                    WARNING: an occupied KEM slot is not overwritten (INIT LAB will stop).
-                    """.formatted(TROPIC_PIN_ATTEMPTS, TROPIC_PIN_ATTEMPTS));
-            return;
+                    """.formatted(TROPIC_PIN_ATTEMPTS);
+        } else {
+            steps = """
+                    2. Generate or replace the Tropic ECC key
+                    3. Set the Tropic PIN used by ENCRYPT and DECRYPT (%s)
+                    4. Write the on-chip CSR into the client folder (no local CA sign, no install)
+                    5. If pairing-key.hex is present, reuse that pairing, or skip and optionally
+                       write a new pairing key in slot 1-3 (burns factory SH0). The private key
+                       stays in the token. Before a reflash you must run PAIRING EXPORT, or L3
+                       pairing is lost after an MCU erase.
+                    6. After an authority signs the CSR, run INSERT SIGNED CSR.
+                       CLIENT HASH is available only after that cert is installed.
+                    """.formatted(TROPIC_PIN_ATTEMPTS);
+            warnings = "WARNING: replacing an occupied ECC slot destroys the previous identity key.\n" + warnings;
         }
-        ConsoleStyle.warn("""
-                WARNING: INIT PROD is the production enrollment path.
-                WARNING: it will not sign the device CSR with the lab client CA.
-                WARNING: ENCRYPT, DECRYPT, and provisioning stay down until a signed cert
-                         is installed with INSERT SIGNED CSR (not during this wizard).
-                WARNING: choosing pairing slot 1-3 burns factory SH0 and is irreversible
-                         on silicon. The pairing private key is written to pairing-key.hex
-                         (not printed). After an MCU erase, OWNER then PAIRING LOAD restores
-                         L3; pads and device identity stay lost.
-                """);
-        AppLogging.terminalOut().println("""
-                --- INIT PROD ---
+        ConsoleStyle.info("""
+                --- INIT %s ---
                 This will:
                   1. Enroll this UserApp certificate as owner if the slot is empty
                      (owner password + this app's key + SAE CA).
                      The owner password is for REPLACE; it is not attempt-locked, so use a strong one.
-                  2. Generate or replace the Tropic ECC key
-                  3. Set the Tropic PIN used by ENCRYPT and DECRYPT (%s)
-                  4. Write the on-chip CSR into the client folder (no local CA sign, no install)
-                  5. Optionally write a new pairing key in slot 1-3 (burns factory SH0), or skip with n.
-                     The private key is saved to pairing-key.hex next to the device cert (not printed).
-                  6. Print the client hash (same as CLIENT HASH) when a device cert and Tropic ECC exist.
-                     After an authority signs the CSR, run INSERT SIGNED CSR.
-
-                WARNING: the Tropic PIN is for ENCRYPT and DECRYPT (%s). Losing it loses the ML-KEM seed / pad unwrap.
-                WARNING: the owner password is for REPLACE and is not attempt-locked — use a strong password.
-                WARNING: pairing slot 1-3 is irreversible on real silicon (factory SH0 is burned).
-                WARNING: after pairing, an MCU erase needs OWNER, then PAIRING LOAD, to reopen L3.
-                WARNING: PAIRING LOAD restores L3 only; pads and the enrolled identity stay lost.
-                WARNING: replacing an occupied ECC slot destroys the previous identity key.
-                WARNING: an occupied KEM slot is not overwritten (INIT PROD will stop).
-                """.formatted(TROPIC_PIN_ATTEMPTS, TROPIC_PIN_ATTEMPTS));
+                %s""".formatted(profile, steps).stripTrailing());
+        ConsoleStyle.warn(warnings.strip());
     }
 
     private static byte[] derCert(Path path) throws Exception {
         return PeerCertHash.loadCert(path).getEncoded();
+    }
+
+    static Boolean readReusePairing(Scanner sc) {
+        while (true) {
+            ConsoleStyle.prompt("Use existing pairing from pairing-key.hex? [y/n]: ");
+            if (!sc.hasNextLine()) {
+                return null;
+            }
+            String raw = sc.nextLine().trim();
+            if (raw.equalsIgnoreCase("y") || raw.equalsIgnoreCase("yes")) {
+                return Boolean.TRUE;
+            }
+            if (raw.equalsIgnoreCase("n") || raw.equalsIgnoreCase("no")) {
+                return Boolean.FALSE;
+            }
+            ConsoleStyle.err("Enter y or n.");
+        }
+    }
+
+    static String readLoadExportPassword(Scanner sc) {
+        ConsoleStyle.prompt("Pairing export password: ");
+        if (!sc.hasNextLine()) {
+            return null;
+        }
+        String pw = sc.nextLine();
+        byte[] bytes = pw.getBytes(StandardCharsets.US_ASCII);
+        if (!SeManage.passwordOk(bytes)) {
+            ConsoleStyle.err("Pairing export password must be 8–64 printable ASCII characters.");
+            return null;
+        }
+        return pw;
+    }
+
+    private static void wipeRestoreSecrets(byte[] exportPassword, byte[] pairingBlob) {
+        if (exportPassword != null) {
+            java.util.Arrays.fill(exportPassword, (byte) 0);
+        }
+        if (pairingBlob != null) {
+            java.util.Arrays.fill(pairingBlob, (byte) 0);
+        }
+    }
+
+    static String readExportPassword(Scanner sc) {
+        ConsoleStyle.prompt(
+                "Pairing export password (8-64 printable ASCII; not the owner password): ");
+        if (!sc.hasNextLine()) {
+            return null;
+        }
+        String pw = sc.nextLine();
+        byte[] bytes = pw.getBytes(StandardCharsets.US_ASCII);
+        if (!SeManage.passwordOk(bytes)) {
+            ConsoleStyle.err("Pairing export password must be 8–64 printable ASCII characters.");
+            return null;
+        }
+        ConsoleStyle.prompt("Confirm pairing export password: ");
+        if (!sc.hasNextLine()) {
+            return null;
+        }
+        if (!pw.equals(sc.nextLine())) {
+            ConsoleStyle.err("Pairing export password confirmation did not match.");
+            return null;
+        }
+        return pw;
     }
 
     static String readOwnerPassword(Scanner sc) {
@@ -575,7 +852,7 @@ final class ChipInit {
 
     static Path pairingKeyPath(Path deviceCert) {
         Path parent = deviceCert.getParent();
-        return (parent == null ? deviceCert : parent).resolve("pairing-key.hex");
+        return (parent == null ? Path.of(".") : parent).resolve("pairing-key.hex");
     }
 
     static void writeCsrHex(Path path, byte[] pub) throws IOException {
@@ -586,14 +863,16 @@ final class ChipInit {
         Files.writeString(path, SeBytes.toHex(pub) + "\n");
     }
 
-    static void writePairingKeyHex(Path path, int slot, byte[] priv, byte[] pub) throws IOException {
-        SeManage.PairingKey key = new SeManage.PairingKey(slot, priv, pub);
+    static void writePairingBlobHex(Path path, byte[] blob) throws IOException {
+        Objects.requireNonNull(blob, "blob");
+        if (blob.length != SeConstants.PAIRING_WRAP_BLOB_LEN) {
+            throw new IOException("pairing blob length");
+        }
         Path parent = path.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        String body = key.slot() + "\n" + SeBytes.toHex(key.priv()) + "\n" + SeBytes.toHex(key.pub()) + "\n";
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = (SeBytes.toHex(blob) + "\n").getBytes(StandardCharsets.US_ASCII);
         Files.deleteIfExists(path);
         try (OutputStream out = Channels.newOutputStream(Files.newByteChannel(path,
                 EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
@@ -601,31 +880,30 @@ final class ChipInit {
             out.write(bytes);
         } catch (UnsupportedOperationException ignored) {
             Files.write(path, bytes);
+            try {
+                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
+            } catch (UnsupportedOperationException ignoredAgain) {
+                // Non-POSIX file systems keep the process default.
+            }
         }
     }
 
-    static SeManage.PairingKey readPairingKeyHex(Path path) throws IOException {
-        List<String> lines = new ArrayList<>();
-        for (String line : Files.readAllLines(path)) {
-            String stripped = line.strip();
-            if (!stripped.isEmpty()) {
-                lines.add(stripped);
-            }
-        }
-        if (lines.size() != 3) {
-            throw new IOException("pairing-key.hex must have slot, priv hex, and pub hex");
-        }
-        int slot;
+    static byte[] readPairingBlobHex(Path path) throws IOException {
+        String hex = Files.readString(path).strip();
+        byte[] blob;
         try {
-            slot = Integer.parseInt(lines.get(0));
-        } catch (NumberFormatException e) {
-            throw new IOException("pairing-key.hex slot", e);
-        }
-        try {
-            return new SeManage.PairingKey(slot, SeBytes.fromHex(lines.get(1)), SeBytes.fromHex(lines.get(2)));
+            blob = SeBytes.fromHex(hex);
         } catch (IllegalArgumentException e) {
             throw new IOException("pairing-key.hex", e);
         }
+        if (blob.length != SeConstants.PAIRING_WRAP_BLOB_LEN) {
+            throw new IOException("pairing-key.hex must be a PAIRING EXPORT blob");
+        }
+        return blob;
+    }
+
+    static void deletePairingBlob(Path path) throws IOException {
+        Files.deleteIfExists(path);
     }
 
     private static final class FileCerts implements Certs {
@@ -648,21 +926,23 @@ final class ChipInit {
         }
 
         @Override
-        public Optional<byte[]> loadDerIfPresent(Path path) throws Exception {
-            if (!Files.isRegularFile(path)) {
-                return Optional.empty();
-            }
-            return Optional.of(PeerCertHash.loadCert(path).getEncoded());
-        }
-
-        @Override
         public void writeCsrHex(Path path, byte[] pub) throws IOException {
             ChipInit.writeCsrHex(path, pub);
         }
 
         @Override
-        public void writePairingKeyHex(Path path, int slot, byte[] priv, byte[] pub) throws IOException {
-            ChipInit.writePairingKeyHex(path, slot, priv, pub);
+        public void writePairingBlobHex(Path path, byte[] blob) throws IOException {
+            ChipInit.writePairingBlobHex(path, blob);
+        }
+
+        @Override
+        public byte[] readPairingBlobHex(Path path) throws IOException {
+            return ChipInit.readPairingBlobHex(path);
+        }
+
+        @Override
+        public void deletePairingBlob(Path path) throws IOException {
+            ChipInit.deletePairingBlob(path);
         }
 
         @Override

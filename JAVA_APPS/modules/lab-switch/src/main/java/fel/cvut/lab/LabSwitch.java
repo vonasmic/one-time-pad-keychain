@@ -83,16 +83,11 @@ public final class LabSwitch {
         return update(s -> s.withOwner(owner));
     }
 
-    /** Same as {@link #apply(String)}. */
-    public State setMode(String command) {
-        return apply(command);
-    }
-
     private synchronized State update(UnaryOperator<State> op) {
         try {
             FileLock lock = channel.lock();
             try {
-                State cur = parse(channel);
+                State cur = parse(channel, path);
                 State next = defaults(op.apply(cur));
                 if (!next.equals(cur) || channel.size() == 0L) {
                     write(channel, next);
@@ -106,7 +101,7 @@ public final class LabSwitch {
         }
     }
 
-    private static State parse(FileChannel ch) throws IOException {
+    private static State parse(FileChannel ch, Path path) throws IOException {
         if (ch.size() == 0L) {
             return defaults(null);
         }
@@ -120,7 +115,9 @@ public final class LabSwitch {
         try {
             return defaults(MAPPER.readValue(json, State.class));
         } catch (IOException e) {
-            return defaults(null);
+            String error = "Lab switch file " + path + ": corrupted JSON: " + e.getMessage();
+            System.err.println(error);
+            throw new IllegalStateException(error, e);
         }
     }
 
@@ -142,7 +139,7 @@ public final class LabSwitch {
         }
         String token = raw.mode() == null ? "" : token(raw.mode());
         String mode = switch (token) {
-            case "SAE", "TERM", "TERMINAL", "T" -> MODE_SAE;
+            case "SAE" -> MODE_SAE;
             default -> MODE_USER;
         };
         return new State(mode, nodes);
@@ -159,8 +156,8 @@ public final class LabSwitch {
     private static String parseOwner(String command) {
         Objects.requireNonNull(command, "command");
         return switch (token(command)) {
-            case "USER", "U", "HOME" -> MODE_USER;
-            case "SAE", "TERM", "TERMINAL", "T" -> MODE_SAE;
+            case "USER" -> MODE_USER;
+            case "SAE" -> MODE_SAE;
             default -> throw new IllegalArgumentException(
                     "Unknown lab command '" + command + "' (use USER or SAE)");
         };
@@ -176,11 +173,7 @@ public final class LabSwitch {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record State(String mode, Map<String, Node> nodes) {
-        public boolean holdsUser() {
-            return MODE_USER.equals(mode);
-        }
-
-        public boolean holdsTerminal() {
+        public boolean holdsSae() {
             return MODE_SAE.equals(mode);
         }
 

@@ -257,11 +257,10 @@ final class TlsProviders {
             String alg = key.getAlgorithm();
             String kt = keyType.toUpperCase(Locale.ROOT);
             String au = alg.toUpperCase(Locale.ROOT);
-            if (kt.equals(au) || au.startsWith(kt) || au.contains(kt)) {
+            if (au.contains(kt)) {
                 return true;
             }
             return switch (kt) {
-                case "RSA" -> au.contains("RSA");
                 case "EC", "ECDSA" -> au.contains("EC");
                 case "ML-DSA", "MLDSA65", "ML-DSA-65" -> au.contains("ML-DSA") || au.contains("MLDSA");
                 default -> false;

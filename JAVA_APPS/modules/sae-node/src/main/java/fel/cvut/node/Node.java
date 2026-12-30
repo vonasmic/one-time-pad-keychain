@@ -95,18 +95,6 @@ public class Node implements AutoCloseable {
 
     private volatile boolean running;
 
-    /**
-     * Creates a node instance without starting networking components.
-     *
-     * @param selfRef                local node reference
-     * @param tlsNodeId              TLS identity used for RMI PQC context loading
-     * @param qkdClient              QKD client for KME API access
-     * @param localRecordStateMap    local record metadata map
-     * @param sharedKeyMaterialStore encrypted shared-key material store
-     * @param nodeCommands           RMI command implementation
-     * @param rmiManager             RMI lifecycle manager
-     * @param recordRetention        daily {@code client_record_state} purge
-     */
     public Node(
             NodeRef selfRef,
             String tlsNodeId,
@@ -186,33 +174,6 @@ public class Node implements AutoCloseable {
      */
     public boolean isRunning() {
         return running;
-    }
-
-    /**
-     * Exposes the QKD client used for KME REST API access.
-     *
-     * @return configured QKD client
-     */
-    public Qkd014Client getQkdClient() {
-        return qkdClient;
-    }
-
-    /**
-     * Returns local node reference.
-     *
-     * @return local node metadata
-     */
-    public NodeRef getSelfRef() {
-        return selfRef;
-    }
-
-    /**
-     * Returns TLS node identity used by this node.
-     *
-     * @return TLS node identifier
-     */
-    public String getTlsNodeId() {
-        return tlsNodeId;
     }
 
     private void usbLoop() {
@@ -372,10 +333,8 @@ public class Node implements AutoCloseable {
             if (committed) {
                 LOG.info(status);
                 notifyOperator(status);
-            } else if (newShare) {
-                tellOperator(status);
             } else {
-                tellOperator(PairLockLostException.ABORT_MESSAGE);
+                tellOperator(status);
             }
         }
     }
@@ -396,8 +355,8 @@ public class Node implements AutoCloseable {
      * {@code KEYS_AVAILABLE} with the operation token and the gap guard renewed both locks.
      */
     public static String afterDeviceAckStatus(boolean newOriginShare, boolean markedProvisioned, long payloadLength) {
-        if (newOriginShare && !markedProvisioned) {
-            return SHARE_NOT_CONSISTENT;
+        if (!markedProvisioned) {
+            return newOriginShare ? SHARE_NOT_CONSISTENT : PairLockLostException.ABORT_MESSAGE;
         }
         return SeProvisionAck.downloadComplete(payloadLength) + "\n" + SHARE_SUCCESSFUL;
     }
@@ -621,49 +580,6 @@ public class Node implements AutoCloseable {
     private record UsbTarget(String serialPort, int baudRate) {
     }
 
-    /**
-     * Entry point.
-     *
-     * <p>All configuration is read from environment variables (see {@code .env} / {@code env/node-N.env}).
-     *
-     * <p>Required environment variables:
-     * <ul>
-     *   <li>{@code SAE_ID}            – local SAE identifier; selects the own entry of {@code SAE_NODES_FILE}</li>
-     *   <li>{@code SAE_NODES_FILE}    – SAE directory, identical at every site: per SAE its {@code name}
-     *       (HSM key + leaf {@code certs/{name}.pem}), {@code location}, advertised {@code hostname},
-     *       RMI registry {@code port} and leaf {@code spkiSha384} pin
-     *       ({@code [{"saeId":"sae-2","name":"Bob","location":"Berlin","hostname":"127.0.0.1","port":2020,"spkiSha384":"<hex>","kmeSaeId":"sae-2"}]}).
-     *       Must be a regular file that is not group- or other-writable; the own pin must match the own leaf.</li>
-     *   <li>{@code QKD_BASE_URL}              – KME API base URL for {@link Qkd014Client}</li>
-     *   <li>{@code QKD_HSM_KEY_ALIAS}         – CryptoServer keystore alias (CertGenerator QuKayDee import)</li>
-     *   <li>{@code QKD_TRUSTSTORE_PATH}       – QuKayDee KME server CA (PKCS#12 or PEM; public only)</li>
-     *   <li>{@code DB_URL}                    – SQLite JDBC URL for this node (e.g. {@code jdbc:sqlite:data/qkd-sae-1.db})</li>
-     * </ul>
-     *
-     * <p>HSM connection ({@code HSM_DEVICE}, {@code HSM_USER}, {@code HSM_PIN}, …) comes from
-     * {@code env/hsm.env} — source it together with the node's own env file before running
-     * {@code mvn exec:java} (see {@code modules/sae-node/README.md}).
-     *
-     * <p>Optional environment variables:
-     * <ul>
-     *   <li>{@code NODE_RMI_BIND}            – local RMI registry and object-port bind address
-     *       (default: the own entry's {@code hostname})</li>
-     *   <li>{@code USB_SERIAL_PORT}          – CDC path, or {@code auto} / {@code scan}; {@code none} skips USB</li>
-     *   <li>{@code USB_BAUD_RATE}            – serial baud (default: {@code 115200})</li>
-     *   <li>{@code RECORD_RETENTION_DAYS}    – delete DB rows older than this many days (default: {@code 14})</li>
-     *   <li>{@code QKD_TRUSTSTORE_PASSWORD}  – truststore password if PKCS#12
-     *       (falls back to {@code QKD_KEYSTORE_PASSWORD}; stdin prompt if neither is set)</li>
-     *   <li>{@code PQC_CERTS_DIR}             – cert directory (default: {@code certs})</li>
-     *   <li>{@code APP_LOG}                  – {@code FULL} prints every log; {@code TERMINAL}
-     *       (default, also when unset) prints operator text and one stderr line per
-     *       SEVERE record. INFO and WARNING stay in SQLite only.</li>
-     * </ul>
-     *
-     * <p>Node identity certs are HSM-backed: {@code $PQC_CERTS_DIR/<name>.pem} (leaf)
-     * and {@code $PQC_CERTS_DIR/ca/root-ca.pem} (RMI trust). Device {@code PROVISION} TLS
-     * presents the same node identity but trusts {@code $PQC_CERTS_DIR/ca/client_ca.pem}.
-     * Provision with {@code CertGenerator}.
-     */
     public static void main(String[] args) throws InterruptedException {
         AppLogging.bindTerminal();
         try {

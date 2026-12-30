@@ -9,7 +9,6 @@ import fel.cvut.node.ProvisionSession;
 import fel.cvut.node.interNodeCommunication.RmiManager;
 import fel.cvut.node.pairlock.PairKey;
 import fel.cvut.node.pairlock.PairLockRegistry;
-import fel.cvut.node.recordManager.AtomicRecordStateMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -102,7 +101,7 @@ class ProvisionSessionTest {
     }
 
     @Test
-    void deliveryClosedWithoutDeviceAckDeletesThePeerRow() throws Exception {
+    void unitDeliveryClosedWithoutDeviceAckDeletesThePeerRow() throws Exception {
         ProvisionSession.Outcome out = process(origin, PEER_SAE, HASH_1, HASH_2, new ScriptedOperator(true));
         ProvisionSession.Delivery delivery =
                 assertInstanceOf(ProvisionSession.Outcome.Generated.class, out).delivery();
@@ -113,7 +112,7 @@ class ProvisionSessionTest {
     }
 
     @Test
-    void declinedGenerateReselectsWithoutLocking() throws Exception {
+    void unitDeclinedGenerateReselectsWithoutLocking() throws Exception {
         ProvisionSession.Outcome out = process(origin, PEER_SAE, HASH_1, HASH_2, new ScriptedOperator(false));
         assertInstanceOf(ProvisionSession.Outcome.Reselect.class, out);
         assertTrue(origin.pairFree(HASH_1, HASH_2));
@@ -258,7 +257,7 @@ class ProvisionSessionTest {
     }
 
     @Test
-    void unreachableCounterpartKeepsTheRow() throws Exception {
+    void unitUnreachableCounterpartKeepsTheRow() throws Exception {
         shareOriginToPeer();
         cluster.setUnreachable(ORIGIN_SAE, true);
         ProvisionSession.Outcome out = process(peer, ORIGIN_SAE, HASH_2, HASH_1, new ScriptedOperator());
@@ -269,7 +268,7 @@ class ProvisionSessionTest {
     }
 
     @Test
-    void peerRowWithoutTheOriginRowIsDeletedAsOrphan() throws Exception {
+    void unitPeerRowWithoutTheOriginRowIsDeletedAsOrphan() throws Exception {
         shareOriginToPeer();
         SaeFixtures.age(SQLITE.origin(), HASH_1, HASH_2, java.time.Instant.EPOCH); // origin row expired
         ProvisionSession.Outcome out = process(peer, ORIGIN_SAE, HASH_2, HASH_1, new ScriptedOperator());
@@ -279,7 +278,7 @@ class ProvisionSessionTest {
     }
 
     @Test
-    void mismatchedTokensAreNotDeliveredAndBothRowsAreDeleted() throws Exception {
+    void unitMismatchedTokensAreNotDeliveredAndBothRowsAreDeleted() throws Exception {
         shareOriginToPeer();
         SaeFixtures.insertRow(SQLITE.origin(), HASH_1, HASH_2, PEER_SAE, ORIGIN_SAE, PairLockRegistry.newToken());
         ProvisionSession.Outcome out = process(peer, ORIGIN_SAE, HASH_2, HASH_1, new ScriptedOperator());
@@ -315,10 +314,5 @@ class ProvisionSessionTest {
     /** Share issued by OTHER for which ORIGIN stores the peer half (origin row on OTHER). */
     private String shareOtherToOrigin() throws Exception {
         return SaeFixtures.share(other.map, origin.store, origin.registry, ORIGIN_SAE, HASH_2, HASH_1, List.of("k"));
-    }
-
-    @SuppressWarnings("unused")
-    private static AtomicRecordStateMap.RecordAvailability unused() {
-        return AtomicRecordStateMap.RecordAvailability.KEYS_AVAILABLE;
     }
 }

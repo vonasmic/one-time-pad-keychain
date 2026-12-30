@@ -19,7 +19,7 @@ public final class SeProvisionAck {
     public static final String WIPE_FINISHED = "TROPIC_WIPE_FINISHED";
     /** Device line when the downlink is rejected. The operator text ends with {@link #REFRESH_TRIES}. */
     public static final String DEVICE_FAIL = "SE_FAIL";
-    public static final String REFRESH_TRIES = "Go home and refresh the tries.";
+    public static final String REFRESH_TRIES = "Check the device state and retry.";
     public static final int PROGRESS_BYTES = 10 * 1024;
 
     private static final int MAX_LINE = 64;

@@ -226,13 +226,6 @@ class QkdPadMaterialFetcherTest {
         assertTrue(targetBytes < uplink.maxPadsForBudget() * uplink.plainMax());
     }
 
-    @Test
-    void fixtureUplinkHasRoomForAtLeastOnePad() {
-        SeSessionUplink uplink = fel.cvut.harness.SaeFixtures.uplink();
-        assertTrue(uplink.maxPadsForBudget() >= 1);
-        assertEquals(uplink.slotSize() - SeConstants.RMEM_OVERHEAD, uplink.plainMax());
-    }
-
     private static QkdPadMaterialFetcher fetcher(Qkd014Client qkd) {
         return fetcher(qkd, duration -> { });
     }

@@ -21,6 +21,7 @@ import java.util.List;
 import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,7 +72,15 @@ class PeerRecordSyncTest {
         doThrow(new IllegalStateException("Failed to write origin record."))
                 .when(failing).writeOrigin(anyString(), any());
         PeerRecordSync sync = new PeerRecordSync(origin.ref, failing, origin.rmi, cluster.qkd);
-        assertThrows(IllegalStateException.class, () -> exchange(sync));
+        ProvisionSession session = cluster.session(origin, new ProvisionCluster.ScriptedOperator(true), sync);
+        ProvisionSession.Outcome out = session.process(
+                SaeFixtures.record(HASH_1, HASH_2, peer.id(), List.of()), SaeFixtures.uplink());
+        ProvisionSession.Delivery delivery =
+                assertInstanceOf(ProvisionSession.Outcome.Generated.class, out).delivery();
+        try (delivery) {
+            assertEquals(delivery.operation().token(), peer.row(HASH_2, HASH_1).orElseThrow().token());
+            assertThrows(IllegalStateException.class, delivery::afterDeviceAck);
+        }
         assertTrue(origin.isEmpty());
         assertTrue(peer.isEmpty());
         assertTrue(origin.pairFree(HASH_1, HASH_2) && peer.pairFree(HASH_1, HASH_2));
@@ -85,13 +94,7 @@ class PeerRecordSyncTest {
             ProvisionSession.Exchange.Prepared prepared = sync.prepare(record, SaeFixtures.uplink());
             ClientRecord completed = record.withPayload(prepared.keyIds());
             sync.insertPeer(completed, operation.token());
-            try {
-                sync.writeOrigin(completed, operation.token());
-            } catch (Exception ex) {
-                // What closing an incomplete Delivery does.
-                sync.removePeer(completed, operation.token());
-                throw ex;
-            }
+            sync.writeOrigin(completed, operation.token());
             return operation.token();
         }
     }

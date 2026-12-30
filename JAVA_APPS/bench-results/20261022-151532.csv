@@ -1,0 +1,4 @@
+benchmark,iteration,ms
+
+benchmark,n,failed,min_ms,max_ms,mean_ms,median_ms,stddev_ms
+encrypt,0,1,NaN,NaN,NaN,NaN,0.000

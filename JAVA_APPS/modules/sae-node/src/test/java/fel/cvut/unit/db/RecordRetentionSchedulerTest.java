@@ -1,6 +1,5 @@
 package fel.cvut.unit.db;
 
-import fel.cvut.db.ClientRecordStateRepository;
 import fel.cvut.db.RecordRetention;
 import fel.cvut.harness.SaeFixtures;
 import fel.cvut.harness.SaeSqliteExtension;
@@ -11,11 +10,18 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
@@ -23,6 +29,7 @@ import static fel.cvut.harness.SaeFixtures.PEER_SAE;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +66,10 @@ class RecordRetentionSchedulerTest {
                 PairLockRegistry.newToken(), Instant.now().minus(30, ChronoUnit.DAYS));
         assertEquals(1, SaeFixtures.countRecords(SQLITE.origin()));
         RecordRetention rr = new RecordRetention(SQLITE.origin(), SaeFixtures.registry(SQLITE.origin()), Duration.ofDays(14));
+        Logger logger = Logger.getLogger(RecordRetention.class.getName());
+        List<LogRecord> logs = new CopyOnWriteArrayList<>();
+        Handler handler = capture(logs, null, null);
+        logger.addHandler(handler);
         try {
             rr.start();
             rr.start();
@@ -67,8 +78,12 @@ class RecordRetentionSchedulerTest {
                 Thread.sleep(50);
             }
             assertEquals(0, SaeFixtures.countRecords(SQLITE.origin()));
+            assertEquals(1, logs.stream()
+                    .filter(record -> record.getMessage().startsWith("Record retention started"))
+                    .count(), "a second start does not start another scheduler");
         } finally {
             rr.close();
+            logger.removeHandler(handler);
         }
         assertDoesNotThrow(rr::close);
     }
@@ -78,13 +93,46 @@ class RecordRetentionSchedulerTest {
         DataSource broken = mock(DataSource.class);
         when(broken.getConnection()).thenThrow(new SQLException("db down"));
         RecordRetention rr = new RecordRetention(broken, new PairLockRegistry(broken), Duration.ofDays(1));
+        Logger logger = Logger.getLogger(RecordRetention.class.getName());
+        List<LogRecord> logs = new CopyOnWriteArrayList<>();
+        CountDownLatch logged = new CountDownLatch(1);
+        Handler handler = capture(logs, Level.SEVERE, logged);
+        logger.addHandler(handler);
         try {
             assertDoesNotThrow(rr::start);
             verify(broken, timeout(10_000).atLeastOnce()).getConnection();
+            assertTrue(logged.await(10, TimeUnit.SECONDS), "the scheduled purge failure is logged");
+            LogRecord failure = logs.stream()
+                    .filter(record -> record.getLevel() == Level.SEVERE)
+                    .findFirst().orElseThrow();
+            assertEquals("Record retention purge failed: db down", failure.getMessage());
+            assertInstanceOf(SQLException.class, failure.getThrown());
+            assertEquals("db down", failure.getThrown().getMessage());
         } finally {
             rr.close();
+            logger.removeHandler(handler);
         }
         assertThrows(SQLException.class, () -> RecordRetention.purgeExpired(broken, new PairLockRegistry(broken), Duration.ofDays(1)));
+    }
+
+    private static Handler capture(List<LogRecord> logs, Level level, CountDownLatch latch) {
+        return new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logs.add(record);
+                if (latch != null && record.getLevel() == level) {
+                    latch.countDown();
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
     }
 
     @Test
@@ -98,6 +146,5 @@ class RecordRetentionSchedulerTest {
         rr.start();
         verify(ds, timeout(10_000).times(2)).getConnection();
         rr.close();
-        verify(ds, atLeastOnce()).getConnection();
     }
 }

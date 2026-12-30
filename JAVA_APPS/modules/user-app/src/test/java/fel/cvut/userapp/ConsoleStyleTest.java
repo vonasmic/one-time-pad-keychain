@@ -31,6 +31,6 @@ class ConsoleStyleTest {
         assertTrue(ConsoleStyle.isFailure("failed: no owner"));
         assertFalse(ConsoleStyle.isFailure("Owner enrolled"));
         assertTrue(ConsoleStyle.isHexBlock("01000000fd000800"));
-        assertFalse(ConsoleStyle.isHexBlock("OK encrypt reply (hex):\n01000000fd000800"));
+        assertFalse(ConsoleStyle.isHexBlock("ENCRYPT: ok\n01000000fd000800"));
     }
 }

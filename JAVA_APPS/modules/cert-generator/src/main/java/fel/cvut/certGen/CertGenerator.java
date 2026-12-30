@@ -3,7 +3,6 @@ package fel.cvut.certGen;
 import fel.cvut.se.EnvSecrets;
 import fel.cvut.se.SeConstants;
 import fel.cvut.tls.HsmNodeTls;
-import fel.cvut.tls.SoftwareLeaf;
 import fel.cvut.tls.SoftwareTls;
 import fel.cvut.utimaco.HsmAesGcm;
 import fel.cvut.utimaco.HsmGate;
@@ -20,12 +19,19 @@ import org.bouncycastle.jcajce.spec.MLDSAPublicKeySpec;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -39,8 +45,10 @@ import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -48,7 +56,7 @@ import java.util.stream.Stream;
  * Non-interactive PKI / HSM provisioning driven by {@code env/certgen.env}:
  * <ul>
  *   <li>Root CA and client CA (load existing PKCS#12, or create if missing)</li>
- *   <li>Owner leaf: software ML-DSA-65 key under {@code certs/user/}, signed by the client CA</li>
+ *   <li>Owner leaf: software ML-DSA-65 key under {@code certs/user/}, self-signed</li>
  *   <li>Node leaves: generate missing PQMI ML-DSA keys, issue missing PEMs</li>
  *   <li>Shared AES-256 key {@code shared-key-aes}: create if absent (never overwrite)</li>
  *   <li>QuKayDee SAE PKCS#12 files under {@code certs/qkd/}: import missing aliases into CryptoServer</li>
@@ -58,8 +66,7 @@ import java.util.stream.Stream;
  * node keys and QuKayDee import are skipped.
  */
 public class CertGenerator {
-    private static final MLDSAParameterSpec CA_PARAM = MLDSAParameterSpec.ml_dsa_65;
-    private static final MLDSAParameterSpec LEAF_PARAM = MLDSAParameterSpec.ml_dsa_65;
+    private static final MLDSAParameterSpec ML_DSA_PARAM = MLDSAParameterSpec.ml_dsa_65;
     private static final String WARN = "\u001B[38;5;208m";
     private static final String RESET = "\u001B[0m";
     private static final String CERTS_DIR = "certs";
@@ -112,7 +119,6 @@ public class CertGenerator {
             if (text.contains("no_connection")
                     || text.contains("0xbe000015")
                     || text.contains("connectionexception")
-                    || text.contains("open_session")
                     || text.contains("connection refused")
                     || text.contains("connection timed out")
                     || cursor instanceof java.net.ConnectException
@@ -148,8 +154,7 @@ public class CertGenerator {
 
         CaMaterial rootCa = loadOrCreateCa(
                 certsDir, config.rootCaName(), "CN=PQC-Root-CA, O=CVUT", "Root CA");
-        CaMaterial clientCa = loadOrCreateCa(
-                certsDir, config.clientCaName(), "CN=PQC-Client-CA, O=CVUT", "Client CA");
+        loadOrCreateCa(certsDir, config.clientCaName(), "CN=PQC-Client-CA, O=CVUT", "Client CA");
 
         System.out.println("[*] Nodes (" + config.nodes().size() + "): " + String.join(", ", config.nodes()));
         if (!hsm) {
@@ -161,7 +166,7 @@ public class CertGenerator {
             provisionSharedAesKey();
         }
 
-        provisionOwnerIdentity(clientCa, certsDir);
+        provisionOwnerIdentity(certsDir);
 
         if (!hsm) {
             warn("[*] QuKayDee PKCS#12 import skipped (no HSM)");
@@ -170,7 +175,7 @@ public class CertGenerator {
         }
         System.out.println(hsm
                 ? "[SUCCESS] Provision complete."
-                : "[SUCCESS] Software provision complete (HSM steps skipped).");
+                : "[SUCCESS] Software provision complete: ran without the HSM (HSM steps skipped).");
     }
 
     /**
@@ -183,7 +188,7 @@ public class CertGenerator {
         if (alreadyPresent) {
             System.out.println("   [skip] already present");
         }
-        shared.provisionSharedKey(false);
+        shared.provisionSharedKey();
         if (!alreadyPresent) {
             System.out.println("   [+] AES-256 key generated");
         }
@@ -326,7 +331,7 @@ public class CertGenerator {
      * INIT LAB signs the on-chip CSR into {@code certs/client/} or {@code certs/client2/}.
      * A lone {@code user.p12} (no PEM pair) is left in place.
      */
-    static void provisionOwnerIdentity(CaMaterial clientCa, Path certsDir) throws Exception {
+    static void provisionOwnerIdentity(Path certsDir) throws Exception {
         OwnerBundle bundle = ownerBundle(certsDir);
         System.out.println("-> owner " + OWNER_CN + " (" + bundle.dir() + ")");
         boolean certExists = Files.isRegularFile(bundle.certPath());
@@ -334,16 +339,16 @@ public class CertGenerator {
         if (certExists && keyExists) {
             X509Certificate existing = readCert(bundle.certPath());
             requireMlDsa65Leaf(existing, bundle.certPath());
-            if (issuedBy(existing, clientCa.cert())) {
+            if (selfSigned(existing)) {
                 System.out.println("   [skip] bundle already present");
             } else {
-                warn("   [!] user-cert.pem is not signed by the current Client CA — re-issuing");
-                existing = issuePurePqcFromPublicKey(
-                        clientCa.cert(), clientCa.keys(), existing.getPublicKey(), OWNER_CN);
+                warn("   [!] user-cert.pem is not self-signed — re-issuing");
+                existing = selfSignOwner(
+                        existing.getPublicKey(), SoftwareTls.softwarePrivateKey(bundle.keyPath()));
                 exportCertPem(existing, bundle.certPath().toString());
                 System.out.println("   [SUCCESS] re-issued user-cert.pem");
             }
-            writeOwnerPkcs12(bundle, existing, SoftwareTls.softwarePrivateKey(bundle.keyPath()), clientCa.cert());
+            writeOwnerPkcs12(bundle, existing, SoftwareTls.softwarePrivateKey(bundle.keyPath()));
             return;
         }
         if (certExists ^ keyExists) {
@@ -356,14 +361,13 @@ public class CertGenerator {
                     + " already present (no PEM pair to re-issue)");
             return;
         }
-        System.out.println("   [*] Generating software ML-DSA-65 key (signed by Client CA)...");
+        System.out.println("   [*] Generating software ML-DSA-65 key (self-signed)...");
         KeyPair keys = generatePqcKeyPair();
-        X509Certificate cert = issuePurePqcFromPublicKey(
-                clientCa.cert(), clientCa.keys(), keys.getPublic(), OWNER_CN);
+        X509Certificate cert = selfSignOwner(keys.getPublic(), keys.getPrivate());
         Files.createDirectories(bundle.dir());
         exportCertPem(cert, bundle.certPath().toString());
         exportPrivateKeyPem(keys.getPrivate(), bundle.keyPath().toString());
-        writeOwnerPkcs12(bundle, cert, keys.getPrivate(), clientCa.cert());
+        writeOwnerPkcs12(bundle, cert, keys.getPrivate());
         System.out.println("   [SUCCESS] wrote user-cert.pem + user-key.pem + user.p12");
     }
 
@@ -378,10 +382,9 @@ public class CertGenerator {
         }
     }
 
-    private static void writeOwnerPkcs12(
-            OwnerBundle bundle, X509Certificate cert, PrivateKey key, X509Certificate ca
-    ) throws Exception {
-        save(bundle.p12Path().toString(), "user", key, cert, ca);
+    private static void writeOwnerPkcs12(OwnerBundle bundle, X509Certificate cert, PrivateKey key)
+            throws Exception {
+        save(bundle.p12Path().toString(), "user", key, cert);
         System.out.println("   [+] owner PKCS#12 " + bundle.p12Path());
     }
 
@@ -395,20 +398,29 @@ public class CertGenerator {
                     + "back up the old SAE PEMs, then rerun CertGenerator. No HSM key is overwritten.");
         }
         return KeyFactory.getInstance("ML-DSA", "BC")
-                .generatePublic(new MLDSAPublicKeySpec(LEAF_PARAM, rawPk));
+                .generatePublic(new MLDSAPublicKeySpec(ML_DSA_PARAM, rawPk));
     }
 
-    /**
-     * Issue a client-CA leaf from a raw ML-DSA-65 public key (on-chip device CSR).
-     * Used by UserApp INIT LAB; CertGenerator's main path does not sign device CSRs.
-     */
-    public static X509Certificate signRawMlDsa65Leaf(Path caP12, String password, byte[] rawPub, String cn)
-            throws Exception {
-        return SoftwareLeaf.signRawMlDsa65Leaf(caP12, password, rawPub, cn);
+    private static X509Certificate selfSignOwner(PublicKey pub, PrivateKey priv) throws Exception {
+        X500Name name = new X500Name("CN=" + OWNER_CN);
+        JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
+                name, BigInteger.valueOf(System.currentTimeMillis()), new Date(),
+                new Date(System.currentTimeMillis() + 31536000000L),
+                name, pub);
+        ContentSigner signer = new JcaContentSignerBuilder(priv.getAlgorithm()).setProvider("BC").build(priv);
+        return new JcaX509CertificateConverter().setProvider("BC").getCertificate(builder.build(signer));
     }
 
-    public static void writeCertPem(X509Certificate cert, Path path) throws Exception {
-        SoftwareLeaf.writeCertPem(cert, path);
+    private static boolean selfSigned(X509Certificate cert) {
+        if (!cert.getIssuerX500Principal().equals(cert.getSubjectX500Principal())) {
+            return false;
+        }
+        try {
+            cert.verify(cert.getPublicKey(), "BC");
+            return true;
+        } catch (GeneralSecurityException e) {
+            return false;
+        }
     }
 
     private static X509Certificate readCert(Path pem) throws Exception {
@@ -436,12 +448,8 @@ public class CertGenerator {
 
     private static KeyPair generatePqcKeyPair() throws Exception {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", "BC");
-        kpg.initialize(CA_PARAM, new SecureRandom());
+        kpg.initialize(ML_DSA_PARAM, new SecureRandom());
         return kpg.generateKeyPair();
-    }
-
-    private static String signerAlgorithmFor(KeyPair keys) {
-        return keys.getPrivate().getAlgorithm();
     }
 
     private static X509Certificate createCa(KeyPair keys, String dn) throws Exception {
@@ -450,7 +458,7 @@ public class CertGenerator {
                 name, BigInteger.ONE, new Date(), new Date(System.currentTimeMillis() + 31536000000L),
                 name, keys.getPublic());
         builder.addExtension(Extension.basicConstraints, true, (ASN1Encodable) new BasicConstraints(true));
-        ContentSigner signer = new JcaContentSignerBuilder(signerAlgorithmFor(keys)).setProvider("BC").build(keys.getPrivate());
+        ContentSigner signer = new JcaContentSignerBuilder(keys.getPrivate().getAlgorithm()).setProvider("BC").build(keys.getPrivate());
         return new JcaX509CertificateConverter().setProvider("BC").getCertificate(builder.build(signer));
     }
 
@@ -461,7 +469,7 @@ public class CertGenerator {
                 ca, BigInteger.valueOf(System.currentTimeMillis()), new Date(),
                 new Date(System.currentTimeMillis() + 31536000000L),
                 new X500Name("CN=" + name), nodePub);
-        ContentSigner signer = new JcaContentSignerBuilder(signerAlgorithmFor(caKeys)).setProvider("BC").build(caKeys.getPrivate());
+        ContentSigner signer = new JcaContentSignerBuilder(caKeys.getPrivate().getAlgorithm()).setProvider("BC").build(caKeys.getPrivate());
         return new JcaX509CertificateConverter().setProvider("BC").getCertificate(builder.build(signer));
     }
 
@@ -486,7 +494,7 @@ public class CertGenerator {
             parent.mkdirs();
         }
         String b64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(key.getEncoded());
-        try (FileOutputStream fos = new FileOutputStream(out)) {
+        try (OutputStream fos = openSecretFile(path)) {
             fos.write("-----BEGIN PRIVATE KEY-----\n".getBytes());
             fos.write(b64.getBytes());
             fos.write("\n-----END PRIVATE KEY-----\n".getBytes());
@@ -506,8 +514,29 @@ public class CertGenerator {
         certificateChain[0] = cert;
         System.arraycopy(chain, 0, certificateChain, 1, chain.length);
         ks.setKeyEntry(alias, pk, pkcs12Password, certificateChain);
-        try (FileOutputStream fos = new FileOutputStream(out)) {
-            ks.store(fos, pkcs12Password);
+        // Serialize before replacing the existing file, which may hold the only copy of a CA key.
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ks.store(bytes, pkcs12Password);
+        byte[] data = bytes.toByteArray();
+        try (OutputStream fos = openSecretFile(file)) {
+            fos.write(data);
+        } finally {
+            Arrays.fill(data, (byte) 0);
+        }
+    }
+
+    private static OutputStream openSecretFile(String file) throws IOException {
+        Path path = Path.of(file);
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Cannot write secret file, path is a directory: " + path);
+        }
+        Files.deleteIfExists(path);
+        Set<StandardOpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        try {
+            return Channels.newOutputStream(Files.newByteChannel(path, options,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))));
+        } catch (UnsupportedOperationException ignored) {
+            return Channels.newOutputStream(Files.newByteChannel(path, options));
         }
     }
 }

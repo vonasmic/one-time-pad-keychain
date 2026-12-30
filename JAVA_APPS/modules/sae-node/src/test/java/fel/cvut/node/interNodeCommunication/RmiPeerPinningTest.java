@@ -7,6 +7,7 @@ import fel.cvut.node.NodeCommands;
 import fel.cvut.node.recordManager.AtomicRecordStateMap;
 import fel.cvut.node.recordManager.ClientRecord;
 import fel.cvut.tls.SoftwareTls;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -118,7 +119,7 @@ class RmiPeerPinningTest {
     }
 
     @Test
-    void endpointsMapToConfiguredSaeIds() {
+    void endpointsMapToConfiguredPins() {
         SaeNodes nodes = nodes();
         assertEquals(KnownPeers.spkiSha384(saeA.cert()), RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 2010));
         assertEquals(KnownPeers.spkiSha384(saeB.cert()), RmiManager.expectedSaeIdFor(nodes, "127.0.0.1", 42020));
@@ -147,7 +148,9 @@ class RmiPeerPinningTest {
             stub.insert(SaeFixtures.record(HASH_1, HASH_2, "sae-1", List.of("key-1")), "sae-1");
             assertEquals("insert:sae-1", receiver.calls.get(1));
 
-            for (InetAddress other : nonLoopbackIpv4()) {
+            List<InetAddress> others = nonLoopbackIpv4();
+            Assumptions.assumeFalse(others.isEmpty(), "no non-loopback IPv4 interface");
+            for (InetAddress other : others) {
                 assertThrows(IOException.class, () -> {
                     try (Socket s = new Socket()) {
                         s.connect(new InetSocketAddress(other, port), 2000);

@@ -18,7 +18,6 @@ import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.server.UnicastRemoteObject;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -190,10 +189,6 @@ public class RmiManager {
 
     public boolean isRunning() {
         return running;
-    }
-
-    public NodeCommands getMessageReceiver() {
-        return messageReceiver;
     }
 
     public List<String> getKnownSaeIds() {

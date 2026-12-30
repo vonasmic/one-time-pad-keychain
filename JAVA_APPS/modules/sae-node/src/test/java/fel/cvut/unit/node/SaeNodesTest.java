@@ -1,27 +1,20 @@
 package fel.cvut.unit.node;
 
+import fel.cvut.harness.TestPki;
 import fel.cvut.node.Address;
 import fel.cvut.node.interNodeCommunication.KnownPeers;
 import fel.cvut.node.interNodeCommunication.SaeNodes;
-import org.bouncycastle.asn1.x500.X500Name;
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
 import java.security.cert.X509Certificate;
-import java.util.Date;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -151,24 +144,13 @@ class SaeNodesTest {
 
     @Test
     void ownPinMustMatchOwnLeaf() throws Exception {
-        X509Certificate own = cert("CN=Alice");
+        X509Certificate own = TestPki.selfSignedEc("CN=Alice");
         SaeNodes.Entry self = new SaeNodes.Entry("sae-1", "Alice", "Prague", new Address("127.0.0.1", 2010),
                 KnownPeers.spkiSha384(own), "sae-1");
         assertDoesNotThrow(() -> SaeNodes.requireOwnPin(self, own, "certs/Alice.pem"));
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> SaeNodes.requireOwnPin(self, cert("CN=Alice"), "certs/Alice.pem"));
+                () -> SaeNodes.requireOwnPin(self, TestPki.selfSignedEc("CN=Alice"), "certs/Alice.pem"));
         assertTrue(ex.getMessage().contains("does not match"), ex.getMessage());
     }
 
-    private static X509Certificate cert(String dn) throws Exception {
-        KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
-        kpg.initialize(256);
-        KeyPair keys = kpg.generateKeyPair();
-        Date now = new Date();
-        X500Name name = new X500Name(dn);
-        var builder = new JcaX509v3CertificateBuilder(
-                name, BigInteger.ONE, now, new Date(now.getTime() + 86_400_000L), name, keys.getPublic());
-        return new JcaX509CertificateConverter().getCertificate(
-                builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(keys.getPrivate())));
-    }
 }

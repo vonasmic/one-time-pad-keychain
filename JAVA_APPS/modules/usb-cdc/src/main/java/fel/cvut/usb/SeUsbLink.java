@@ -31,7 +31,8 @@ import java.util.logging.Logger;
  * large enough that a CDC write blocks inside {@code tcdrain} until the board
  * reads it, and the board cannot finish that read until the host accepts the
  * device certificate. MANAGE has no device certificate, and a PTY write does not
- * block this way, so only hardware provision used to stall in {@code WANT_READ}.
+ * block this way, so hardware provision stalls in {@code WANT_READ} unless a
+ * separate thread keeps reading the tty.
  */
 public final class SeUsbLink implements AutoCloseable {
 
@@ -40,9 +41,6 @@ public final class SeUsbLink implements AutoCloseable {
     /** Scan for the board. {@code scan} is the same token. */
     public static final String DEFAULT_PORT = "auto";
 
-    public static boolean isAutoPort(String name) {
-        return CdcPortScan.isAuto(name);
-    }
     public static final int DEFAULT_BAUD = 115200;
     /**
      * Firmware {@code TLS_CMD_MAX}: short ASCII command plus unix time.
@@ -178,14 +176,6 @@ public final class SeUsbLink implements AutoCloseable {
         return readText(cmdBuf, idleMs, maxMs);
     }
 
-    /**
-     * Read Secure-frame text (type {@code 0x01} ASCII, if any). OWNER SET apply
-     * status is a command-frame line; use {@link #readConsole}.
-     */
-    public synchronized String readSecureConsole(long idleMs, long maxMs) throws IOException {
-        return readText(secBuf, idleMs, maxMs);
-    }
-
     public synchronized String transact(String command) throws IOException {
         return transact(command, CONSOLE_IDLE_MS, CONSOLE_MAX_MS);
     }
@@ -195,17 +185,6 @@ public final class SeUsbLink implements AutoCloseable {
         return readConsole(idleMs, maxMs);
     }
 
-    /**
-     * One poll of Secure-frame payload (USB↔TCP forward or TLS). Command frames
-     * are left in the console buffer.
-     */
-    public synchronized int readRaw(byte[] dest, int off, int len) throws IOException {
-        return readSecure(dest, off, len);
-    }
-
-    /**
-     * One poll of TLS bytes. Same as {@link #readRaw}.
-     */
     public synchronized int readTls(byte[] dest, int off, int len) throws IOException {
         return readSecure(dest, off, len);
     }

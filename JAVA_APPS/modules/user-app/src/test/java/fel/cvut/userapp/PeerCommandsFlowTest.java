@@ -18,6 +18,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static fel.cvut.userapp.UserAppTestSupport.captureOutput;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 @Tag("unit")
 class PeerCommandsFlowTest {
 
@@ -35,8 +39,10 @@ class PeerCommandsFlowTest {
     @Test
     void listPrintsPeersOrPlaceholder() throws Exception {
         when(chip.peerList()).thenReturn("", "alice 32\n");
-        PeerCommands.run(new Scanner(""), chip, "PEER LIST");
-        PeerCommands.run(new Scanner(""), chip, "peer l");
+        String empty = captureOutput(() -> PeerCommands.run(new Scanner(""), chip, "PEER LIST"));
+        String peers = captureOutput(() -> PeerCommands.run(new Scanner(""), chip, "peer l"));
+        assertEquals("PEER LIST: (no peers)", empty.strip());
+        assertEquals("PEER LIST: alice 32", peers.strip());
         verify(chip, org.mockito.Mockito.times(2)).peerList();
     }
 
@@ -79,8 +85,10 @@ class PeerCommandsFlowTest {
     void removeReportsSuccessAndFailure() throws Exception {
         when(chip.peerRemove("bob")).thenReturn(OK);
         when(chip.peerRemove("eve")).thenReturn(FAIL);
-        PeerCommands.run(new Scanner(""), chip, "PEER REMOVE bob");
-        PeerCommands.run(new Scanner("eve\n"), chip, "PEER R");
+        String success = captureOutput(() -> PeerCommands.run(new Scanner(""), chip, "PEER REMOVE bob"));
+        String failure = captureOutput(() -> PeerCommands.run(new Scanner("eve\n"), chip, "PEER R"));
+        assertTrue(success.contains("PEER REMOVE: bob"), success);
+        assertTrue(failure.contains("PEER REMOVE: no slot"), failure);
         verify(chip).peerRemove("bob");
         verify(chip).peerRemove("eve");
     }
@@ -95,7 +103,8 @@ class PeerCommandsFlowTest {
     void cardReadsLocalIdentity() throws Exception {
         when(chip.clientHashHex()).thenReturn(HASH.substring(0, 48) + "\n" + HASH.substring(48));
         when(chip.tropicPadLen()).thenReturn("32\n");
-        PeerCommands.run(new Scanner(""), chip, "PEER CARD alice");
+        String output = captureOutput(() -> PeerCommands.run(new Scanner(""), chip, "PEER CARD alice"));
+        assertEquals(java.util.List.of("PEER ADD", "alice", HASH, "32"), output.lines().toList());
         verify(chip).clientHashHex();
         verify(chip).tropicPadLen();
     }
@@ -118,6 +127,15 @@ class PeerCommandsFlowTest {
         PeerCommands.clientInfo(new Scanner(""), untouched, "CLIENT INFO not valid!");
         PeerCommands.clientInfo(new Scanner(""), untouched, "CLIENT INFO");
         verifyNoInteractions(untouched);
+    }
+
+    @Test
+    void subcommandsWithSuffixesAreRejected() throws Exception {
+        for (String command : java.util.List.of("PEER REMOVEbob", "PEER ADDbob", "PEER CARDbob")) {
+            String output = captureOutput(() -> PeerCommands.run(new Scanner("bob\n"), chip, command));
+            assertTrue(output.contains("Unknown PEER subcommand"), command + ": " + output);
+        }
+        verifyNoInteractions(chip);
     }
 
     @Test

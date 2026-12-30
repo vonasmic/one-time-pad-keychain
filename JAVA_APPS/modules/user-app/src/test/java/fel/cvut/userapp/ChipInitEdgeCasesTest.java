@@ -11,13 +11,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Optional;
 
+import static fel.cvut.userapp.UserAppTestSupport.filled;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,14 +100,16 @@ class ChipInitEdgeCasesTest {
         ChipInit.EnrollResult r = ChipInit.enroll(chip, certs, ChipInit.Profile.PROD,
                 request(Optional.of(2), null, null));
         assertEquals("PAIRING", r.stoppedAt());
-        verify(certs, never()).writePairingKeyHex(any(), anyInt(), any(), any());
+        verify(certs, never()).writePairingBlobHex(any(), any());
     }
 
     @Test
     void finishedEnrollmentIncludesClientHashWhenAvailable() throws Exception {
+        when(certs.isRegularFile(any())).thenReturn(true);
+        when(certs.signLab(any(), anyString(), any(), anyString())).thenReturn(new byte[] {0x30, 0x00});
         when(chip.clientHash()).thenReturn(Optional.of(new byte[] {(byte) 0xab, 0x01}));
-        ChipInit.EnrollResult r = ChipInit.enroll(chip, certs, ChipInit.Profile.PROD,
-                request(Optional.empty(), null, null));
+        ChipInit.EnrollResult r = ChipInit.enroll(chip, certs, ChipInit.Profile.LAB,
+                request(Optional.empty(), Path.of("ca.p12"), "pw"));
         assertTrue(r.ok());
         assertTrue(r.message().endsWith("Client hash (96 hex):\nab01"), r.message());
     }
@@ -125,7 +126,7 @@ class ChipInitEdgeCasesTest {
 
         when(chip.clientCsrPub()).thenReturn(CSR);
         assertArrayEquals(CSR, ChipInit.exportClientCsr(chip, certs, Path.of("cert.pem")));
-        verify(certs).writeCsrHex(Path.of("cert.pem").resolve("client-csr.hex"), CSR);
+        verify(certs).writeCsrHex(Path.of(".", "client-csr.hex"), CSR);
     }
 
     @Test
@@ -139,18 +140,18 @@ class ChipInitEdgeCasesTest {
 
 
     @Test
-    void readPairingKeyHexRejectsMalformedFiles(@TempDir Path dir) throws Exception {
+    void readPairingBlobHexRejectsMalformedFiles(@TempDir Path dir) throws Exception {
         Path twoLines = dir.resolve("a.hex");
         Files.writeString(twoLines, "1\nabcd\n");
-        assertThrows(IOException.class, () -> ChipInit.readPairingKeyHex(twoLines));
-
-        Path badSlot = dir.resolve("b.hex");
-        Files.writeString(badSlot, "one\n" + "00".repeat(32) + "\n" + "11".repeat(32) + "\n");
-        assertThrows(IOException.class, () -> ChipInit.readPairingKeyHex(badSlot));
+        assertThrows(IOException.class, () -> ChipInit.readPairingBlobHex(twoLines));
 
         Path badHex = dir.resolve("c.hex");
-        Files.writeString(badHex, "1\nzz\n" + "11".repeat(32) + "\n");
-        assertThrows(IOException.class, () -> ChipInit.readPairingKeyHex(badHex));
+        Files.writeString(badHex, "zz");
+        assertThrows(IOException.class, () -> ChipInit.readPairingBlobHex(badHex));
+
+        Path unwrapped = dir.resolve("d.hex");
+        Files.writeString(unwrapped, "11".repeat(65) + "\n");
+        assertThrows(IOException.class, () -> ChipInit.readPairingBlobHex(unwrapped));
     }
 
     @Test
@@ -158,7 +159,6 @@ class ChipInitEdgeCasesTest {
         ChipInit.Certs files = ChipInit.FILE_CERTS;
         assertFalse(files.isRegularFile(null));
         assertFalse(files.isRegularFile(dir.resolve("nope")));
-        assertEquals(Optional.empty(), files.loadDerIfPresent(dir.resolve("nope.pem")));
 
         Path csr = dir.resolve("sub").resolve("client-csr.hex");
         files.writeCsrHex(csr, new byte[] {1, 2});
@@ -166,13 +166,10 @@ class ChipInitEdgeCasesTest {
         assertTrue(files.isRegularFile(csr));
 
         Path key = dir.resolve("pairing-key.hex");
-        byte[] priv = filled(SeConstants.PAIRING_KEY_LEN, (byte) 3);
-        byte[] pub = filled(SeConstants.PAIRING_KEY_LEN, (byte) 4);
-        files.writePairingKeyHex(key, 2, priv, pub);
-        SeManage.PairingKey back = ChipInit.readPairingKeyHex(key);
-        assertEquals(2, back.slot());
-        assertArrayEquals(priv, back.priv());
-        assertArrayEquals(pub, back.pub());
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 3);
+        files.writePairingBlobHex(key, blob);
+        assertArrayEquals(blob, ChipInit.readPairingBlobHex(key));
+        assertEquals(Path.of(".", "pairing-key.hex"), ChipInit.pairingKeyPath(Path.of("cert.pem")));
     }
 
 
@@ -181,9 +178,4 @@ class ChipInitEdgeCasesTest {
                 caP12, caPw, "device", SPKI, new byte[] {0x30, 0x00});
     }
 
-    private static byte[] filled(int n, byte v) {
-        byte[] b = new byte[n];
-        Arrays.fill(b, v);
-        return b;
-    }
 }

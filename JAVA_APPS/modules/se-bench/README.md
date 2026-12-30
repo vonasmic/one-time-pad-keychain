@@ -6,7 +6,7 @@ host simulator `se_host`). It calls the application code directly rather than re
 | Benchmark | What is timed | Code called |
 | --- | --- | --- |
 | `handshake` | arm `ENCRYPT <unix>` + PQC mutual TLS handshake with the SE (wolfSSL on the device), closed before any request (no pad consumed) | `SeUsbLink.open`, `SeUsbTls.run(usb, ctx, "ENCRYPT", true, io)` with the owner context from `SoftwareTls.createContextFromPkcs12/Pem` (same as user-app) |
-| `encrypt` | full ENCRYPT round trip: TLS session, PIN + plaintext request, encrypt reply (ENCRYPT only; the device decrypts nothing) | `ChipService.encrypt(pin, message)`, the method the user-app `ENCRYPT` command calls, with its own owner `SSLContext` built like `UserApplication.main`. While it runs, a print-only watch line every 5 s shows whether the link is open, unread TLS bytes and any device console text (debug aid for the lost-reply hang) |
+| `encrypt` | full ENCRYPT round trip: TLS session, PIN + plaintext request, encrypt reply (ENCRYPT only; the device decrypts nothing) | `ChipService.encrypt(pin, message)`, the method the user-app `ENCRYPT` command calls, with its own owner `SSLContext` built like `UserApplication.main`. With `--debug-console`, a watch line every 5 s shows whether the link is open, unread TLS bytes and any device console text (reads the device console concurrently) |
 | `padwrite` | SAE side of `PROVISION`: TLS + exporter binding, verified uplink, ML-KEM sealing of random pads, wait for `TROPIC_WIPE_FINISHED`, write downlink into TROPIC01 R-MEM, `SE_OK` | `SeUsbTls.run(..., "PROVISION", ...)`, `SeSessionBinding.HandshakeExporter` / `wrapTrustManagers`, `SeSessionUplink.readAndVerify`, `SeKemFill.buildDownlink`, `SeProvisionAck.awaitWipeFinished/writeTracking/read` (same sequence as `Node.oneProvisionSession`) |
 | `initlab` | the `INIT LAB` flow without console prompts: preflight, OWNER SET, ECC KEYGEN, KEM INIT (PIN), CLIENT CSR, local CSR signing by the client CA, INSERT SIGNED CSR | `ChipInit.enroll(new OwnerAuth(usb, ctx), ChipInit.FILE_CERTS, Profile.LAB, EnrollRequest)` (what `ChipInit.run` calls after its prompts) |
 | `ownerreplace` | reported by `initlab`: the MANAGE `OWNER REPLACE` that resets an enrolled chip before each INIT LAB iteration (not recorded when skipped on a never-enrolled chip) | `ChipService.ownerReplace(pw, pw, ownerSpki)` (the user-app `REPLACE` command) |
@@ -20,9 +20,9 @@ The main class is `fel.cvut.userapp.SeBench`. It sits in the `fel.cvut.userapp` 
 can call the package-private `ChipService`, `OwnerAuth` and `ChipInit` classes.
 
 Handshake time is measured only by the separate `handshake` benchmark. The other stages report
-their total time only; there are no per-stage `.hs` results and no `(handshake … ms)` console text.
+their total time only.
 `encrypt` calls `ChipService.encrypt` and the initlab OWNER REPLACE calls `ChipService.ownerReplace`,
-the same methods the user app uses, instead of inlined `SeUsbTls.run` copies. `padwrite` still
+the same methods the user app uses. `padwrite`
 mirrors `Node.oneProvisionSession` step by step, because that method is private to the SAE node and
 needs its RMI/DB/operator setup.
 
@@ -58,16 +58,16 @@ rejects an old ML-DSA-44 identity before enrollment; it does not flash the board
 or replace existing keys. See the [owner identity preflight and lab
 regeneration](../user-app/README.md#ml-dsa-65-identity-preflight).
 
-- The firmware NV record is version 10. Any other version with magic `SENV` is `DEVICE_TAMPERED`.
+- The firmware NV record is version 11. Any other version with magic `SENV` is `DEVICE_TAMPERED`.
   Erase the flash and set the chip up again before benchmarking.
 - `handshake` and `encrypt` need an enrolled chip (INIT LAB done with the same owner identity).
-  `encrypt` also needs loaded pads, and it **consumes one pad per iteration**, warm-up included.
+  `encrypt` also needs loaded pads, and it **consumes one-time pad material per iteration** (23 pads for the default 9216 B message), warm-up included.
 - `padwrite` acts as the SAE and replaces the pads stored on the chip (TROPIC01 R-MEM) with random
   benchmark pads. By default it writes **all** pads, i.e. the uplink budget
   (`uplink.maxPadsForBudget`, the same maximum the SAE node uses); `--pads N` writes fewer (capped by
   the budget). `SeKemFill` splits the N pads 50/50: the first N/2 go to the decrypt half and the
   rest to the encrypt half (with `DECRYPT_HALF_ORIGIN` the encrypt half is the second one), so
-  `encrypt` has about N/2 pads (one per iteration, warm-up included). `--pads 1` leaves a single
+  `encrypt` has about N/2 pads, shared by its iterations (23 pads per iteration for the default message, warm-up included). `--pads 1` leaves a single
   encrypt pad. `TROPIC OTP STATUS` reports per half the bytes left and the bytes this fill wrote
   (`enc=left/written B dec=left/written B`), so after a partial fill it shows exactly where the fill
   ended; once the encrypt half's written pads are used, `encrypt` fails with OTP error 1
@@ -125,6 +125,7 @@ regeneration](../user-app/README.md#ml-dsa-65-identity-preflight).
 - after a timeout in `encrypt` the device may already have used a pad (it advances the pad cursor
   before it sends the reply). Check `TROPIC OTP STATUS` before running again.
 
+The process exits with status 1 when any iteration failed, after writing the CSV and summary.
 `initlab` still stops on a failed OWNER REPLACE. `handshake` keeps counting failures and continues
 (it uses no pad and no PIN).
 
@@ -137,7 +138,7 @@ refresh above. The rule is the user-app PIN prompt rule (`SeManage.pinOk`:
 ## Skipping ahead: `--from STAGE`
 
 `--from STAGE` (`initlab`, `padwrite`, `handshake` or `encrypt`) starts the timed benchmarks at STAGE.
-Stages always run in the fixed order initlab → padwrite → handshake → encrypt. Every stage before
+With `--from`, stages run in the fixed order initlab → padwrite → handshake → encrypt. Every stage before
 STAGE runs **once** first as untimed preparation, using the same code as the benchmark itself:
 
 - it is printed as `== prep: <stage>` / `prep <ms>` and is not in the CSV or the summary;
@@ -152,7 +153,8 @@ STAGE and every later stage are then timed normally (warm-up + iterations). `--b
 those timed stages and does not change the prep. With `--from padwrite --bench padwrite,encrypt`,
 initlab runs as prep, then padwrite and encrypt are timed and handshake is skipped. Naming a stage
 before STAGE in `--bench` is an error (it can only run as prep). `--from initlab` has no prep. Without
-`--from`, nothing changes (no prep, `--bench` order as given).
+`--from`, there is no prep: `--bench` runs the listed stages in the order given, and the default run
+(no `--bench`) uses the order initlab → padwrite → handshake → encrypt.
 
 ```bash
 # Reset + enroll + full pad fill once (untimed), then time only encrypt
@@ -208,7 +210,7 @@ mvn -B -q -pl modules/se-bench exec:java -Dexec.args="--bench padwrite,handshake
 ```
 
 After this the chip holds only benchmark pads (see `padwrite` above); re-provision it from the real
-SAE nodes before normal use. `encrypt` consumes one pad per iteration.
+SAE nodes before normal use. `encrypt` consumes one-time pad material per iteration (23 pads for the default 9216 B message).
 `--bench initlab` resets the device before every iteration (see above) and needs its current owner
 password in `SEBENCH_OWNER_PASSWORD`; afterwards the device must be re-provisioned from the real SAE
 nodes.

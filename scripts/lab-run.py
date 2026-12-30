@@ -65,7 +65,7 @@ def normalize(raw: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     mode_in = raw.get("mode") or ""
     t = token(str(mode_in))
-    if t in {"SAE", "TERM", "TERMINAL", "T"}:
+    if t == "SAE":
         mode = MODE_SAE
     else:
         mode = MODE_USER
@@ -115,7 +115,7 @@ def child_env(state: dict[str, Any], role: str, fixed_client: str) -> dict[str, 
     env = {
         k: v
         for k, v in os.environ.items()
-        if k not in {"USB_LAB_FILE", "USB_LAB_CLIENT"}
+        if k != "USB_LAB_FILE"
     }
     env["USB_SERIAL_PORT"] = usb_for(state, role, fixed_client)
     if role != "userapp":
@@ -166,7 +166,6 @@ def set_owner(
         except (OSError, json.JSONDecodeError):
             raw = {}
     raw["mode"] = owner
-    raw.pop("client", None)
     apply_serials(raw, list(serials or []))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")

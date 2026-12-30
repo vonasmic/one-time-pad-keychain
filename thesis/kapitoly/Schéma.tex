@@ -1,0 +1,215 @@
+\chapter{System design}
+\section{Scheme}
+\begin{figure}[h!]
+    \centering
+    \makebox[\textwidth][c]{%
+    \includegraphics[width=1.2\textwidth]{img/diplomka_schema.drawio.pdf}
+    }
+    \caption{Scheme}
+    \label{fig:scheme}
+\end{figure}
+
+Figure \ref{fig:scheme} shows the overall scheme of the designed system. The work focuses primarily on the \ac{SE} and \ac{SAE} parts and provides UserApp for consuming the shared keys. It, however, does not deal with the subsequent transport of the messages, nor with the process of their quantum distribution itself.
+
+\section{Use case}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{img/usecase_flow.pdf}
+    \caption{Use of the token. Each user has an application and a token and visits a different kiosk.}
+    \label{fig:usecase}
+\end{figure}
+
+Figure~\ref{fig:usecase} shows the lifecycle of a pair of tokens. Each user has an application, a token, and a kiosk. Both tokens are initialized at home, and the users exchange a peer card (Table~\ref{tab:peer-card}). Each token is filled at its kiosk, and the kiosks agree on the share. Encrypt and decrypt, then run at home until the stored material is used up, after which the token is filled at the kiosk again.
+
+The encrypted messages need to be transmitted over an authenticated channel since forged encrypted messages would deplete the used pads and make decrypting the actual messages impossible.
+
+\section{UserApp}
+UserApp runs on the home computer. Enrollment sets the owner, the token generates its device key, and a device certificate is installed. The user sets a PIN. Two users exchange a peer card (Table~\ref{tab:peer-card}) and each stores the other. No kiosk is required for this.
+
+Encrypting and decrypting requires a message and returns the result. The key material stays on the token. When it is used up, the user takes the token to a kiosk.
+
+\subsection{Security of UserApp}
+Chapter~\ref{chap:security} states what the software enforces. However, the owner key resides on the home computer, and the application cannot protect that machine or the path the ciphertext takes afterward.
+The following measures are recommended:
+\begin{itemize}
+    \item \textbf{Owner key.} The owner certificate and the ML-DSA-65 key are stored in a password-encrypted file. The password is known only to the user and is not kept next to the file.
+    \item \textbf{Computer.} Enrollment, encryption, and decryption run on a computer that the user controls. A shared or unattended machine is not used.
+    \item \textbf{Ciphertext.} The ciphertext has no integrity tag. The user sends it over a channel that already authenticates the other party.
+\end{itemize}
+
+\section{SAE}
+The SAE is the Java kiosk node, a service on a dedicated host. Its identity is an ML-DSA-65 key held in the Utimaco CryptoServer, and post-quantum signatures are performed by the Quantum Protect firmware on that HSM. Pads taken from the key source are stored in a local SQLite database, sealed with AES-256-GCM under a key that remains in the HSM.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{img/SAE_diagram.drawio.pdf}
+    \caption{The quantum kiosk: the SAE node, its operator console, the USB token, the HSM, the key source, and the peer kiosk.}
+    \label{fig:sae}
+\end{figure}
+
+\subsection{Communication with the KME}
+\label{sec:design-kme}
+Keys from \ac{QKD} are taken from a \ac{KME} over HTTPS according to ETSI GS QKD 014 \autocite{ETSI_QKD_014}. Production uses a private Ethernet cable or segment with \textbf{classical mutual TLS}.
+
+\subsection{Communication with the token}
+The \ac{SAE} communicates with the \ac{SE} over a USB port. Communication uses \textbf{mutual TLS~1.3 with ML-KEM-768 and ML-DSA-65}. Section~\ref{sec:impl-provision} explains the flow.
+
+\subsection{Communication with the peer kiosk}
+The SAE communicates with peer kiosks over \ac{RMI}. Communication uses \textbf{mutual TLS 1.3 with ML-KEM-768 and ML-DSA-65}. The trust store of that context holds only the SAE root \ac{CA}. Each peer is also pinned by the SHA-384 hash of its \ac{SPKI}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{img/trust_pki.drawio.pdf}
+    \caption{Trust anchors: the SAE CA, the client CA, and the KME PKI.}
+    \label{fig:pki}
+\end{figure}
+
+Figure~\ref{fig:pki} shows the trust anchors: the SAE CA for kiosks, the client CA for tokens, and the KME PKI for the key source.
+
+The operator selects the peer kiosk and the peer device. The kiosk agrees on a new share with that peer, or delivers a share the peer is already holding, and writes the pads to the token on the USB port. The pads are not shown on the console. Section~\ref{sec:impl-provision} explains the flow.
+
+\subsection{Security of the kiosk}
+\label{sec:kiosk-security}
+Chapter~\ref{chap:security} states what the software enforces. However, the SAE still handles pad plaintext in memory before it seals the pads for the token and for the database. The kiosk should therefore be located in a protected room, inaccessible to unauthorized persons.
+The following measures are recommended:
+\begin{itemize}
+    \item \textbf{Location.} The host and the HSM stand in a dedicated cabinet. The HSM is reachable only on the site network.
+    \item \textbf{Access.} Entry to the room requires more than one factor. Physical work on the host is done by two authorized people together.
+    \item \textbf{Audit.} Entries and handling of the hardware are logged.
+    \item \textbf{Link integrity.} The cable toward the KME stays in a closed duct. Unused ports on the host are closed, and the firewall allows only the registry port and the RMI object port from other kiosks, plus the path to this site's KME.
+    \item \textbf{Host.} The computer runs no service other than the SAE. It is sealed in a tamper-evident enclosure. Secure Boot and a TPM ensure that only the approved operating system starts, and the disk is fully encrypted. The SAE runs as an unprivileged user with swap, core dumps, and debugging disabled. Administration is local only.
+\end{itemize}
+
+\subsection{Selection of the kiosk platform}
+The kiosk consists of two devices: the computer that runs the SAE and the HSM.
+
+\subsubsection{Host}
+The SAE is a Java service and runs on a dedicated computer in the kiosk room. That computer has a network path to the HSM, the KME, and the other kiosks, as well as a USB port for the token. Its placement and hardening are the measures in Section~\ref{sec:kiosk-security}.
+
+\subsubsection{HSM}
+This work uses a Utimaco CryptoServer because Utimaco provides a post-quantum simulator. In the laboratory, that simulator stands in for the appliance. Another HSM can be used if the provided code is adapted to its interface.
+
+\section{\ac{SE}}
+The \ac{SE} is a hardware device held in the user's hands. The selected hardware, justified below, is the TROPIC01 TS1302 development kit. The STM32U535 communicates via USB with the computer it is plugged into and via SPI with TROPIC01.
+
+The non-secure image handles USB. The secure image is the TLS client and the only code that talks to TROPIC01. Sealed pads and the PIN record are stored on TROPIC01. The Secure MCU compares the PIN, decrypts a pad with AES-256-GCM, and applies the XOR. At the kiosk, the token uses mutual TLS with the SAE. At home, it accepts the enrolled owner, and both encryption and decryption require the PIN.
+
+\subsection{Security of the token}
+Chapter~\ref{chap:security} states what the software enforces. However, the token stays with the user, so loss, theft, and a hostile device on the USB port are outside the firmware. The user should therefore keep the token and inspect what it is connected to.
+The following measures are recommended:
+\begin{itemize}
+    \item \textbf{Custody.} The token stays with its user. A token that is lost or left unattended is withdrawn from use.
+    \item \textbf{Attached devices.} The user inspects the computer, the cable, and any adapter before connecting the token.
+    \item \textbf{PIN.} The PIN is known only to the user and is not kept with the token.
+    \item \textbf{Housing.} The user checks that the case is intact and that no extra hardware has been added to the board or the connector.
+\end{itemize}
+
+\subsection{Selection of hardware}
+\subsubsection{TROPIC01}
+TROPIC01 \autocite{tropicsquare_tropic01} from the company Tropic Square was chosen as the hardware basis for the proposed SE. The device offers a robust set of security countermeasures. The main reason for its selection is that it is the \textbf{first} secure chip with an \textbf{open architecture} and an emphasis on \textbf{design transparency}, which allows for a publicly verifiable design and independent security audits. This approach reduces dependence on the \ac{STO} principle and increases trust in the implemented security measures.
+
+\paragraph{Security countermeasures of the chip \autocite[]{TROPIC01_datasheet}}
+\begin{itemize}
+    \item \textbf{Physical resistance to tampering (Tamper Resistance):}
+    \begin{itemize}
+        \item The chip contains sensors for monitoring operational anomalies; specifically, it integrates a detector for fluctuations in voltage, temperature, electromagnetic pulses, and laser beams.
+        \item The surface of the silicon die is protected by an active shield (\textit{Active Shield}), which detects attempts at physical probing or mechanical breaches of the package.
+    \end{itemize}
+    \item \textbf{Cryptographic accelerators:}
+    \begin{itemize}
+        \item The device has dedicated units for elliptic-curve cryptography (ECC), supporting the standards Ed25519 (for EdDSA signatures) and NIST P-256 (for ECDSA signatures).
+        \item A specific scheme of authentication using a PIN with the MAC-and-Destroy (M\&D) mechanism is implemented, which serves to protect against brute-force attacks.
+    \end{itemize}
+    \item \textbf{Entropy sources and memory management:}
+    \begin{itemize}
+        \item The uniqueness and identity of each chip is guaranteed by \ac{PUF} technology.
+        \item A \ac{TRNG} is integrated for generating cryptographic material.
+        \item The memory subsystem combines \textit{One-Time Programmable} memory with \textit{Anti-fuse} technology for storing X.509 certificates and encrypted Flash memory using the ISAP algorithm. Both memories are protected by an error-correcting code.
+    \end{itemize}
+    \item \textbf{Communication interface and integrity:}
+    \begin{itemize}
+        \item External communication occurs over the SPI interface, which is secured by the \textit{Noise} protocol, providing forward secrecy (\textit{Forward Secrecy}).
+        \item For encryption of the transfer channel, a combination of AES-GCM and X25519 Diffie-Hellman key exchange is used.
+        \item The integrated RISC-V IBEX core allows secure firmware updates, which ensures long-term crypto-agility of the system.
+    \end{itemize}
+\end{itemize}
+The open architecture significantly reduces poor implementations of these security elements. At the same time, the user can also check that their chip is functioning properly and is not compromised by the manufacturer (hardware trojan horse attacks).
+
+\paragraph{Further properties}
+\begin{itemize}
+    \item \textbf{Memory:} The chip has a total of \textbf{222\,KiB} of non-volatile memory on the 1.x chip firmware of the kit used here (512 slots of 444~B), and about \textbf{237\,KiB} on chip firmware~2.x (512 slots of 475~B), which is above standard for secure chips. Given our use of keys within OTP, where the key size \textbf{must} correspond to the message size, the memory size is absolutely crucial when choosing a suitable product so that the key material does not have to be refilled as often.
+    \item \textbf{Granularity of access rights:} TROPIC01 implements advanced access control to individual memory areas. This allows for a strict separation of rights; the connected microcontroller, ensuring communication with the kiosk and UserApp, can be assigned exclusively the rights to write data into designated slots. Reading this data or manipulating master keys can then be conditioned by additional authentication, which minimizes the impact of a potential compromise of the microcontroller.
+    We, however, ultimately deemed the M\&D mechanism sufficient to prevent the microcontroller alone from gaining unauthorized access to or use of the pads, so we opted out of using different access rights.
+    \item \textbf{Support for the MAC-and-Destroy (M\&D) mechanism \autocite[]{MAC-and-destroy}:} This protective mechanism serves to secure access to sensitive data based on the user's PIN. Unlike common systems, which temporarily block access after a certain number of incorrect attempts, M\&D triggers a process of irreversible destruction of the encryption keys or entire data slots upon detecting a brute-force attack attempt or when the limit of incorrect entries is exceeded.
+\end{itemize}
+
+\subsubsection{Alternative hardware solutions}
+When selecting the hardware platform, other security chips were also considered. The following comparison reflects the specific requirements of our system.
+
+\paragraph{STMicroelectronics ST33J2M0}
+This chip represents the current industry standard in the fields of banking (EMV cards) and telecommunications (eSIM). It is a robust platform built on the Arm SecurCore SC300 core with Common Criteria EAL5+ certification.
+\begin{itemize}
+    \item \textbf{Advantages for the given use case:} The main strength of this chip is the size of the Flash memory, which here reaches up to \textbf{2 MB}, about nine times the memory of TROPIC01.
+    \item \textbf{Disadvantages and security risks:} The ST33J2M0 works as a full-fledged secure microcontroller, on which its own operating system runs. Unlike TROPIC01, which works as a transparent peripheral vault, here the boundary between the stored secret and the application code becomes blurred. A bug in the operating system or in an applet running directly on the core of that chip can lead to a compromise of the stored keys. In our model, we prefer a strict separation: TROPIC01 serves only as storage and a cryptographic coprocessor, while the application logic is delegated to an external microcontroller.
+\end{itemize}
+
+\paragraph{Microchip ATECC608B}
+A very widespread cryptographic coprocessor intended for the IoT segment, often used for device authentication and storing private keys.
+\begin{itemize}
+    \item \textbf{Advantages:} Low price, easy availability and simple integration into existing systems.
+    \item \textbf{Disadvantages:} The device is designed primarily for asymmetric cryptography (ECC) and storing a small number of keys (in the order of kilobits). For the needs of storing massive blocks of random data for OTP, its memory capacity (approximately 10--16 slots) is insufficient.
+\end{itemize}
+
+\paragraph{SEALSQ QS7001}
+It is a modern platform, also built on the RISC-V architecture, which targets post-quantum security and future-proofing.
+\begin{itemize}
+    \item \textbf{Advantages:} Native hardware support of post-quantum algorithms (Kyber, Dilithium). In the context of a QKD network, which, in principle, tries to address the threat of quantum computers, this would be a logical complement for the authentication phase.
+    \item \textbf{Disadvantages:} It is a new technology with a lower degree of vetting in real operation compared to established solutions. Although the RISC-V architecture is a step towards openness, the transparency of the specific implementation does not reach the level of the Tropic Square project. There is, therefore, a higher danger that new hardware implementations of post-quantum cryptography contain yet undiscovered weaknesses, which are harder to fix than software weaknesses.
+\end{itemize}
+
+Table~\ref{tab:se-comparison} compares the considered chips. The values are taken from the manufacturers' documentation \autocite{ST33J2M0,ATECC608B,QS7001,TROPIC01_datasheet}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}%
+    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Criterion} & \textbf{ST33J2M0} & \textbf{ATECC608B} & \textbf{QS7001} & \textbf{TROPIC01} \\
+        \hline
+        Core & Arm SecurCore SC300 & -- & 32-bit secure RISC-V & RISC-V \\
+        \hline
+        Non-volatile memory & up to 2048\,KB flash & up to 16 keys, certificates or data & 512\,KB flash & 238\,kB general purpose data \\
+        \hline
+        Host interface & ISO/IEC 7816-3, SWP, SPI, I\textsuperscript{2}C & I\textsuperscript{2}C or single-wire & SPI, I\textsuperscript{2}C & SPI \\
+        \hline
+        Post-quantum hardware & -- & -- & Kyber, Dilithium & -- \\
+        \hline
+        Certification & CC EAL6+, EMVCo (target) & -- & CC EAL5+ & -- \\
+        \hline
+    \end{tabularx}
+    \caption{Comparison of the considered secure chips.}
+    \label{tab:se-comparison}
+\end{table}
+
+\paragraph{Selection conclusion}
+Although both ST33J2M0 and SEALSQ QS7001 offer better memory capacity, we chose TROPIC01. The reason is the prioritization of \textbf{auditability} and \textbf{design transparency}, which in security-critical applications for the state or military sphere takes precedence over the convenience of longer intervals between key replenishments.
+
+\subsubsection{Selection of the microcontroller}
+The STM32U535 microcontroller from STMicroelectronics was chosen as the host microcontroller, which ensures communication with the kiosk and with the home computer over USB and with the TROPIC01 chip over SPI.
+
+\paragraph{Technical specification and reason for the choice}
+The STM32U5 series represents a modern generation of ultra-low-power microcontrollers built on the Arm Cortex-M33 core. Although the U535 model has, compared to higher variants (for example U575 or U585), a reduced set of peripherals and smaller memory, it is sufficient for the purposes of our device.
+
+\paragraph{Architecture and security}
+The microcontroller natively supports Arm TrustZone, which allows hardware isolation of critical code from the rest of the application and increases the overall robustness of the system.
+
+\paragraph{Integration and development environment}
+The decisive factor for the final selection of the STM32U535 was its availability within the reference hardware. Tropic Square offers this microcontroller directly integrated on its official development kit, the TROPIC01 TS1302 USB kit \autocite[]{tropicsquare_tropic01_stm32u5_usb_devkit_hw}.
+
+This solution brings two advantages for the prototyping phase:
+\begin{enumerate}
+    \item \textbf{Elimination of hardware risks:} Using the factory development kit removes the need to design and assemble a custom board in the early phase of the thesis.
+    \item \textbf{Immediate testability:} Firmware for key management can be developed and flashed directly onto the target architecture, which guarantees the electrical connection of the microcontroller and TROPIC01.
+\end{enumerate}
+The board, along with the SPI traces between the microcontroller and TROPIC01, cannot be changed. The same USB device is used at the kiosk and at home.

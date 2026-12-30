@@ -12,7 +12,7 @@ Application sources live under `modules/<module>/src/` (standard Maven layout). 
 | --- | --- | --- |
 | [CertGenerator](modules/cert-generator/README.md) | `fel.cvut.certGen.CertGenerator` | Lab-only PKI / HSM provision |
 | [SaeNode](modules/sae-node/README.md) | `fel.cvut.node.Node` | **SAE**: QKD, DB, RMI, USB `PROVISION`, operator stdin |
-| [UserApp](modules/user-app/README.md) | `fel.cvut.userapp.UserApplication` | **USER**: USB OTP encrypt / decrypt / manage (not SAE) |
+| [UserApp](modules/user-app/README.md) | `fel.cvut.userapp.UserApplication` | **USER**: USB OTP encrypt / decrypt / manage (not SAE). After pairing, `PAIRING EXPORT` is required before a reflash |
 | [LabSwitch](modules/lab-switch/README.md) | `fel.cvut.lab.LabSwitchApp` | Lab USB owner USER/SAE (`./run-all.sh`; dual panes) |
 | [se-bench](modules/se-bench/README.md) | `fel.cvut.userapp.SeBench` | SE timing benchmarks over USB CDC |
 
@@ -179,7 +179,7 @@ CertGenerator and its software CAs are for lab use only.
 No menu. Missing CAs, node HSM keys / PEMs, client bundles, and QuKayDee PKCS#12 aliases
 are created or imported; existing material is left alone.
 
-SAE root CA lives in `certs/ca/root-ca.p12` (software). Client CA lives in `certs/ca/client_ca.p12` (software) for the Java user bundle and for signing on-chip device CSRs. The device does **not** embed a client CA: ENCRYPT/DECRYPT pin the TLS peer to the enrolled owner key (UserApp cert). Enroll over USB `OWNER SET` (unsigned blob: reset password + owner SPKI + optional SAE CA). Device ML-DSA is generated on-chip; `CLIENT CSR` + MANAGE `INSERT SIGNED CSR` (cert only) install the leaf.
+SAE root CA lives in `certs/ca/root-ca.p12` (software). Client CA lives in `certs/ca/client_ca.p12` (software) for signing on-chip device CSRs. The owner identity in `certs/user/` is self-signed. The device does **not** embed a client CA: ENCRYPT/DECRYPT pin the TLS peer to the enrolled owner key (UserApp cert). Enroll over USB `OWNER SET` (unsigned blob: reset password + owner SPKI + optional SAE CA). Device ML-DSA is generated on-chip; `CLIENT CSR` + MANAGE `INSERT SIGNED CSR` (cert only) install the leaf.
 
 ### Node startup
 

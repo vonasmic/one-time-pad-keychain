@@ -1,0 +1,32 @@
+\chapter*{Introduction}
+\addcontentsline{toc}{chapter}{Introduction}
+\markboth{Introduction}{Introduction}
+In the modern digital age, communication security is one of the fundamental pillars of a functioning society. Security is especially crucial in areas such as the military, healthcare, or government institutions.
+
+Most current authentication algorithms rely on mathematical operations that are unsolvable for classical computers in a reasonable time. With the arrival of quantum computers, however, this security is no longer guaranteed. To prevent attacks of the harvest now, decrypt later type, it is necessary to start transitioning to post-quantum cryptographic algorithms, against which quantum computers do not give attackers an advantage. \ac{NIST} has already standardized several such post-quantum schemes.
+
+One of the few cryptographic mechanisms that are considered absolutely secure is the Vernam cipher, also known as \ac{OTP}. Nevertheless, it is almost never used in practice, mainly because it requires secure physical delivery of keys, which is very impractical in modern systems. With the development of quantum communication networks, however, the possibility opens up to use these technologies for the secure transfer of keys and thereby remove the main disadvantage of OTP.
+The aim of the work is to design and implement a secure system for the management and use of quantum keys that will enable their use in an \ac{OTP} scheme. The setting is a quantum kiosk. A user keeps a hardware token, brings it to the kiosk to obtain new key material, and applies that material at home. Which channel, which authentication, and which storage meet the aim is decided in the design. It is not part of the aim.
+\subsubsection{Specification of the goals}
+The work has three parts. Each goal states what that part must achieve. The protocols, algorithms, and devices that achieve it are selections, and they are described from the next chapter onward.
+\begin{enumerate}
+    \item User application (UserApp): at home
+    \begin{itemize}
+        \item Bind a token to its user and let two users name each other as counterparts.
+        \item Request encryption and decryption without receiving the key material.
+    \end{itemize}
+    \item \ac{SAE}: in the quantum kiosk
+    \begin{itemize}
+        \item Obtain key material from the quantum network.
+        \item Agree with the peer kiosk on one share for a pair of users, and deliver the material of that share to each party only once. A later refill, or the supported handover, replaces the share.
+        \item Protect key material while the kiosk holds it, and pass it into a token that the user presents at the kiosk.
+    \end{itemize}
+    \item \ac{SE}: token held by the user
+    \begin{itemize}
+        \item Store the quantum keys so that they remain confidential while the token is outside the kiosk.
+        \item Enforce one-time use: a key that has been applied to a message cannot be applied again.
+        \item Accept new key material from the kiosk and apply stored keys for the user at home over a channel that authenticates the other party.
+        \item Condition any use of the keys on the authentication of the legitimate user.
+    \end{itemize}
+\end{enumerate}
+The transport of a ciphertext after it leaves the token is out of scope. OTP does not provide integrity, so that ciphertext still needs an outer authenticated channel. Providing that channel is not a goal of this work.

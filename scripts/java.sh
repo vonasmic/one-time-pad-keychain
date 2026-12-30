@@ -45,12 +45,12 @@ ensure_env_files() {
 # UserApp 2 — keychain /tmp/ttyACM-se2. See modules/user-app/README.md.
 USB_SERIAL_PORT=/tmp/ttyACM-se2
 USERAPP_OWNER_P12=user/user.p12
-USERAPP_OWNER_P12_PASSWORD=password
+USERAPP_OWNER_P12_PASSWORD=
 USERAPP_OWNER_CERT=user/user-cert.pem
 USERAPP_OWNER_KEY=user/user-key.pem
 USERAPP_DEVICE_CERT=client2/client-cert.pem
 USERAPP_CLIENT_CA_P12=ca/client_ca.p12
-USERAPP_CLIENT_CA_P12_PASSWORD=password
+USERAPP_CLIENT_CA_P12_PASSWORD=
 USERAPP_SAE_CA=ca/root-ca.pem
 EOF
   fi
@@ -87,7 +87,6 @@ node() {
   source_env env/hsm.env
   source_env "$env_file"
   unset USB_LAB_FILE
-  unset USB_LAB_CLIENT
   pins
   run_module sae-node
 }
@@ -129,7 +128,6 @@ lab_node() {
   file="$(lab_file)"
   client="client-${which}"
   unset USB_LAB_FILE
-  unset USB_LAB_CLIENT
   pins
   exec python3 -u "$SCRIPTS/lab-run.py" --lab "$file" --role node \
     --fixed-client "$client" -- \
@@ -190,6 +188,10 @@ case "${1:-}" in
   -h|--help|"")
     cat <<EOF
 Usage: $(basename "$0") compile|certgen|migrate|pins|node ENV|userapp [ENV]|lab-node 1|2|lab-userapp 1|2|lab [CMD]|list-panes
+
+userapp without ENV and lab-userapp 1 use env/userapp-1.env, or env/userapp.env if
+env/userapp-1.env is missing. certgen creates a missing env/userapp-1.env from
+env/userapp.env if present, otherwise from env/example/userapp.env.example.
 EOF
     [[ -n "${1:-}" ]] || exit 1
     ;;

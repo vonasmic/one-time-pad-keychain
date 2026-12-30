@@ -22,11 +22,11 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.rmi.RemoteException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -61,7 +61,7 @@ class PairLocksTest {
     private final Map<String, NodeCommandsService> services = new ConcurrentHashMap<>();
     private final Map<String, PairLockRegistry> registries = new ConcurrentHashMap<>();
     private final Set<String> unreachable = ConcurrentHashMap.newKeySet();
-    private final List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
+    private final List<String> calls = new CopyOnWriteArrayList<>();
     private ScheduledExecutorService scheduler;
 
     @BeforeEach
@@ -248,14 +248,30 @@ class PairLocksTest {
     void renewalKeepsBothLeasesAlive() throws Exception {
         try (PairOperation operation = locksOf(ORIGIN_SAE, Duration.ofMillis(20))
                 .acquire(ORIGIN_SAE, PEER_SAE, HASH_1, HASH_2)) {
+            List<String> saes = List.of(ORIGIN_SAE, PEER_SAE);
+            PairLockRegistry.Lease originLease = registries.get(ORIGIN_SAE).lease(pair).orElseThrow();
+            PairLockRegistry.Lease peerLease = registries.get(PEER_SAE).lease(pair).orElseThrow();
+            Map<String, PairLockRegistry.Lease> initial = Map.of(ORIGIN_SAE, originLease, PEER_SAE, peerLease);
             long deadline = System.currentTimeMillis() + 5_000;
-            while (calls.stream().noneMatch(c -> c.equals("renewPair@" + PEER_SAE))
+            while ((calls.stream().noneMatch(c -> c.equals("renewPair@" + PEER_SAE))
+                    || saes.stream().anyMatch(sae -> !extended(sae, initial.get(sae))))
                     && System.currentTimeMillis() < deadline) {
                 Thread.sleep(10);
             }
             assertTrue(calls.contains("renewPair@" + PEER_SAE), "background renewal reaches the remote SAE");
+            for (String sae : saes) {
+                PairLockRegistry.Lease current = registries.get(sae).lease(pair).orElseThrow();
+                assertEquals(operation.token(), current.token());
+                assertTrue(extended(sae, initial.get(sae)), "renewal extends the lease on " + sae);
+            }
             assertFalse(operation.isAborted());
         }
+    }
+
+    private boolean extended(String sae, PairLockRegistry.Lease initial) {
+        return registries.get(sae).lease(pair)
+                .map(current -> current.expiresAtNanos() - initial.expiresAtNanos() > 0)
+                .orElse(false);
     }
 
     @Test

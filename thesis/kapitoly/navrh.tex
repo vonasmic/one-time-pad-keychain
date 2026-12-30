@@ -1,0 +1,261 @@
+\chapter{Cryptographic algorithms}
+The correct choice of cryptographic algorithms is important for ensuring the security of the system. \Ac{PQC} algorithms are still relatively new and~it may therefore happen that a weakness is found in them that will allow them to be efficiently broken. Combining classical and PQC algorithms can preserve a classical security assumption if a new scheme is broken. This system uses the pure post-quantum profile on the links it controls; the remaining classical links are identified below. \autocite{Scrivano2025} 
+\section{Vernam cipher - OTP} \label{OTP}
+The Vernam cipher is a symmetric cipher based on XORing the plaintext with a key of the same length. This produces a ciphertext, which can then be decrypted by repeating the same operation. Without knowledge of the used key, this cipher is mathematically unbreakable \autocite[679--683]{shannon1949}. For perfect security, however, the following assumptions must be met:
+\begin{itemize}
+    \item The key must be at least\textbf{ the same length} as the plaintext
+    \item The key must be\textbf{ completely random}
+    \item The key must always be used \textbf{at most once} \label{otp: pozit jednou}
+\end{itemize}
+
+In reality, this cipher is not used much, and that is for several reasons \autocite[]{eitca2024_otp}.
+\begin{enumerate}
+    \item \textbf{Key size:}
+    \label{otp:velikost}
+    Most modern algorithms have a constant key size, here, however, it is directly proportional to the length of the text. It is therefore very inefficient for transferring a larger number of messages.
+    \item \textbf{Key transport:}
+    \label{otp:transport}
+    The keys need to be securely transferred between the parties that are trying to communicate with each other. If a third party obtains them, it can decrypt all outgoing messages. The problem of secure transfer of the message thus becomes a problem of secure transfer of keys. 
+    \item \textbf{Necessity of complete randomness:}
+    \label{otp:nahodnost}
+    The keys must be truly random. In case only pseudorandom generators are used, the algorithm \textbf{stops being secure}.
+    \item \textbf{Absence of authentication and integrity:}
+    \label{otp:autentizace_a_integrita}
+    The Vernam cipher does not address authentication or integrity, so we have no certainty whether the message has changed in transit and who sent it.
+    \item \textbf{Redundancy:}
+    \label{otp:nadbytečnost}
+   Since we must securely transfer keys of the same length as the message itself, the question arises whether such an approach is efficient. At the moment when it is necessary to ensure the secure transfer of a large amount of key material, it is, from the point of view of logistics, similarly demanding to transfer the whole message directly, whereby the advantages of OTP are significantly reduced.
+    \end{enumerate}
+Using QKD for generating and transporting keys solves problems \ref{otp:transport}, \ref{otp:nahodnost} and thereby also problem \ref{otp:nadbytečnost}. The absence of authentication and integrity remains. The ciphertext that leaves the token still needs a separate authenticated channel, and providing that channel is outside the scope of this work. The \ac{PT} is encrypted with the Vernam cipher before it leaves the token.
+The key size, however, cannot be solved. This type of message transfer is therefore not suitable for ordinary communication, but rather for high-security use, where messages are sent less often.
+
+\section{Asymmetric cryptography}
+Classical asymmetric cryptography, including algorithms such as RSA, ECC or Diffie-Hellman (DH), is the most threatened by the potential arrival of quantum computers.  
+RSA is based on the problem of factorization of large numbers, while ECC and DH rely on the problem of the discrete logarithm on elliptic curves. Both problems are considered exponentially complex for classical computers.  
+
+A quantum computer, however, can solve the mentioned problems in \textbf{polynomial} time using Shor's algorithm \autocite[2]{Benitez2025}.  
+
+As a result, NIST initiated the standardization of post-quantum cryptographic algorithms, which are to withstand attacks by quantum computers without compromising the security of systems based on a public key. The following algorithms were selected \autocite{NIST_PQC_SelectedAlgorithms}:
+\begin{itemize}
+    \item Algorithms for key exchange (\ac{KEM})
+    \begin{itemize}
+        \item \textbf{ML-KEM} (CRYSTALS‑Kyber) - lattice-based
+    \end{itemize}
+    \item Signature algorithms
+    \begin{itemize}
+    \item \textbf{ML-DSA} (CRYSTALS‑Dilithium) - lattice-based
+    \item \textbf{SPHINCS+} - hash-based
+    \item \textbf{Falcon} - \ac{NTRU} lattice-based
+    \end{itemize}
+\end{itemize}
+\subsubsection{Comparison of signature algorithms}
+\paragraph{Dilithium \autocite{Dilithium}}
+offers a good compromise between speed, key size and resistance to attacks. It was therefore chosen as the primary post-quantum algorithm.\\[2ex]
+
+The mathematical basis of Dilithium is \ac{MLWE} and \ac{SIS}. $\text{\ac{MLWE}}$ is a modular variant of the standard $\text{\ac{LWE}}$, where instead of simple vectors and matrices, vectors and matrices over a polynomial ring are used
+\begin{equation}
+    \mathcal{R}_q = \mathbb{Z}_q[x] / (x^n + 1).
+\end{equation}
+The computations are therefore performed with polynomials in the ring $\mathcal{R}_q$. \\[2ex]The generation of the public key is based on the equation:
+\begin{equation}
+    \mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{q},
+\end{equation}
+where $\mathbf{A}$ is a randomly chosen matrix, $\mathbf{s}$ a short private vector and $\mathbf{e}$ a small error vector. The security of $\text{\ac{MLWE}}$ lies in the assumption that without knowledge of the short vectors $\mathbf{s}$ and $\mathbf{e}$ it is computationally infeasible to derive $\mathbf{s}$ only from the public pair $(\mathbf{A}, \mathbf{t})$.\\[2ex]The signing process in Dilithium is a Fiat--Shamir with Aborts scheme and relies on the $\text{\ac{SIS}}$ problem over modules. The signer samples a masking vector $\mathbf{y}$ with small coefficients and computes
+\begin{equation}
+    \mathbf{w} = \mathbf{A} \cdot \mathbf{y}, \qquad
+    \mathbf{c} = H(\mu \,\|\, \mathbf{w}_1), \qquad
+    \mathbf{z} = \mathbf{y} + \mathbf{c} \cdot \mathbf{s}_1,
+\end{equation}
+where $\mu$ is derived from the message and the public key, and $\mathbf{w}_1$ are the high-order bits of $\mathbf{w}$. If $\mathbf{z}$ or the low-order bits of $\mathbf{w} - \mathbf{c} \cdot \mathbf{s}_2$ are too large, the signer discards the attempt and repeats it with a fresh $\mathbf{y}$ (the abort), so that the released $\mathbf{z}$ does not leak the secret vectors. The signature consists of $\mathbf{c}$, $\mathbf{z}$ and a hint that lets the verifier reconstruct $\mathbf{w}_1$.
+
+\paragraph{Falcon \autocite{Falcon}}
+(Fast-Fourier Lattice-based Compact Signatures over NTRU) is a post-quantum signature algorithm selected by NIST, based on the problem of NTRU lattices. It offers very small signatures and fast verification, which makes it a suitable choice for systems with limited bandwidth and requirements for low verification latency.\\[2ex]
+The mathematical basis of Falcon is \ac{ISIS} and the problem of $\text{\ac{NTRU}}$ lattices. The operations are performed in the polynomial ring
+\begin{equation}
+    \mathcal{R}_q = \mathbb{Z}_q[x] / (\phi(x)),
+\end{equation}
+where $\phi(x)$ is typically the cyclotomic polynomial $x^n + 1$ with $n$ a power of two.\\[2ex]
+The public key is derived from the short secret polynomials $f$ and $g$ (components of the private key) according to the relation:
+\begin{equation}
+    h = g \cdot f^{-1} \pmod{q},
+\end{equation}
+where $f^{-1}$ is the inverse polynomial modulo $q$ (in the sense of multiplication in the ring $\mathcal{R}_q$) and $h$ forms the public key. The private key is formed by a short basis of the lattice, which is computed from $f$ and $g$ using the \ac{FFT} algorithm, specifically it is the matrix $T$, the so-called NTRU trapdoor.\\[2ex]
+The signing process uses \ac{GPV} sampling to generate a short preimage of the message hash. The signer performs Gaussian sampling over the lattice $\Lambda_h$ (defined by the public key $h$), where it looks for a vector $\mathbf{z}$ (the signature) close to the target point $\mathbf{c}$ (derived from the message hash).
+\\[2ex]
+\textbf{Main steps of the signature:}
+\begin{enumerate}
+\item Hashing the message $m$ to the point $\mathbf{c}$ (the so-called "target vector").
+\item Gaussian sampling to find a vector $\mathbf{z}$ such that $\mathbf{z} \approx \mathbf{c}$, where $\mathbf{z}$ must lie in the lattice and be sufficiently short.
+\item The signature is given by the difference $s = \mathbf{z} - \mathbf{c}$, which is a very short vector (polynomial).
+\end{enumerate}
+
+Verification consists in checking that the signature $s$ is sufficiently short (has a small norm) and that the sum $s + \mathbf{c}$ corresponds to a sample derived from the public key $h$, i.e. checking the consistency with the lattice $\Lambda_h$:
+\begin{equation}
+\text{Verification: } |s| \leq \text{limit and } s + \mathbf{c} \in \Lambda_h.
+\end{equation}
+
+\paragraph{SPHINCS+ \autocite{SPHINCS+}}
+is a post-quantum algorithm based exclusively on hash functions. It offers conservative security properties, because it does not rely on any algebraic structures or unverified assumptions, but only on the resistance of hash functions to collisions, preimage and second-preimage attacks. The disadvantage is larger signatures, but the algorithm provides strong robustness and high flexibility of parameters.\\[2ex]
+
+The mathematical basis of SPHINCS+ is the use of a hierarchical structure of so-called Merkle trees and one-time signature schemes (OTS). A Merkle tree allows compact authentication of a large number of one-time keys using a single root hash. In SPHINCS+, these trees are arranged in a hypertree, and the public key is formed by the root of its top tree:
+\begin{equation}
+\text{PK} = \text{root}(\text{hypertree}).
+\end{equation}
+The security of SPHINCS+ is thus reduced to the security of the underlying hash function and to the impossibility of creating collisions or preimages.\\[2ex]
+
+The message digest is signed with FORS (Forest of Random Subsets), a few-time signature scheme. The FORS public key is then signed by a one-time signature at the bottom of the hypertree, and each tree of the hypertree authenticates the public key of the one-time signature below it. The position in the hypertree is derived from the message, so the scheme keeps no state. The signature therefore consists of the FORS signature, the one-time signatures along the hypertree and their authentication paths:
+\begin{equation}
+\sigma = (\text{FORS}_\text{sig}, \text{HT}_\text{sig}).
+\end{equation}
+Verification recomputes the FORS public key from the message and the FORS signature and then follows the one-time signatures and authentication paths up the hypertree. If the root obtained this way corresponds to the public key, the signature is valid.
+
+\paragraph{Comparison of Algorithms}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1\linewidth]{Porovnání velikosti klíčů.png}
+    \caption{Comparison of the key sizes of the individual algorithms \autocite[\emph{Parameter and Performance Comparison}]{Vidakovic}}
+    \label{fig:algorithm-key-sizes}
+\end{figure}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1\linewidth]{Porovnání rychlosti algoritmů.png}
+    \caption{Comparison of the speed of the algorithms in thousands of cycles on Arm Cortex M4 \autocite[\emph{Parameter and Performance Comparison}]{Vidakovic}}
+    \label{fig:algorithm-speeds}
+\end{figure}
+SPHINCS+ is markedly slower than the other two algorithms and also has a many times larger signature size. The size of the public key, on the other hand, is very low. The advantage of the algorithm is the possibility of using existing HW accelerators for hashing, but otherwise its memory and time demands make it less suitable for embedded devices. 
+
+Dilithium and Falcon are similarly memory-demanding. According to Figure~\ref{fig:algorithm-speeds}, Falcon signs several times slower than Dilithium and verifies about three times faster. It also has slightly smaller key and signature sizes. However, it is based on a significantly more complex mathematical construction, especially due to the use of FFT and sampling from a discrete Gaussian, which makes it more prone to implementation errors. It also requires operations with floating-point numbers, for which most devices do not have a HW accelerator, which leads to increased vulnerability to side-channel attacks.
+
+Dilithium therefore appears to be the most suitable general algorithm for our use case.
+\section{Symmetric cryptography}\label{sym_crypto}
+Symmetric algorithms are significantly more resistant to quantum attacks than their asymmetric counterparts. Grover's algorithm only allows a quadratic speed-up of brute-force key search, thereby effectively reducing the security of symmetric ciphers by half. For example, AES-128 has in the quantum model a corresponding security of only 64 bits, which is already considered breakable \autocite[2]{Benitez2025}. To maintain security it is therefore necessary to at least double the key length, i.e. to standardize the use of AES-256.
+
+\section{Hash algorithms}\label{hash_crypto}
+Grover's algorithm can also be applied to finding preimages of hash functions. The effective security level is reduced to one half for preimage attacks and to one third for collision resistance when using the \ac{BHT} algorithm \autocite[15]{HashCrypto}. For this reason, for post-quantum applications, including signature schemes based on hashes (such as SPHINCS+), it is recommended to use functions with a longer output, for example SHA-384 or SHA-512 \autocite[]{HashSize}.
+
+\section{Selection of the cryptographic stack}\label{crypto_stack}
+This section fixes the algorithms and parameter sets used by the system. NIST does not rate a post-quantum scheme by one number of bits. It uses five security categories. A parameter set is placed in a category only if every attack on it is at least as hard as the stated attack on a reference primitive (Table~\ref{tab:nist_kategorie}). ML-KEM and ML-DSA each publish parameter sets for selected categories \autocite{FIPS203,FIPS204}.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|c|l|}
+        \hline
+        \textbf{Category} & \textbf{An attack must be at least as hard as} \\
+        \hline
+        1 & key search on AES-128 \\
+        2 & collision search on SHA-256 \\
+        3 & key search on AES-192 \\
+        4 & collision search on SHA-384 \\
+        5 & key search on AES-256 \\
+        \hline
+    \end{tabular}}
+    \caption{NIST security categories \autocite[16]{NIST_PQC_CfP}}
+    \label{tab:nist_kategorie}
+\end{table}
+
+\paragraph{Signatures: ML-DSA}
+The comparison above selected Dilithium, which NIST standardized as ML-DSA. The open choice is the parameter set. Categories and the lengths of the public key, secret key, and signature are taken from FIPS~204 \autocite{FIPS204}. The cycle counts are the average runtimes of the \texttt{m4f} implementation on an Arm Cortex-M4, as published by pqm4, rounded here to thousands of cycles \autocite{pqm4bench}.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|l|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Parameters} & \textbf{Cat.} & \textbf{pk [B]} & \textbf{sk [B]} & \textbf{signature [B]} & \textbf{keygen} & \textbf{sign} & \textbf{verify} \\
+        \hline
+        ML-DSA-44 & 2 & 1312 & 2560 & 2420 & 1426 & 3943 & 1422 \\
+        ML-DSA-65 & 3 & 1952 & 4032 & 3309 & 2516 & 6193 & 2416 \\
+        ML-DSA-87 & 5 & 2592 & 4896 & 4627 & 4276 & 7947 & 4193 \\
+        \hline
+    \end{tabular}}
+    \caption{ML-DSA parameter sets. Categories and sizes are from FIPS~204 \autocite[16]{FIPS204}. The last three columns are thousands of cycles \autocite{pqm4bench}.}
+    \label{tab:mldsa}
+\end{table}
+
+We choose ML-DSA-65 (category~3) for both certificate authorities and every SAE, device, and owner signing identity. 
+Table~\ref{tab:mldsa} compares implementations; its cycle counts are not measurements of our compact wolfSSL build.
+
+\paragraph{Key exchange: ML-KEM}
+ML-KEM provides the shared secret in TLS and protects the key material stored in the SE. Categories and the lengths of the encapsulation key, the decapsulation key, the ciphertext, and the shared secret are taken from FIPS~203 \autocite{FIPS203}. The cycle counts are the \texttt{m4fspeed} averages from the same pqm4 table, again rounded to thousands of cycles \autocite{pqm4bench}.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|l|c|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Parameters} & \textbf{Cat.} & \textbf{ek [B]} & \textbf{dk [B]} & \textbf{ct [B]} & \textbf{ss [B]} & \textbf{keygen} & \textbf{encaps} & \textbf{decaps} \\
+        \hline
+        ML-KEM-512 & 1 & 800 & 1632 & 768 & 32 & 392 & 391 & 428 \\
+        ML-KEM-768 & 3 & 1184 & 2400 & 1088 & 32 & 642 & 659 & 708 \\
+        ML-KEM-1024 & 5 & 1568 & 3168 & 1568 & 32 & 1019 & 1032 & 1094 \\
+        \hline
+    \end{tabular}}
+    \caption{ML-KEM parameter sets. Categories and sizes are from FIPS~203 \autocite[39]{FIPS203}. The last three columns are thousands of cycles \autocite{pqm4bench}.}
+    \label{tab:mlkem}
+\end{table}
+
+We choose ML-KEM-768 (category~3). A recorded handshake can be stored and attacked later, so both key exchange and signatures use category~3. The step from ML-KEM-512 to ML-KEM-768 costs well under a million cycles, which is small next to signing. ML-KEM-1024 would enlarge the encapsulation key and the ciphertext. Both values are sent in every handshake and whenever keys are refilled.
+
+\paragraph{Symmetric cipher: AES}
+Section~\ref{sym_crypto} already notes that Grover's algorithm reduces exhaustive key search from $n$ bits to about $n/2$ bits \autocite[2]{Benitez2025}. The last column of Table~\ref{tab:aes} applies the one-half rule to that strength.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|l|c|c|c|c|}
+        \hline
+        \textbf{Algorithm} & \textbf{Key [b]} & \textbf{Rounds} & \textbf{Security [b]} & \textbf{Quantum (Grover) [b]} \\
+        \hline
+        AES-128 & 128 & 10 & 128 & 64 \\
+        AES-192 & 192 & 12 & 192 & 96 \\
+        AES-256 & 256 & 14 & 256 & 128 \\
+        \hline
+    \end{tabular}}
+    \caption{AES parameter sets. Key length and rounds are from FIPS~197 \autocite[11]{FIPS197}, classical strength from SP~800-57 \autocite[55]{SP800_57}, and the quantum column is half of that strength \autocite{Benitez2025}.}
+    \label{tab:aes}
+\end{table}
+
+We choose AES-256 in GCM mode with a 128-bit authentication tag. GCM provides confidentiality and integrity. The same cipher is the bulk cipher of the TLS~1.3 suite \texttt{TLS\_AES\_256\_GCM\_SHA384} \autocite{RFC8446}, and it seals the shared key material in the kiosk database under a key that stays in the \ac{HSM}.
+
+\paragraph{Hash functions: SHA-2}
+The output lengths are from FIPS~180-4 \autocite{FIPS180_4}. The classical collision and preimage strengths are from SP~800-107 \autocite{SP800_107}. The two quantum columns are computed from the rule in Section~\ref{hash_crypto}: preimage resistance falls to one half of the output length, and collision resistance under the BHT algorithm falls to one third of the output length \autocite{HashCrypto}. For SHA-384 that is $384/3 = 128$ and $384/2 = 192$.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|l|c|c|c|c|c|}
+        \hline
+        \textbf{Function} & \textbf{Output [b]} & \textbf{Collision [b]} & \textbf{Preimage [b]} & \textbf{Collision quant. [b]} & \textbf{Preimage quant. [b]} \\
+        \hline
+        SHA-256 & 256 & 128 & 256 & $\approx$85 & 128 \\
+        SHA-384 & 384 & 192 & 384 & 128 & 192 \\
+        SHA-512 & 512 & 256 & 512 & $\approx$171 & 256 \\
+        \hline
+    \end{tabular}}
+    \caption{SHA-2 parameter sets. Output length is from FIPS~180-4 \autocite{FIPS180_4} and classical strength from SP~800-107 \autocite{SP800_107}. The quantum columns are computed for \ac{BHT} usage \autocite{HashCrypto}.}
+    \label{tab:sha}
+\end{table}
+
+We choose SHA-384. In the quantum model, its collision resistance is 128 bits, which is enough.
+
+\paragraph{Summary}
+Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provide category~3. Three links remain on classical algorithms that this design does not control: the TROPIC01 level-3 session (X25519 and AES-GCM), the connection to the KME, until the KMEs offer post-quantum key delivery, and the mutual TLS session with the HSM. Confidentiality of the keys stored in the SE depends on ML-KEM-768, not on that level-3 session.
+
+\begin{table}[h]
+    \centering
+    \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+    \begin{tabular}{|l|l|c|l|}
+        \hline
+        \textbf{Purpose} & \textbf{Choice} & \textbf{Level} & \textbf{Use} \\
+        \hline
+        Signature & ML-DSA-65 & cat. 3 & CA, device, SAE and owner certificates \\
+        Key exchange & ML-KEM-768 & cat. 3 & TLS, sealing of pads on the token \\
+        Symmetric cipher & AES-256-GCM & cat. 5 & TLS records, HSM sealing of shared key material \\
+        Hash & SHA-384 & cat. 4 & HKDF, client hash, SAE SPKI pins \\
+        Protocol & TLS 1.3 & -- & kiosk--token, token--user, kiosk--kiosk \\
+        \hline
+    \end{tabular}}
+    \caption{The chosen cryptographic stack}
+    \label{tab:stack}
+\end{table}

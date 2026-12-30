@@ -90,7 +90,7 @@ class SeProtocolTest {
     }
 
     @Test
-    void maxPadsRespects200KiBBudgetIncludingDecryptHalf() {
+    void maxPadsRespects236KiBBudgetIncludingDecryptHalf() {
         SeSessionUplink uplink = new SeSessionUplink(
                 new byte[SeConstants.CLIENT_HASH_LEN], 475, 507, new byte[SeConstants.FILL_ID_LEN],
                 new byte[SeConstants.MLKEM_PK_LEN],
@@ -104,19 +104,15 @@ class SeProtocolTest {
 
     @Test
     void sealedFillDownlinkIsV3WithKemCtDecryptHalfPadPlainAndPadImages() throws Exception {
-        SecureRandom random = new SecureRandom();
-        MLKEMKeyPairGenerator kpg = new MLKEMKeyPairGenerator();
-        kpg.init(new MLKEMKeyGenerationParameters(random, MLKEMParameters.ml_kem_768));
-        AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
-        byte[] pk = ((MLKEMPublicKeyParameters) kp.getPublic()).getEncoded();
+        KemFixture fx = kemFixture(3);
+        SecureRandom random = fx.random();
+        AsymmetricCipherKeyPair kp = fx.keyPair();
+        byte[] fillId = fx.fillId();
+        SeSessionUplink uplink = fx.uplink();
 
         int slotSize = 64;
         int plainMax = slotSize - SeConstants.RMEM_OVERHEAD;
         int padCount = 3;
-        byte[] fillId = new byte[32];
-        random.nextBytes(fillId);
-
-        SeSessionUplink uplink = buildVerifiedUplink(slotSize, padCount, fillId, pk, random);
         byte[] padBytes = new byte[plainMax * padCount];
         random.nextBytes(padBytes);
         List<String> b64 = List.of(Base64.getEncoder().encodeToString(padBytes));
@@ -143,16 +139,11 @@ class SeProtocolTest {
 
     @Test
     void sealedFillDownlinkEncodesPeerDecryptHalf() throws Exception {
-        SecureRandom random = new SecureRandom();
-        MLKEMKeyPairGenerator kpg = new MLKEMKeyPairGenerator();
-        kpg.init(new MLKEMKeyGenerationParameters(random, MLKEMParameters.ml_kem_768));
-        AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
-        byte[] pk = ((MLKEMPublicKeyParameters) kp.getPublic()).getEncoded();
+        KemFixture fx = kemFixture(1);
+        SecureRandom random = fx.random();
         int slotSize = 64;
         int plainMax = slotSize - SeConstants.RMEM_OVERHEAD;
-        byte[] fillId = new byte[32];
-        random.nextBytes(fillId);
-        SeSessionUplink uplink = buildVerifiedUplink(slotSize, 1, fillId, pk, random);
+        SeSessionUplink uplink = fx.uplink();
         List<String> b64 = List.of(Base64.getEncoder().encodeToString(new byte[plainMax]));
 
         byte[] downlink = new SeKemFill(random).buildDownlink(
@@ -174,16 +165,11 @@ class SeProtocolTest {
 
     @Test
     void partialFillPutsEqualPadsInEachHalf() throws Exception {
-        SecureRandom random = new SecureRandom();
-        MLKEMKeyPairGenerator kpg = new MLKEMKeyPairGenerator();
-        kpg.init(new MLKEMKeyGenerationParameters(random, MLKEMParameters.ml_kem_768));
-        AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
-        byte[] pk = ((MLKEMPublicKeyParameters) kp.getPublic()).getEncoded();
+        KemFixture fx = kemFixture(6);
+        SecureRandom random = fx.random();
         int slotSize = 64;
         int plainMax = slotSize - SeConstants.RMEM_OVERHEAD;
-        byte[] fillId = new byte[32];
-        random.nextBytes(fillId);
-        SeSessionUplink uplink = buildVerifiedUplink(slotSize, 6, fillId, pk, random);
+        SeSessionUplink uplink = fx.uplink();
         List<String> b64 = List.of(Base64.getEncoder().encodeToString(new byte[plainMax * 4]));
 
         SecureLv.Envelope env = SecureLv.decode(new SeKemFill(random).buildDownlink(
@@ -279,7 +265,7 @@ class SeProtocolTest {
     }
 
     @Test
-    void writeTrackingDeviceFailTellsOperatorToRefresh() {
+    void writeTrackingDeviceFailReportsStoreFailure() {
         byte[] payload = new byte[SeProvisionAck.PROGRESS_BYTES];
         IOException ex = assertThrows(IOException.class, () -> SeProvisionAck.writeTracking(
                 new java.io.ByteArrayOutputStream(),
@@ -287,7 +273,7 @@ class SeProtocolTest {
                 payload,
                 kb -> { }));
         assertEquals(
-                "The device could not store the keys. Go home and refresh the tries.",
+                "The device could not store the keys. Check the device state and retry.",
                 ex.getMessage());
     }
 
@@ -323,8 +309,23 @@ class SeProtocolTest {
                         new byte[32],
                         new byte[32]));
         assertEquals(
-                "The device could not build its key offer. Go home and refresh the tries.",
+                "The device could not build its key offer. Check the device state and retry.",
                 ex.getMessage());
+    }
+
+    private record KemFixture(SecureRandom random, AsymmetricCipherKeyPair keyPair, byte[] fillId,
+                              SeSessionUplink uplink) {
+    }
+
+    private static KemFixture kemFixture(int padCount) throws Exception {
+        SecureRandom random = new SecureRandom();
+        MLKEMKeyPairGenerator kpg = new MLKEMKeyPairGenerator();
+        kpg.init(new MLKEMKeyGenerationParameters(random, MLKEMParameters.ml_kem_768));
+        AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
+        byte[] pk = ((MLKEMPublicKeyParameters) kp.getPublic()).getEncoded();
+        byte[] fillId = new byte[32];
+        random.nextBytes(fillId);
+        return new KemFixture(random, kp, fillId, buildVerifiedUplink(64, padCount, fillId, pk, random));
     }
 
     private static SeSessionUplink buildVerifiedUplink(
@@ -374,16 +375,11 @@ class SeProtocolTest {
 
     @Test
     void sealedFillDownlinkUsesNegotiatedPadPlain() throws Exception {
-        SecureRandom random = new SecureRandom();
-        MLKEMKeyPairGenerator kpg = new MLKEMKeyPairGenerator();
-        kpg.init(new MLKEMKeyGenerationParameters(random, MLKEMParameters.ml_kem_768));
-        AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
-        byte[] pk = ((MLKEMPublicKeyParameters) kp.getPublic()).getEncoded();
+        KemFixture fx = kemFixture(1);
+        SecureRandom random = fx.random();
         int slotSize = 64;
         int negotiated = 16;
-        byte[] fillId = new byte[32];
-        random.nextBytes(fillId);
-        SeSessionUplink uplink = buildVerifiedUplink(slotSize, 1, fillId, pk, random);
+        SeSessionUplink uplink = fx.uplink();
         List<String> b64 = List.of(Base64.getEncoder().encodeToString(new byte[negotiated]));
 
         SecureLv.Envelope env = SecureLv.decode(new SeKemFill(random).buildDownlink(

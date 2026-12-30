@@ -88,7 +88,7 @@ public final class UserApplication {
                         lastEncryptReply = encryptReply;
                     }
                 } catch (Exception e) {
-                    ConsoleStyle.err("Command failed: " + e.getMessage());
+                    ConsoleStyle.errResult(commandLabel(stripped), e.getMessage());
                 }
             }
         }
@@ -122,14 +122,15 @@ public final class UserApplication {
             return null;
         }
         if (raw.equals("STATUS") || raw.equals("OTP STATUS") || raw.equals("OTPSTATUS")) {
-            ConsoleStyle.reply(chip.otpStatus());
+            ConsoleStyle.reply("STATUS", chip.otpStatus());
             return null;
         }
         if (ChipInit.isCsrExport(raw)) {
             try {
                 ChipInit.exportClientCsr(new OwnerAuth(usb.require(), ctx), ChipInit.FILE_CERTS, deviceCertPath);
+                ConsoleStyle.okResult("CSR EXPORT", "ok");
             } catch (IOException e) {
-                ConsoleStyle.err("CSR EXPORT failed: " + e.getMessage());
+                ConsoleStyle.errResult("CSR EXPORT", e.getMessage());
             }
             return null;
         }
@@ -137,8 +138,12 @@ public final class UserApplication {
             runInsertSignedCsr(chip, deviceCertPath);
             return null;
         }
+        if (isPairingExport(raw)) {
+            runPairingExport(sc, new OwnerAuth(usb.require(), ctx), deviceCertPath);
+            return null;
+        }
         if (isPairingLoad(raw)) {
-            runPairingLoad(chip, deviceCertPath);
+            runPairingLoad(sc, new OwnerAuth(usb.require(), ctx), deviceCertPath);
             return null;
         }
         if (ChipInit.isInitLab(raw)) {
@@ -153,8 +158,8 @@ public final class UserApplication {
                     deviceCn, ownerSpki, ChipInit.Profile.PROD);
             return null;
         }
-        if (raw.equals("INIT") || raw.equals("INIT SAFE") || raw.equals("INITSAFE")) {
-            ConsoleStyle.err("Use INIT LAB or INIT PROD.");
+        if (raw.equals("INIT")) {
+            ConsoleStyle.errResult("INIT", "Use INIT LAB or INIT PROD.");
             ConsoleStyle.note("INIT LAB signs the on-chip CSR with the local client CA and never pairs.");
             ConsoleStyle.warn("INIT PROD does not sign locally and may burn factory SH0 — confirm before using it.");
             return null;
@@ -185,12 +190,13 @@ public final class UserApplication {
 
     private static void runRawCommand(ChipService chip, String line) throws Exception {
         if (isTlsArming(line)) {
-            ConsoleStyle.err("That chip line arms TLS and is not sent as a console command.");
+            ConsoleStyle.errResult(commandLabel(line),
+                    "That chip line arms TLS and is not sent as a console command.");
             ConsoleStyle.note("Use ENCRYPT, DECRYPT, PEER ADD, PEER REMOVE, INIT LAB, or INIT PROD.");
             ConsoleStyle.note("Provision is SaeNode.");
             return;
         }
-        ConsoleStyle.reply(chip.transact(line));
+        ConsoleStyle.reply(commandLabel(line), chip.transact(line));
     }
 
     private static byte[] runEncryptFlow(Scanner sc, ChipService chip) throws Exception {
@@ -203,16 +209,16 @@ public final class UserApplication {
             return null;
         }
         if (message.isEmpty()) {
-            ConsoleStyle.err("Message must not be empty.");
+            ConsoleStyle.errResult("ENCRYPT", "Message must not be empty.");
             return null;
         }
         try {
             byte[] raw = chip.encrypt(pin, message);
-            ConsoleStyle.ok("OK encrypt reply (hex):");
+            ConsoleStyle.okResult("ENCRYPT", "ok");
             ConsoleStyle.data(SeBytes.toHex(raw));
             return raw;
         } catch (SecureOtp.OtpException e) {
-            ConsoleStyle.err(e.getMessage());
+            ConsoleStyle.errResult("ENCRYPT", e.getMessage());
             return null;
         }
     }
@@ -229,10 +235,10 @@ public final class UserApplication {
         }
         try {
             byte[] plaintext = chip.decrypt(pin, decryptReplyRaw);
-            ConsoleStyle.ok("OK plaintext:");
-            AppLogging.terminalOut().println(new String(plaintext, StandardCharsets.UTF_8));
+            ConsoleStyle.okResult("DECRYPT", "ok");
+            ConsoleStyle.info(new String(plaintext, StandardCharsets.UTF_8));
         } catch (SecureOtp.OtpException e) {
-            ConsoleStyle.err(e.getMessage());
+            ConsoleStyle.errResult("DECRYPT", e.getMessage());
         }
     }
 
@@ -247,11 +253,11 @@ public final class UserApplication {
         byte[] saeCaDer = PeerCertHash.loadCert(saeCa).getEncoded();
         switch (chip.ownerSet(pwBytes, ownerSpki, saeCaDer)) {
             case ChipInit.OwnerSetResult.AlreadyEnrolled ignored ->
-                    ConsoleStyle.err("OWNER refused (already enrolled). Use REPLACE.");
+                    ConsoleStyle.errResult("OWNER", "refused (already enrolled). Use REPLACE.");
             case ChipInit.OwnerSetResult.Failed failed ->
-                    ConsoleStyle.err("OWNER failed: " + failed.detail());
+                    ConsoleStyle.errResult("OWNER", failed.detail());
             case ChipInit.OwnerSetResult.Ok ignored ->
-                    ConsoleStyle.ok("OK OWNER");
+                    ConsoleStyle.okResult("OWNER", "ok");
         }
     }
 
@@ -270,45 +276,83 @@ public final class UserApplication {
                 oldPw.getBytes(StandardCharsets.US_ASCII), newBytes, ownerSpki);
         if (!r.ok()) {
             if (r.status() == SeManage.PW_FAIL) {
-                ConsoleStyle.err("REPLACE failed: current owner password is wrong "
-                        + "(each lab device keeps its own password from the INIT LAB, INIT PROD, or OWNER that enrolled it).");
+                ConsoleStyle.errResult("REPLACE", "current owner password is wrong "
+                        + "(each device keeps its own password from the INIT LAB, INIT PROD, or OWNER that enrolled it).");
             } else {
-                ConsoleStyle.err("REPLACE failed: " + r.msg());
+                ConsoleStyle.errResult("REPLACE", r.msg());
             }
             return;
         }
-        ConsoleStyle.ok("OK REPLACE");
+        ConsoleStyle.okResult("REPLACE", "ok");
     }
 
     private static void runInsertSignedCsr(ChipService chip, Path deviceCert) throws Exception {
-        if (deviceCert == null || !Files.isRegularFile(deviceCert)) {
-            ConsoleStyle.err("INSERT SIGNED CSR needs a signed device cert at USERAPP_DEVICE_CERT ("
-                    + deviceCert + ").");
+        if (!Files.isRegularFile(deviceCert)) {
+            ConsoleStyle.errResult("INSERT SIGNED CSR",
+                    "needs a signed device cert at USERAPP_DEVICE_CERT (" + deviceCert + ").");
             return;
         }
         byte[] certDer = PeerCertHash.loadCert(deviceCert).getEncoded();
         SeManage.Reply r = chip.insertSignedCsr(certDer);
         if (!r.ok()) {
-            ConsoleStyle.err("INSERT SIGNED CSR failed: " + r.describe());
+            ConsoleStyle.errResult("INSERT SIGNED CSR", r.describe());
             return;
         }
-        ConsoleStyle.ok("OK INSERT SIGNED CSR" + (r.msg().isBlank() ? "" : ": " + r.msg()));
+        ConsoleStyle.okResult("INSERT SIGNED CSR", r.msg().isBlank() ? "ok" : r.msg());
     }
 
-    private static void runPairingLoad(ChipService chip, Path deviceCert) throws Exception {
-        Path path = ChipInit.pairingKeyPath(deviceCert);
-        if (path == null || !Files.isRegularFile(path)) {
-            ConsoleStyle.err("PAIRING LOAD needs pairing-key.hex next to USERAPP_DEVICE_CERT ("
-                    + path + "). After a reflash: OWNER, then PAIRING LOAD.");
-            return;
-        }
-        SeManage.PairingKey key = ChipInit.readPairingKeyHex(path);
-        SeManage.Reply r = chip.pairingLoad(key);
+    private static void runPairingExport(Scanner sc, ChipInit.ChipPort chip, Path deviceCert) throws Exception {
+        ChipInit.EnrollResult r = ChipInit.exportPairing(sc, chip, ChipInit.FILE_CERTS, deviceCert);
         if (!r.ok()) {
-            ConsoleStyle.err("PAIRING LOAD failed: " + r.describe());
+            ConsoleStyle.errResult("PAIRING EXPORT", r.message());
             return;
         }
-        ConsoleStyle.ok("OK PAIRING LOAD" + (r.msg().isBlank() ? "" : ": " + r.msg()));
+        ConsoleStyle.okResult("PAIRING EXPORT", resultBody("PAIRING EXPORT", r.message()));
+    }
+
+    private static void runPairingLoad(Scanner sc, ChipInit.ChipPort chip, Path deviceCert) throws Exception {
+        ChipInit.EnrollResult r = ChipInit.loadPairing(sc, chip, ChipInit.FILE_CERTS, deviceCert);
+        if (!r.ok()) {
+            ConsoleStyle.errResult("PAIRING LOAD", r.message());
+            return;
+        }
+        ConsoleStyle.okResult("PAIRING LOAD", resultBody("PAIRING LOAD", r.message()));
+    }
+
+    private static String resultBody(String command, String message) {
+        if (message == null || message.isBlank()) {
+            return "ok";
+        }
+        String body = message.strip();
+        if (body.regionMatches(true, 0, command, 0, command.length())) {
+            String rest = body.substring(command.length()).strip();
+            if (rest.startsWith(":")) {
+                rest = rest.substring(1).strip();
+            }
+            return rest.isEmpty() ? "ok" : rest;
+        }
+        return body;
+    }
+
+    static String commandLabel(String stripped) {
+        if (stripped == null || stripped.isBlank()) {
+            return "COMMAND";
+        }
+        String raw = stripped.strip().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        return switch (raw) {
+            case "E" -> "ENCRYPT";
+            case "D" -> "DECRYPT";
+            case "OTP STATUS", "OTPSTATUS" -> "STATUS";
+            case "INITLAB" -> "INIT LAB";
+            case "INITPROD" -> "INIT PROD";
+            case "CSREXPORT" -> "CSR EXPORT";
+            case "INSERTSIGNEDCSR" -> "INSERT SIGNED CSR";
+            case "PAIRINGEXPORT" -> "PAIRING EXPORT";
+            case "PAIRINGLOAD" -> "PAIRING LOAD";
+            case "CLIENTINFO" -> "CLIENT INFO";
+            case "?" -> "HELP";
+            default -> raw;
+        };
     }
 
     /** Short command list, reprinted under the previous result. */
@@ -318,30 +362,33 @@ public final class UserApplication {
         ConsoleStyle.menuTitle("COMMANDS");
         ConsoleStyle.menuRow("INIT", "LAB | PROD");
         ConsoleStyle.menuRow("STANDALONE", "CSR EXPORT | INSERT SIGNED CSR");
-        ConsoleStyle.menuRow("", "PAIRING LOAD | OWNER | REPLACE");
+        ConsoleStyle.menuRow("", "PAIRING EXPORT | PAIRING LOAD | OWNER | REPLACE");
         ConsoleStyle.menuRow("USAGE", "ENCRYPT | DECRYPT | STATUS");
         ConsoleStyle.menuRow("PEERS", "PEER ADD | REMOVE | LIST | CARD");
         ConsoleStyle.menuRow("TROPIC", "PING | INFO | PUB | KEM PUB");
-        ConsoleStyle.menuRow("", "OTP STATUS");
+        ConsoleStyle.menuRow("", "TROPIC OTP STATUS");
         ConsoleStyle.menuRow("CHIP", "CLIENT INFO | CLIENT CSR | HELP");
         ConsoleStyle.menuRow("QUIT", "quit | q | exit");
         ConsoleStyle.rule();
         ConsoleStyle.prompt("APP> ");
     }
 
-    /** Versioned command reference. {@code HELP} prints this instead of the chip listing. */
     private static void printCommandHelp() {
         AppLogging.terminalOut().println();
         ConsoleStyle.menuTitle("command interface v" + ConsoleStyle.COMMAND_INTERFACE_VERSION);
         AppLogging.terminalOut().println();
         ConsoleStyle.section("INIT");
         ConsoleStyle.helpItem("INIT LAB", "full enroll; local CA signs and installs the cert; never pairs");
-        ConsoleStyle.helpItem("INIT PROD", "no local sign; optional pairing (may burn factory SH0)");
+        ConsoleStyle.helpItem("INIT PROD",
+                "no local sign; optional pairing (may burn factory SH0); if pairing-key.hex is present, INIT PROD can reuse it after an MCU erase; PAIRING EXPORT is required before a reflash");
         AppLogging.terminalOut().println();
         ConsoleStyle.section("STANDALONE");
         ConsoleStyle.helpItem("CSR EXPORT", "write client-csr.hex only; does not sign or install");
         ConsoleStyle.helpItem("INSERT SIGNED CSR", "install the signed device cert");
-        ConsoleStyle.helpItem("PAIRING LOAD", "restore pairing-key.hex after a reflash (run OWNER first)");
+        ConsoleStyle.helpItem("PAIRING EXPORT",
+                "write a password-wrapped pairing blob; required before a reflash or L3 pairing is lost");
+        ConsoleStyle.helpItem("PAIRING LOAD",
+                "restore L3 only from the pairing blob (run OWNER first); does not wipe Tropic; deletes the file only on success");
         ConsoleStyle.helpItem("OWNER", "enroll this app as owner");
         ConsoleStyle.helpItem("REPLACE", "change the owner password");
         AppLogging.terminalOut().println();
@@ -372,7 +419,7 @@ public final class UserApplication {
         ConsoleStyle.helpItem("quit, q, exit", "leave");
         AppLogging.terminalOut().println();
         ConsoleStyle.note("Other lines are sent to the chip.");
-        ConsoleStyle.note("PROVISION, ENCRYPT, DECRYPT, and MANAGE are refused here; they arm TLS.");
+        ConsoleStyle.note("Raw PROVISION, ENCRYPT, DECRYPT, and MANAGE device commands are not passed through; they arm TLS.");
     }
 
     private static boolean isInsertSignedCsr(String raw) {
@@ -381,6 +428,14 @@ public final class UserApplication {
         }
         String cmd = raw.strip().replaceAll("\\s+", " ");
         return cmd.equals("INSERT SIGNED CSR") || cmd.equals("INSERTSIGNEDCSR");
+    }
+
+    private static boolean isPairingExport(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String cmd = raw.strip().replaceAll("\\s+", " ");
+        return cmd.equals("PAIRING EXPORT") || cmd.equals("PAIRINGEXPORT");
     }
 
     private static boolean isPairingLoad(String raw) {
