@@ -88,6 +88,9 @@ class SoftwareTlsTwoNodeTest {
         SSLContext node2 = SoftwareTls.createContextFromPem(pki.leafPem("sae-2"), pki.keyPem("sae-2"), pki.rootPem);
         Exchange ex = echo(node1, node2, SoftwareTls.TlsProfile.CLASSICAL, "x");
         assertEquals("TLSv1.3", ex.protocol);
+        assertEquals("TLS_AES_256_GCM_SHA384", ex.cipherSuite);
+        assertEquals("ML-DSA-65", ex.serverSeenKeyAlgorithm);
+        assertEquals("ML-DSA-65", ex.clientSeenKeyAlgorithm);
     }
 
     @Test
@@ -171,8 +174,6 @@ class SoftwareTlsTwoNodeTest {
         leaf.verify(root.getPublicKey(), BouncyCastleProvider.PROVIDER_NAME);
     }
 
-    // ---------------------------------------------------------------- helpers
-
     @Test
     void handshakeFailsWhenThePeerAcceptsAndSendsNothing(@TempDir Path dir) throws Exception {
         Pki pki = Pki.create(dir);
@@ -200,6 +201,8 @@ class SoftwareTlsTwoNodeTest {
         }
     }
 
+    // ---------------------------------------------------------------- helpers
+
     private static boolean causedByTimeout(Throwable ex) {
         for (Throwable current = ex; current != null; current = current.getCause()) {
             if (current instanceof SocketTimeoutException) {
@@ -209,21 +212,21 @@ class SoftwareTlsTwoNodeTest {
         return false;
     }
 
-    private record Exchange(String protocol, String serverSawPeer, String clientSawPeer, String reply) {
+    private record Exchange(String protocol, String cipherSuite, String serverSeenKeyAlgorithm,
+                            String clientSeenKeyAlgorithm, String serverSawPeer, String clientSawPeer, String reply) {
     }
 
     private static Exchange echo(SSLContext serverCtx, SSLContext clientCtx, SoftwareTls.TlsProfile clientProfile,
                                  String message) throws Exception {
         try (SSLServerSocket server = SoftwareTls.createServerSocket(
                 0, serverCtx, SoftwareTls.TlsProfile.PURE_PQC, true, InetAddress.getLoopbackAddress())) {
-            CompletableFuture<String> serverPeer = CompletableFuture.supplyAsync(() -> {
+            CompletableFuture<X509Certificate> serverPeer = CompletableFuture.supplyAsync(() -> {
                 try (SSLSocket s = (SSLSocket) server.accept()) {
                     DataInputStream in = new DataInputStream(s.getInputStream());
                     String got = in.readUTF();
                     new DataOutputStream(s.getOutputStream()).writeUTF("echo:" + got);
                     s.getOutputStream().flush();
-                    return ((X509Certificate) s.getSession().getPeerCertificates()[0])
-                            .getSubjectX500Principal().getName();
+                    return (X509Certificate) s.getSession().getPeerCertificates()[0];
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
@@ -233,10 +236,12 @@ class SoftwareTlsTwoNodeTest {
                 new DataOutputStream(client.getOutputStream()).writeUTF(message);
                 client.getOutputStream().flush();
                 String reply = new DataInputStream(client.getInputStream()).readUTF();
-                String clientPeer = ((X509Certificate) client.getSession().getPeerCertificates()[0])
-                        .getSubjectX500Principal().getName();
-                return new Exchange(client.getSession().getProtocol(), serverPeer.get(30, TimeUnit.SECONDS),
-                        clientPeer, reply);
+                X509Certificate clientPeer = (X509Certificate) client.getSession().getPeerCertificates()[0];
+                X509Certificate serverPeerCert = serverPeer.get(30, TimeUnit.SECONDS);
+                return new Exchange(client.getSession().getProtocol(), client.getSession().getCipherSuite(),
+                        clientPeer.getPublicKey().getAlgorithm(), serverPeerCert.getPublicKey().getAlgorithm(),
+                        serverPeerCert.getSubjectX500Principal().getName(),
+                        clientPeer.getSubjectX500Principal().getName(), reply);
             }
         }
     }

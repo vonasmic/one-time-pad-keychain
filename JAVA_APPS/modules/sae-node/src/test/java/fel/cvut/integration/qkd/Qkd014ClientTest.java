@@ -165,7 +165,7 @@ class Qkd014ClientTest {
     }
 
     @Test
-    void oversizeUnbatchedRequestSurfacesKmeError() throws Exception {
+    void singleKeyDecryptionRequestSurfacesKmeError() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         serveStatus("sae-1", 8);
         server.createContext("/api/v1/keys/sae-1/dec_keys", exchange -> {
@@ -257,7 +257,7 @@ class Qkd014ClientTest {
     private Qkd014Client client() throws Exception {
         SSLContext ssl = SSLContext.getInstance("TLS");
         ssl.init(null, null, null);
-        return new Qkd014Client(
+        return Qkd014Client.allowingPlainHttpForTests(
                 "http://127.0.0.1:" + server.getAddress().getPort(),
                 ssl,
                 SoftwareTls.TlsProfile.CLASSICAL

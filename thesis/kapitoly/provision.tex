@@ -1,0 +1,26 @@
+\chapter{Provision}
+\label{chap:provision}
+
+\texttt{PROVISION} fills the token from \ac{QKD}. The token opens TLS only when it already has an owner, a device certificate and key, the SAE CA, and an ML-KEM key, and only when its clock is synchronized. After the mutual handshake it sends an uplink bound to the TLS exporter. In parallel it erases its QKD slots and then signals that the wipe has finished. Figure~\ref{fig:provision} is the decision tree of the kiosk node from that point.
+
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\textwidth]{img/provision_flow.pdf}
+    \caption{Decision tree of \texttt{PROVISION} at the quantum kiosk.}
+    \label{fig:provision}
+\end{figure}
+
+The operator selects the peer kiosk and the peer device. The node looks up its row for that pair. With no row, the operator may generate new keys. A row that this kiosk holds for a share issued by the selected peer is a stored share waiting for this token. Any other row is shown to the operator, who keeps it or deletes it.
+
+Every operation on a pair locks both kiosks in the order of their certificate SPKI pins, lower first. A refusal releases the first lock and ends the attempt; nobody waits. Writes and deletes are fenced by the live lease of the authenticated caller. A lost lease aborts the operation. Section~\ref{sec:impl-provision} gives the lease and database implementation.
+
+For a new share the origin, holding both leases, rechecks both rows and fetches key identifiers and pads from its KME. The peer first resolves those identifiers at its KME and stores its sealed available row under the caller\textquotesingle s lease. Only then does the origin send the downlink to its USB token. After \texttt{SE\_OK}, it writes its own available row with the same lease token. Success is reported only after that commit. A failed peer insert sends nothing to the USB token. Transfer or commit failure triggers lease-scoped peer cleanup; a USB token that accepted pads may still lack a completed share, and it is up to the operator to check for the share-complete message.
+
+The peer token receives its material later. Under both leases the peer kiosk checks that its row still carries the token shown to the operator and reads the origin row. Delivery proceeds only when both rows are available, carry the same token and issuer, and name each other. The peer kiosk deletes the origin row, then its own row, both by token, and only then sends the downlink. A share that fails this check is deleted without delivery, the remote row first.
+
+An operator delete locks both kiosks, re-reads the shown row, and deletes the counterpart first and the shown row last. Each delete succeeds only when the row still carries the token the operator saw. Otherwise nothing is deleted and the operator is asked again. Every RMI call runs over mutual TLS with a pinned peer public key. The caller's identity is the SPKI pin of its certificate. Lease calls and the insert and delete operations act only on a lease that caller holds.
+
+\section{Consistency of provision}
+The protocol is modeled in TLA+ as \texttt{SaeProvision.tla}. The model covers several kiosks, concurrent refill attempts, operator deletes, and faults: a lost reply, a stall that stops renewing a lease, an abort of the key fetch, a renewal that finds a different token, and a crash that drops the in-memory leases while the database rows survive. Time is abstract. Pad bytes, the PIN, and TLS are not in the model.
+
+TLC completes all six base configurations without an invariant violation or deadlock (see appendix \ref{app:provision}). The two operator-delete race configurations check the safety properties only; the other four also check that every attempt finishes. The checked properties cover mutual exclusion, consistent success, peer-before-origin storage, matching material, one-time delivery and confirmed remote-first deletion. The mutation checks test the effect of removing each guard. The model source, configuration files and current checker results are in Appendix~\ref{app:provision}.

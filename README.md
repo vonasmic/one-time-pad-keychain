@@ -47,6 +47,8 @@ Host model (no board): [`stm32u535-trustzone-usb/host/README.md`](stm32u535-trus
 
 The device enumerates as USB CDC ACM. Arm TLS with `PROVISION` (SAE) / `ENCRYPT` / `DECRYPT` / `MANAGE <unix>` (USER) — PIN and payloads ride inside TLS after the handshake. `HELP` lists console names.
 
+After production pairing, the pairing private key stays in the token. Before any MCU erase or reflash you must run UserApp `PAIRING EXPORT`. Without that export, L3 pairing is lost. After the erase, UserApp `INIT PROD` can reuse `pairing-key.hex` and finish enrollment. Standalone `PAIRING LOAD` restores L3 only.
+
 ## Java applications
 
 **USER** = [`UserApp`](JAVA_APPS/modules/user-app/README.md). **SAE** = [`SaeNode`](JAVA_APPS/modules/sae-node/README.md). They are different processes; only one may open CDC. Operator SELECT / CONFIRM / NOTIFY is SaeNode stdin.

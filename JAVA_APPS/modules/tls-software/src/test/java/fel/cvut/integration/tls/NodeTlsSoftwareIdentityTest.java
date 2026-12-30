@@ -107,13 +107,13 @@ class NodeTlsSoftwareIdentityTest {
     }
 
     @Test
-    void reproducesOriginalAlertWithUnvalidatedMlDsa44Server(@TempDir Path tmp) throws Exception {
-        Fixture old = Fixture.write(Files.createDirectory(tmp.resolve("old")),
+    void handshakeRejectsMlDsa44ServerWithoutCipherSuiteMatch(@TempDir Path tmp) throws Exception {
+        Fixture mlDsa44 = Fixture.write(Files.createDirectory(tmp.resolve("mldsa44")),
                 MLDSAParameterSpec.ml_dsa_44, MLDSAParameterSpec.ml_dsa_44);
         Fixture current = Fixture.write(Files.createDirectory(tmp.resolve("current")));
-        SSLContext oldContext = unvalidatedContext(old);
+        SSLContext mlDsa44Context = unvalidatedContext(mlDsa44);
         SSLContext currentContext = unvalidatedContext(current);
-        try (SSLServerSocket server = SoftwareTls.createServerSocket(0, oldContext,
+        try (SSLServerSocket server = SoftwareTls.createServerSocket(0, mlDsa44Context,
                 SoftwareTls.TlsProfile.PURE_PQC, false, InetAddress.getLoopbackAddress())) {
             AtomicReference<Throwable> serverFailure = new AtomicReference<>();
             Thread acceptor = Thread.ofVirtual().start(() -> {
@@ -138,7 +138,7 @@ class NodeTlsSoftwareIdentityTest {
         }
     }
 
-    /** Reproduce the old loader without bypassing production validation. Test fixtures only. */
+    /** Bypasses the ML-DSA-65 check for ML-DSA-44 test servers. */
     private static SSLContext unvalidatedContext(Fixture fx) throws Exception {
         KeyStore identity = TlsStores.loadPkcs12(fx.p12, PASSWORD);
         var kmf = javax.net.ssl.KeyManagerFactory.getInstance("PKIX", "BCJSSE");

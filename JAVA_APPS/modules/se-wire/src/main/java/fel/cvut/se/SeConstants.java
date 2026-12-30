@@ -19,10 +19,6 @@ public final class SeConstants {
     public static final byte DECRYPT_HALF_PEER = 1;
 
     public static final int EXPORTER_LEN = 32;
-    /** RFC 9266 name for {@link org.bouncycastle.jsse.BCSSLConnection#getChannelBinding}. */
-    public static final String CHANNEL_BINDING = "tls-exporter";
-    /** HKDF label used by wolfSSL / BC for {@link #CHANNEL_BINDING}. */
-    public static final String EXPORTER_LABEL = "EXPORTER-Channel-Binding";
 
     public static final int SESSION_SIG_LEN = 64;
     public static final int ECC_PUB_LEN = 64;
@@ -62,7 +58,9 @@ public final class SeConstants {
     /** MANAGE body cap ({@code SE_MANAGE_BODY_MAX}): u16le + device cert DER. */
     public static final int MANAGE_BODY_MAX = 2 + CREDS_DER_MAX;
     /** MANAGE reply ASCII detail ({@code SE_MANAGE_MSG_MAX}). */
-    public static final int MANAGE_MSG_MAX = 160;
+    public static final int MANAGE_MSG_MAX = 224;
+    /** PAIRING EXPORT blob: ver, salt, nonce, slot||priv||pub, tag. */
+    public static final int PAIRING_WRAP_BLOB_LEN = 1 + 16 + 12 + 65 + 16;
     /** Host X25519 pairing key half ({@code SE_NV_PAIRING_KEY_LEN}). */
     public static final int PAIRING_KEY_LEN = 32;
     /** Raw ML-DSA-65 public key (CLIENT CSR / owner SPKI). */

@@ -87,7 +87,7 @@ public class Qkd014Demo {
             return fromEnv.trim();
         }
         throw new IllegalStateException(
-                "Set qkd.baseUrl or QKD_BASE_URL (see .env.example and certs/qkd/README.md)."
+                "Set qkd.baseUrl or QKD_BASE_URL (see env/example/.env.example and certs/qkd/README.md)."
         );
     }
 }

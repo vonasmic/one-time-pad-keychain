@@ -29,16 +29,3 @@ source_env() {
   source <(tr -d '\r' < "$file")
   set +a
 }
-
-env_get() {
-  local file="$1" key="$2" default="${3:-}"
-  local value
-  value="$(tr -d '\r' < "$file" | awk -F= -v k="$key" '
-    $1 == k { sub(/^[^=]+=/, ""); print; exit }
-  ')"
-  if [[ -n "$value" ]]; then
-    printf '%s\n' "$value"
-  else
-    printf '%s\n' "$default"
-  fi
-}

@@ -1,0 +1,61 @@
+<mxfile host="drawio" version="24.0.0">
+  <diagram id="pad" name="One pad">
+    <mxGraphModel dx="1200" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1000" pageHeight="420" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="frame" value="One pad: R-MEM slot s = 3 + i (pad index i = 0..506), written once by the SAE, erased after use" style="swimlane;whiteSpace=wrap;html=1;fontStyle=1;startSize=26;rounded=1;arcSize=2;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="10" y="10" width="960" height="450" as="geometry"/>
+        </mxCell>
+        <mxCell id="o0" value="0" style="text;html=1;align=left;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="36" width="40" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="o1" value="1" style="text;html=1;align=left;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
+          <mxGeometry x="110" y="36" width="40" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="o13" value="13" style="text;html=1;align=left;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
+          <mxGeometry x="260" y="36" width="40" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="o13p" value="13 + P" style="text;html=1;align=left;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
+          <mxGeometry x="720" y="36" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="o29p" value="29 + P" style="text;html=1;align=right;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
+          <mxGeometry x="880" y="36" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="ver" value="&lt;b&gt;Version&lt;/b&gt;&lt;br&gt;1 B&lt;br&gt;0x01" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="58" width="90" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="nonce" value="&lt;b&gt;Nonce&lt;/b&gt;&lt;br&gt;12 B&lt;br&gt;random per pad (SAE)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="110" y="58" width="150" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="ct" value="&lt;b&gt;Ciphertext&lt;/b&gt;&lt;br&gt;P B = pad length of the fill&lt;br&gt;AES-256-GCM of P bytes of QKD key material" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="260" y="58" width="460" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="tag" value="&lt;b&gt;GCM tag&lt;/b&gt;&lt;br&gt;16 B" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="720" y="58" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="total" value="Slot image = P + 29 B, at most the slot capacity: 444 B (P &amp;le; 415 B, chip FW 1.x) or 475 B (P &amp;le; 446 B, chip FW 2.x)" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="144" width="920" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="sep" value="&lt;b&gt;Not stored in the slot&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="176" width="300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="key" value="&lt;b&gt;Pad key K&lt;sub&gt;i&lt;/sub&gt;&lt;/b&gt; (32 B)&lt;br&gt;HKDF-SHA384(ss, no salt, info)&lt;br&gt;ss: 32 B ML-KEM-768 shared secret of the fill" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="204" width="220" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="info" value="&lt;b&gt;HKDF info&lt;/b&gt; (55 B)&lt;br&gt;&quot;SE_tropic_qkd_slot_v3&quot; (21 B)&lt;br&gt;|| fill_id (32 B) || i (u16 LE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="255" y="204" width="220" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="aad" value="&lt;b&gt;GCM additional data&lt;/b&gt; (2 B)&lt;br&gt;pad index i (u16 LE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="490" y="204" width="210" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="src" value="&lt;b&gt;Sources&lt;/b&gt;&lt;br&gt;ss: ML-KEM ciphertext in slots 0&amp;ndash;2, seed in slot 510 (PIN)&lt;br&gt;fill_id, P, cursors: MCU NV page 22" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1" parent="frame">
+          <mxGeometry x="715" y="204" width="225" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="life" value="&lt;b&gt;Life of one pad:&lt;/b&gt; PROVISION writes the image unchanged into an erased slot at the end cursor of its half &amp;rarr; ENCRYPT/DECRYPT reads it once, checks the tag and decrypts it in Secure RAM &amp;rarr; the cursor advances &amp;rarr; the slot is erased &amp;rarr; the pad is XORed with the message and wiped." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;fontSize=14;align=left;spacingLeft=8;" vertex="1" parent="frame">
+          <mxGeometry x="20" y="330" width="920" height="100" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

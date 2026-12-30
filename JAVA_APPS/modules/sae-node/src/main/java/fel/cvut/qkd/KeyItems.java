@@ -98,10 +98,6 @@ public final class KeyItems {
         if (!byId.isEmpty()) {
             throw badDecKeys("dec_keys response contained unexpected key_ID: " + byId.keySet().iterator().next());
         }
-        if (returned.size() != requestedIds.size() || ordered.size() != requestedIds.size()) {
-            throw badDecKeys("dec_keys response key count " + returned.size()
-                    + " does not match requested count " + requestedIds.size());
-        }
         return List.copyOf(ordered);
     }
 

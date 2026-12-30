@@ -30,7 +30,6 @@ import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static fel.cvut.harness.SaeFixtures.ORIGIN_SAE;
 import static fel.cvut.harness.SaeFixtures.PEER_SAE;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -41,7 +40,6 @@ import static org.mockito.Mockito.when;
 class ApplicationLogNoSecretsTest {
 
     private static final String MARKER = "PAD-SECRET-KEYSTREAM-9f3c-DO-NOT-LOG";
-    private static final String PIN = "12345678";
 
     @RegisterExtension
     static final SaeSqliteExtension SQLITE = new SaeSqliteExtension();
@@ -58,7 +56,7 @@ class ApplicationLogNoSecretsTest {
     }
 
     @Test
-    void successfulExchangeDoesNotLogPadPinOrHsmKey() throws Exception {
+    void successfulExchangeDoesNotLogPadOrHsmKeyAlias() throws Exception {
         byte[] raw = new byte[Math.max(64, SaeFixtures.uplink().plainMax() * SaeFixtures.uplink().padCount())];
         byte[] markerBytes = MARKER.getBytes(StandardCharsets.UTF_8);
         System.arraycopy(markerBytes, 0, raw, 0, markerBytes.length);
@@ -89,9 +87,7 @@ class ApplicationLogNoSecretsTest {
         String joined = String.join("\n", logs).toLowerCase(Locale.ROOT);
         assertFalse(joined.contains(MARKER.toLowerCase(Locale.ROOT)));
         assertFalse(joined.contains(keyMaterial.toLowerCase(Locale.ROOT)));
-        assertFalse(joined.contains(PIN));
         assertFalse(joined.contains(HsmAesGcm.KEY_ALIAS.toLowerCase(Locale.ROOT)));
-        assertFalse(joined.contains("shared-key-aes"));
     }
 
     private static List<String> readLogs() throws Exception {

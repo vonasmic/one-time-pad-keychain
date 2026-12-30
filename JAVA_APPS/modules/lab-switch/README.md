@@ -61,5 +61,3 @@ Unknown fields are ignored.
 
 Each `se_host` publishes its own PTY; under a given owner both matching Java
 processes open CDC at once (different paths).
-
-Delete this source tree (`modules/lab-switch/`) and drop `scripts/lab-run.py` to remove the helper.

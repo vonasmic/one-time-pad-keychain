@@ -46,17 +46,4 @@ public final class AsCaller {
     public static <T> T call(String callerSaeId, Callable<T> action) throws Exception {
         return RmiCallerContext.callAs(callerSaeId, action);
     }
-
-    /** Void variant for statements. */
-    public static void run(String callerSaeId, ThrowingRunnable action) throws Exception {
-        RmiCallerContext.callAs(callerSaeId, () -> {
-            action.run();
-            return null;
-        });
-    }
-
-    @FunctionalInterface
-    public interface ThrowingRunnable {
-        void run() throws Exception;
-    }
 }

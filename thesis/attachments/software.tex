@@ -1,0 +1,96 @@
+\clearpage
+\chapter{Software and third-party projects}
+\label{app:software}
+
+\noindent
+This appendix is the list of software and third-party projects referred to by the declaration. Literature cited in the thesis is the bibliography. Versions are the ones in the implementation. A version is given only where the tree or the project file records it.
+\subsubsection{Source code}
+\label{sec:sw-source}
+
+The implementation submitted with this thesis is the source archive
+uploaded in KOS as an electronic attachment. It is the tree this
+thesis describes, without build output, private keys, or the
+proprietary Utimaco SDKs. A public copy is at \url{https://github.com/vonasmic/one-time-pad-keychain}.
+\FloatBarrier
+\section{Preparation of the text}
+\label{sec:sw-text}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.28\textwidth}p{0.16\textwidth}p{0.46\textwidth}@{}}
+    \toprule
+    software & version & use \\
+    \midrule
+    Cursor, with a large language model & 3.31.11 & draft and edit text and source code, and review structure; generated text was checked against the sources and the measurements, and generated code was tested \\
+    Overleaf & --- & the thesis text \\
+    diagrams.net & --- & figures in \texttt{diagrams/} \\
+    Git & --- & version control of the implementation \\
+    \bottomrule
+  \end{tabular}
+  \caption{Software used to prepare the thesis.}
+  \label{tab:sw-text}
+\end{table}
+\FloatBarrier
+\section{Build, run, and check}
+\label{sec:sw-build}
+\begin{table}[!htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.26\textwidth}p{0.18\textwidth}p{0.42\textwidth}@{}}
+    \toprule
+    software & version & use \\
+    \midrule
+    STM32CubeMX & 6.18.1 & pin, clock, and TrustZone configuration; firmware pack STM32Cube FW\_U5 V1.9.0 \\
+    STM32CubeIDE & 1.19.0 & build and debug of the Secure and NonSecure images; Arm GNU toolchain \texttt{arm-none-eabi-} shipped with the IDE \\
+    STM32CubeProgrammer & 2.22 & flashing the board \\
+    CMake & 3.21 or newer & host model (\texttt{se\_host}) \\
+    GCC, Make, Bash, tmux & --- & host build and the lab stack \\
+    Python & 3 & \texttt{scripts/lab-run.py}, \texttt{scripts/rmi-pins.py} \\
+    Java Development Kit & 21 & \texttt{JAVA\_APPS} \\
+    Apache Maven & 3.8.7 & build and run of the Java modules \\
+    JUnit Jupiter & 5.11.4 & unit and integration tests \\
+    Mockito & 5.14.2 & unit tests \\
+    Flyway & 12.8.1 & test migrations \\
+    JaCoCo & 0.8.12 & coverage \\
+    TLA+ tools (TLC) & --- & model checking of \texttt{attachments/SaeProvision.tla} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Software used to build, run, and check the system.}
+  \label{tab:sw-build}
+\end{table}
+\FloatBarrier
+\section{Software linked or called by the system}
+\label{sec:sw-runtime}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.30\textwidth}p{0.14\textwidth}p{0.22\textwidth}p{0.18\textwidth}@{}}
+    \toprule
+    software & version & where & license \\
+    \midrule
+    wolfSSL & 5.9.4 & Secure image and \texttt{se\_host}; I-CUBE-wolfSSL 5.9.4 & GPLv3 or later, or a commercial wolfSSL license \\
+    STM32U5 HAL & FW\_U5 V1.9.0 & both images & BSD-3-Clause \\
+    CMSIS & FW\_U5 V1.9.0 & both images & Apache-2.0 \\
+    Azure RTOS USBX & 6.4.0 & NonSecure image & Microsoft Azure RTOS \\
+    libtropic & 4.1.0 & Secure image; firmware-update data in that release is application 2.1.0 and SPECT 1.3.0 & Clear BSD \\
+    nanopb & 0.4.9.1 & vendored in libtropic & zlib-style \\
+    Bouncy Castle (\texttt{bcprov}, \texttt{bctls}, \texttt{bcpkix}, \texttt{bcutil}) & 1.84 & Java runtime & MIT \\
+    Jackson Databind & 2.21.3 & Java runtime; pulls \texttt{jackson-core} and \texttt{jackson-annotations} & Apache-2.0 \\
+    sqlite-jdbc & 3.49.1.0 & SAE node database; embedded SQLite is in the public domain & Apache-2.0 \\
+    HikariCP & 7.0.2 & Java runtime & Apache-2.0 \\
+    SLF4J JDK~14 binding & 2.0.17 & Java runtime & MIT \\
+    jSerialComm & 2.11.0 & USB serial & Apache-2.0 \\
+    Utimaco SecurityServer JCE, Quantum Protect, HSM simulator & the SDKs placed under \texttt{ultimaco/} and \texttt{JAVA\_APPS/vendor/} & lab HSM; not in the repository & proprietary \\
+    QuKayDee &production main:49259ba 2026-10-18--17-23-31--utc & simulated QKD network and KME & provider terms \\
+    \bottomrule
+  \end{tabular}
+  \caption{Third-party software linked or called by the system.}
+  \label{tab:sw-runtime}
+\end{table}
+\FloatBarrier
+\section{Third-party project}
+\label{sec:sw-projects}
+
+The certificate scripts in \texttt{QKD/qukaydee-generate-client-certificates/} are the MIT-licensed project by Bruno Rijsman. They produce the client certificates used with QuKayDee. They are not part of the original work of this thesis.

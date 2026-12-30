@@ -50,9 +50,9 @@ public final class SecureLv {
         Envelope envelope = new Envelope(version, items);
         ByteArrayOutputStream out = new ByteArrayOutputStream(estimateSize(envelope));
         out.write(envelope.version() & 0xFF);
-        writeU16(out, envelope.items().size());
+        out.writeBytes(SeBytes.u16Le(envelope.items().size()));
         for (byte[] item : envelope.items()) {
-            writeU16(out, item.length);
+            out.writeBytes(SeBytes.u16Le(item.length));
             out.writeBytes(item);
         }
         return out.toByteArray();
@@ -64,12 +64,12 @@ public final class SecureLv {
      */
     public static Envelope readFrom(InputStream in) throws IOException {
         Objects.requireNonNull(in, "in must not be null");
-        int version = readFullyOne(in);
-        int count = readU16(in);
+        int version = SeBytes.readFullyOne(in);
+        int count = SeBytes.readU16Le(in);
         List<byte[]> items = new ArrayList<>(count);
         long payloadBytes = 0L;
         for (int i = 0; i < count; i++) {
-            int len = readU16(in);
+            int len = SeBytes.readU16Le(in);
             payloadBytes += len;
             if (payloadBytes > MAX_ITEM_BYTES) {
                 throw new IOException("LV payload exceeds " + MAX_ITEM_BYTES + " bytes");
@@ -92,25 +92,6 @@ public final class SecureLv {
             size += 2 + item.length;
         }
         return size;
-    }
-
-    private static void writeU16(ByteArrayOutputStream out, int value) {
-        out.write(value & 0xFF);
-        out.write((value >>> 8) & 0xFF);
-    }
-
-    private static int readU16(InputStream in) throws IOException {
-        int lo = readFullyOne(in);
-        int hi = readFullyOne(in);
-        return lo | (hi << 8);
-    }
-
-    private static int readFullyOne(InputStream in) throws IOException {
-        int b = in.read();
-        if (b < 0) {
-            throw new EOFException("Unexpected end of LV stream");
-        }
-        return b;
     }
 
     private static void readFully(InputStream in, byte[] dest) throws IOException {

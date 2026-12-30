@@ -52,17 +52,14 @@ public final class PeerRecordSyncHarness {
         when(rmi.connectBySaeId(PEER_SAE)).thenReturn(peer);
     }
 
-    /** Builds a harness wired to the given SQLite extension. */
     public static PeerRecordSyncHarness open(SaeSqliteExtension sqlite) throws Exception {
         return new PeerRecordSyncHarness(sqlite);
     }
 
-    /** Creates a PeerRecordSync for the origin map using this harness's RMI and QKD. */
     public PeerRecordSync sync() {
         return new PeerRecordSync(SaeFixtures.originRef(), originMap, rmi, qkd);
     }
 
-    /** Origin ClientRecord for the standard HASH_1/HASH_2 pair. */
     public static ClientRecord originRecord() {
         return SaeFixtures.record(HASH_1, HASH_2, PEER_SAE, List.of("key-1"));
     }

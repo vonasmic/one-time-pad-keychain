@@ -1,0 +1,660 @@
+\chapter{Security analysis}
+\label{chap:security}\label{app:security}
+This chapter assesses the implemented system described in Chapter~\ref{chap:implementation}. The SE must keep stored pads confidential and enforce one-time use. Pad use requires the owner key and the PIN. The SAE must authenticate its peers, agree on one share and protect the material it holds. The home computer and the KME remain trusted endpoints.
+
+The analysis separates classical and post-quantum attackers. It gives the trust assumptions, the threat model, the implemented controls and the residual findings. The production configuration uses a real HSM, RDP~2 with \code{BOOT_LOCK=1}, and a private Ethernet KME link with mutual TLS. QuKayDee and the HSM simulator are lab-only. Ciphertexts need an external authenticated channel because OTP provides no integrity. Source evidence for the findings and controls is collected in Appendix~\ref{app:security-evidence}.
+
+\begingroup
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{4pt}
+\section{Findings overview}
+\begin{longtable}{L{1.0cm}L{6.4cm}L{1.9cm}L{1.3cm}L{1.3cm}L{1.6cm}}
+\caption{Findings overview, sorted by severity. CVSS scores are computed from the vectors in Section~\ref{sec:findings} with the FIRST equations (Python \texttt{cvss} package). Severity is rated in the deployment context of Section~\ref{sec:context}. Implemented controls are listed in Section~\ref{sec:controls}.}\label{tab:sec-summary}\\
+\toprule ID & Title & Severity & CVSS 3.1 & CVSS 4.0 & STRIDE\\ \midrule\endfirsthead
+\toprule ID & Title & Severity & CVSS 3.1 & CVSS 4.0 & STRIDE\\ \midrule\endhead
+\hyperref[f:F-01]{F-01} & SPI eavesdropping during \code{INIT} recovers the ML-KEM seed under the public SH0 key & \sev{High} & 5.3 & 6.7 & I\\
+\hyperref[f:F-02]{F-02} & Forged ciphertext burns the decrypt pads (DoS); the plaintext is malleable & \sev{Medium} & 7.1 & 7.0 & D, T\\
+\hyperref[f:F-03]{F-03} & \code{CREDS SAE} replaces the PROVISION trust anchor with the owner key only & \sev{Medium} (accepted) & 5.7 & 6.9 & S, T, E\\
+\hyperref[f:F-04]{F-04} & SAE--KME hop uses classical TLS while carrying pad plaintext & \sev{Medium} (model B) & 6.1 & 6.0 & I\\
+\hyperref[f:F-05]{F-05} & TROPIC01 L3 session is X25519 only; a recorded \code{PAIRING} gives model~B L3 access to TROPIC01 & \sev{Medium} (model B) & 5.3 & 4.4 & S, T, I, D\\
+\hyperref[f:F-06]{F-06} & \code{OWNER SET} retry path installs the SAE CA without owner authentication & \sev{Low} (accepted) & 5.7 & 5.3 & S, T\\
+\hyperref[f:F-07]{F-07} & RMI TLS handshake reachable by unauthenticated hosts on the bind address & \sev{Low} & 5.3 & 6.9 & D\\
+\hyperref[f:F-08]{F-08} & RMI \code{deleteRecord} lets a pinned non-party delete a share under its own lease (handover path) & \sev{Low} (accepted) & 4.7 & 5.1 & T, D\\
+\hyperref[f:F-09]{F-09} & SE does not validate the peer chain on ENCRYPT/DECRYPT/MANAGE (pin only; no expiry or revocation) & \sev{Low} (accepted) & 2.7 & 1.0 & S\\
+\hyperref[f:F-10]{F-10} & \code{PAIRING LOAD} restores L3 identity with weaker checks than \code{PAIRING} & \sev{Low} (accepted) & 2.7 & 1.0 & E\\
+\hyperref[f:F-11]{F-11} & Unauthenticated USB console discloses state (enrollment, pad budget, peers) & \sev{Low} (accepted) & 2.4 & 2.4 & I\\
+\hyperref[f:F-12]{F-12} & Plaintext device secrets in flash page 22; HDP not used & \sev{Info} (residual at RDP 2) & 5.7 & 5.3 & I\\
+\hyperref[f:F-13]{F-13} & Factory SH0 (published SDK key) is the L3 key until \code{PAIRING} & \sev{Info} & 3.5 & 1.0 & S, I\\
+\hyperref[f:F-14]{F-14} & PKI hygiene of the lab CA tooling (\code{CertGenerator}) & \sev{Info} (lab-only) & 3.3 & 2.1 & S, E\\
+\hyperref[f:F-15]{F-15} & RMI \code{getRecordMetadata} answers any pinned peer for any pair & \sev{Info} (accepted) & 2.7 & 5.1 & I\\
+\bottomrule
+\end{longtable}
+
+\section{Scope and deployment context}\label{sec:context}
+
+\subsection{Target}
+The target is the SE firmware (Secure and NonSecure images, TrustZone attribution, and the TROPIC01 link), the SAE node with its USB, RMI, QKD, and HSM paths, and UserApp on the home computer. Lab CA tooling is in scope only where it creates the identities used on the bench. Vendored libraries and the HSM client are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}). Host-side stand-ins of the SE and of TROPIC01 are lab tools, not targets. Deployment secrets such as environment files, PKCS\#12 stores, and \code{pairing-key.hex} are operational data, not part of the target. We analyze the main repository commit \texttt{3c7d65c} (19 Dec 2026) and firmware repository commit \texttt{00b0a1e} (11 Dec 2026), each with its working tree. Line numbers in Appendix~\ref{app:security-evidence} refer to these trees.
+
+\subsection{Deployment assumptions}
+\begin{enumerate}
+\item The SAE runs on a dedicated server with a real Utimaco HSM. It does not use the simulator.
+\item The production KME is reached over a private Ethernet cable or segment with mutual TLS. \textbf{QuKayDee} is \textbf{lab-only}.
+\item SAEs are distributed \textbf{worldwide}. The network between them is \textbf{not trusted}.
+\item Production SEs are set to \textbf{RDP level~2} with per-device OEM regression keys provisioned first (Section~\ref{sec:impl-optionbytes}). \code{BOOT_LOCK=1} is mandatory. Hide protection (HDP) is not used. The holder of the OEM keys can regress the level and reflash, and replacing the Secure image erases the device secrets. After pairing, the owner must run \code{PAIRING EXPORT} before that erase, or L3 pairing is lost.
+\item The SE is the stock TS1302 TROPIC01 USB development kit running our firmware. Its board, and with it the MCU--TROPIC01 SPI traces, cannot be changed.
+\item The user notices a failed \code{INIT} or enrollment. This lowers the likelihood of \hyperref[f:F-06]{\fid{F-06}}.
+\item Lab artifacts are not present in production: RDP level~0, \code{BOOT_LOCK=0}, \code{INIT LAB} holding the client-CA private key, the simulator PIN, and the localhost peer table.
+\item The PIN length is 8--16 characters, as enforced by the firmware PIN path (Section~\ref{sec:impl-tropic}).
+\item \code{ENCRYPT}/\code{DECRYPT} happen only on the home computer.
+\item \code{CREDS SAE} stays owner-only by product decision. The consequences are spelled out in \hyperref[f:F-03]{\fid{F-03}}.
+\item Production enrollment runs \code{KEM INIT} before optional \code{PAIRING} (Section~\ref{sec:impl-user}). Until \code{PAIRING}, the L3 session uses the published factory key (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-13]{\fid{F-13}}).
+\end{enumerate}
+
+\subsection{Limitations of the evaluation}\label{sec:limits}
+The evaluation is based on the source code, the build configuration, and the automated tests. It includes no power, EM, or timing measurements, no fault injection, and no fuzzing, so side-channel and fault statements describe exposure, not demonstrated leakage. wolfSSL, Bouncy Castle, libtropic, and the Utimaco provider are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}), and silicon properties are trusted as documented by the vendors (\hyperref[ta:TA-1]{TA-1}). UserApp is covered for its files, prompts, and network listeners. The TROPIC01 bus statements (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-05]{\fid{F-05}}) follow from the L3 key schedule and the enrollment order, not from a bus capture. The firmware does not write the TROPIC01 user configuration, so the factory slot privileges are not evaluated command by command. The CVSS vectors encode the preconditions as stated in each finding.
+
+\section{Methodology}
+
+\subsection{Attacker models}
+\begin{description}[style=nextline]
+\item[Model A: classical attacker with access] This attacker can open USB CDC and act as any USB host. They can cut power, probe the board SPI, and keep a stolen SE indefinitely. They can be a network peer anywhere on the Internet path between SAEs. They can be a local user on the home computer, or someone holding its disk. They can obtain a certificate under one of the CAs if an SAE or a CA host is compromised.
+\item[Model B: post-quantum attacker] Model A, plus the ability to break X25519 and P-256 (Tropic L3, the ECDSA uplink signature in Table~\ref{tab:provision-wire}, factory SH0, the classical KME hop). This attacker cannot break ML-KEM-768, ML-DSA-65, AES-256-GCM, or SHA-384, and cannot bypass PIN plus MAC-and-Destroy by mathematics alone.
+\end{description}
+Every finding specifies which model it requires. An attack that works under model~A is not presented as a post-quantum result.
+
+\subsection{Contexts}
+Findings are qualified as \emph{locked SE} (production: TrustZone on, RDP level~2 with OEM regression keys, \code{BOOT_LOCK=1}, no HDP), \emph{lab SE} (RDP level~0, \code{BOOT_LOCK=0}), \emph{production SAE} (dedicated host, real HSM, untrusted WAN between SAEs), \emph{lab SAE} (localhost, simulator), or \emph{home computer}.
+
+\subsection{Scoring}
+\begin{itemize}
+\item \textbf{CVSS v3.1 and v4.0} base vectors are provided for each finding. They are scored for the production context unless stated otherwise, and computed with the \code{cvss} Python package (FIRST equations) \autocite{CVSS31,CVSS40}. CVSS does not capture deployment controls, such as the operator noticing a failed enrollment. The severity does.
+\item \textbf{STRIDE} classifies the violated property: Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege \autocite{STRIDE}.
+\item \textbf{Severity:}
+  \begin{itemize}
+  \item \emph{Critical}: disclosure of pads, PIN, device secrets, or CA/HSM keys, or a validation bypass that accepts a forged provision.
+  \item \emph{High}: integrity failure of pad distribution, a later command that undoes an enrollment control, or SAE trust that follows a caller-supplied field.
+  \item \emph{Medium}: inconsistent checks, an exposed attack surface, or oracles.
+  \item \emph{Low}: self-limited corruption, availability visible to the operator, or hygiene.
+  \item \emph{Info}: true and accepted, or without direct impact.
+  \end{itemize}
+\item \textbf{Treatment:} Every finding is a residual risk. It is either \emph{accepted} by design, with the reason stated, or covered by an \emph{operational countermeasure} that the operator or the user applies (Section~\ref{sec:countermeasures}).
+\end{itemize}
+
+\subsection{Evaluation approach}
+We evaluate each layer against its security goal: the STM32U535 capabilities and TrustZone split already described in Chapter~\ref{chap:implementation}; the NSC, USB, MANAGE, and \code{OWNER SET} parsers for length and pointer handling; enrollment against every later change of the owner key, the reset password, the SAE CA, the device certificate, the device identity, the pairing key, the peers, the PIN, and the ML-KEM seed; TLS identity per mode; the OTP consume path; SAE provisioning, truststores, RMI, the QKD client, and host secrets; and UserApp files and sockets.
+The properties that hold are collected in Section~\ref{sec:controls} and Appendix~\ref{app:holds}; the residual risks are in Section~\ref{sec:findings}.
+
+\section{Architecture, assets, and trust boundaries}
+
+\subsection{Hardware capabilities (STM32U535)}
+The STM32U535 has TrustZone, a TRNG, and a hardware HASH, and it has no AES, SAES, PKA, or OTFDEC. Symmetric and hash cryptography therefore run in software (Section~\ref{sec:impl-se-tls}). USB is a full-speed device with its own packet memory. Table~\ref{tab:hw} records which of these capabilities the firmware uses. Isolation of Secure memory rests on the TrustZone attribution and its lock until reset (Section~\ref{sec:impl-memory}).
+\begin{longtable}{L{4.2cm}L{2.8cm}L{8.6cm}}
+\caption{Hardware properties and their use.}\label{tab:hw}\\
+\toprule Property & Status & Security use\\ \midrule\endfirsthead
+\toprule Property & Status & Security use\\ \midrule\endhead
+Cortex-M33 with Arm TrustZone & Used & Secure and NonSecure worlds are separated as in Section~\ref{sec:impl-trustzone}.\\
+256~KiB flash, 8~KiB pages & Used & Device state and certificates occupy the pages in Section~\ref{sec:impl-nv}.\\
+Hardware AES, SAES, PKA, OTFDEC & Not on U535 & AES and GCM are software. There is no on-the-fly flash decryption.\\
+Hardware HASH & Present, not used & SHA-2 and SHA-3 run in software.\\
+TRNG & Present, used & The Secure RNG seeds the firmware DRBG.\\
+USB & Full-speed CDC ACM only & No DFU or mass-storage class. The USB peripheral is NonSecure.\\
+GPDMA, LPDMA & Present, not used for USB & A NonSecure DMA channel cannot target Secure memory.\\
+TAMP and backup domain & Used & Internal tampers erase backup SRAM and reset the MCU (\hyperref[c:C-8]{C-8}).\\
+RDP 0/1/2, \code{BOOT_LOCK} & Used (level 2) & Level~2 freezes the option bytes and removes debug. Regression needs the OEM keys and, to level~0, a mass erase.\\
+HDP (hide protection) & Available, not used & Page~22 is not hidden by HDP (\hyperref[f:F-12]{\fid{F-12}}).\\
+TROPIC01 sensors, active shield, PUF, encrypted flash & Vendor property & Documented by the vendor (\hyperref[ta:TA-1]{TA-1}).\\
+\bottomrule
+\end{longtable}
+
+\subsection{Memory map and isolation}
+The implemented memory regions and storage layout are described in Sections~\ref{sec:impl-nv} and~\ref{sec:impl-memory}. Their sizes alone do not establish isolation. One SRAM alias is marked NonSecure in the attribution table, while the Secure linker uses that SRAM. Isolation of that range therefore rests on the memory protection blocks, which are set Secure and then locked together with the peripheral attribution until the next reset.
+
+\subsection{Assets}
+\begin{longtable}{L{3.3cm}L{3.8cm}L{4.4cm}L{4.1cm}}
+\caption{Assets, location, legitimate access, and protecting boundary.}\label{tab:assets}\\
+\toprule Asset & Location & Who may read / write & Boundary\\ \midrule\endfirsthead
+\toprule Asset & Location & Who may read / write & Boundary\\ \midrule\endhead
+OTP pads & TROPIC01 pad slots; the ML-KEM ciphertext sits in the first slots & Written by \code{PROVISION}. Consumed by \code{ENCRYPT}/\code{DECRYPT} with owner key and PIN. & L3, device key, fill identifier, ML-KEM seed, PIN\\
+PIN and PIN result & Typed on the home computer; transient in Secure RAM; attempt state in TROPIC01 & User only & Owner-pinned TLS; M\&D (7 tries)\\
+ML-KEM seed & TROPIC01 seed slot & \code{KEM INIT} (owner and PIN) & PIN; L3 during \code{INIT} (\hyperref[f:F-01]{\fid{F-01}})\\
+Device wrap key, ML-DSA-65 secret, pairing secret & Flash page 22 (Table~\ref{tab:nv-record}) & Secure only & TrustZone, RDP 2\\
+Owner public key & Page 22 (Table~\ref{tab:nv-record}) & First \code{OWNER SET}; then \code{OWNER REPLACE} (reset password), Table~\ref{tab:manage-wire} & Unsigned bootstrap, then MANAGE\\
+SAE CA certificate & Certificate pages & \code{OWNER SET}; \code{CREDS SAE} (owner key), Table~\ref{tab:manage-wire} & MANAGE pinned owner key (\hyperref[f:F-03]{\fid{F-03}})\\
+Device certificate & Certificate pages & \code{INSERT SIGNED CSR} (must match the device key), Table~\ref{tab:manage-wire} & MANAGE\\
+Pad material at SAE & SAE database (Table~\ref{tab:share-row}); process RAM & SAE process & HSM, host OS\\
+Record state & SAE database (Table~\ref{tab:share-row}) & Local operator; RMI peers & RMI mTLS, SPKI pins, per-record authorization (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}; \hyperref[f:F-08]{\fid{F-08}})\\
+Node identity key & Utimaco HSM (ML-DSA-65) & SAE process after HSM login & HSM\\
+CA private keys & CA stores on the CertGenerator host & CA operator & Host, PKCS\#12 password\\
+Owner key & \code{user.p12} on the home computer (password protected) & User & PC, PKCS\#12 password\\
+\bottomrule
+\end{longtable}
+
+\subsection{Trust boundaries}
+\begin{enumerate}[label=\textbf{TB\arabic*}]
+\item \phantomsection\label{tb:TB1}\textbf{USB cable to SE NonSecure.} Any host. ASCII commands are unauthenticated. TLS modes are armed here.
+\item \phantomsection\label{tb:TB2}\textbf{NonSecure to Secure (NSC).} The veneers are the only entry. Pointers are checked.
+\item \phantomsection\label{tb:TB3}\textbf{Secure to TROPIC01 (SPI, L3).} Classical Noise session over the development kit's on-board traces. The key is factory SH0 until \code{PAIRING}. During \code{INIT}, a recording of SPI yields the ML-KEM seed (\hyperref[f:F-01]{\fid{F-01}}). Under model~B the session is open to anyone who recorded \code{PAIRING} (\hyperref[f:F-05]{\fid{F-05}}).
+\item \phantomsection\label{tb:TB4}\textbf{SE to SAE (\code{PROVISION} TLS).} The SAE server chain is checked against the CA in the certificate pages. The device mTLS leaf is checked against the client CA. The uplink (Table~\ref{tab:provision-wire}) is bound to the exporter.
+\item \phantomsection\label{tb:TB5}\textbf{SE to USER (\code{ENCRYPT}/\code{DECRYPT}/\code{MANAGE} TLS).} The peer public key is pinned to the owner key. The PIN travels inside TLS.
+\item \phantomsection\label{tb:TB6}\textbf{SAE to SAE (RMI over TLS, untrusted WAN).} Mutual TLS under the SAE root CA.
+\item \phantomsection\label{tb:TB7}\textbf{SAE to KME (QKD 014, classical TLS).}
+\item \phantomsection\label{tb:TB8}\textbf{SAE to HSM.}
+\end{enumerate}
+
+\subsection{Certificate authorities and truststores (verification)}\label{sec:ca}
+
+The per-mode device checks are in Section~\ref{sec:impl-se-tls}; the Java contexts are in Section~\ref{sec:impl-contexts}. The SE is always the TLS client. PROVISION validates the SAE server chain, while USER sessions accept only the enrolled owner public key. The node's USB, RMI and KME truststores are separate.
+
+\paragraph{Result.} The truststores are \textbf{separate, not merged}. A device certificate cannot authenticate to RMI, and a node certificate cannot act as a device in \code{PROVISION}. Three properties complete the picture:
+\begin{enumerate}[label=(\alph*)]
+\item RMI pins its peers on top of the chain check. An inbound leaf must match a public-key pin in the SAE directory (\code{SAE_NODES_FILE}); that pin identifies the caller. An outbound server leaf must match the pin of the SAE configured for that endpoint (\hyperref[c:C-1]{C-1}).
+\item The same SAE root CA anchors both RMI and the SE's \code{PROVISION} check, so one CA key opens both doors. This is accepted; a production PKI can split the two roles (Section~\ref{sec:mit-ca}).
+\item The relying parties do not check extended key usage, key usage, or the CA flag. Role separation rests on the issuer and, for RMI, on the pins. This is accepted, because the pins already bind every RMI peer to one key. Lab leaves carry no such extensions (\hyperref[f:F-14]{\fid{F-14}}); production certificates come from a production CA (Section~\ref{sec:mit-ca}).
+\end{enumerate}
+\section{Trust assumptions}\label{sec:trust}
+The analysis relies on the following assumptions, which cannot be verified from the source. For each one it states what is trusted without verification, why the trust cannot be checked here, what follows if it is violated, and which matrix rows (Section~\ref{sec:matrix}) and findings it relates to. They are in addition to the deployment assumptions in Section~\ref{sec:context}.
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[TA-1 Hardware vendors]\phantomsection\label{ta:TA-1}
+\begin{itemize}
+\item \textbf{Trusted.} On the STM32U535: RDP level~2 really disables debug and readout and freezes the option bytes, leaving only the OEM regression request under reset; the OEM keys are write-only; TrustZone separates Secure from NonSecure as documented; the TRNG produces full-entropy seeds; and the option-byte SRAM erase on reset and the tamper erase work as documented. On TROPIC01: MAC-and-Destroy enforces the PIN budget against any party without an L3 session (\hyperref[f:F-05]{\fid{F-05}}); R-MEM slots are readable only through an authenticated L3 session; and the tamper and glitch countermeasures work as claimed.
+\item \textbf{Why unverifiable.} These are silicon properties, outside a source-level evaluation (Section~\ref{sec:limits}). The TROPIC01 countermeasures are vendor claims.
+\item \textbf{If violated.} An RDP~2 bypass exposes page~22 in plaintext (\hyperref[f:F-12]{\fid{F-12}}) and turns ``SE only'' into ``SE + owner key'': the device key, pairing key, and pinned owner key become readable. A broken TrustZone lets a malicious NonSecure image act as Secure. An M\&D bypass removes the PIN as a second factor (rows ``SE + owner key'' and ``SE only''; Section~\ref{sec:sca}). A weak TRNG weakens the device TLS and ML-DSA-65 keys. Pad randomness does not depend on it (\hyperref[ta:TA-4]{TA-4}).
+\end{itemize}
+\item[TA-2 Third-party libraries]\phantomsection\label{ta:TA-2}
+\begin{itemize}
+\item \textbf{Trusted.} The library versions taken from the build: wolfSSL/wolfCrypt 5.9.4, libtropic v4.1.0, STM32Cube FW\_U5 V1.9.0 with HAL 1.6.3 and the USBX CDC ACM stack; on the Java side, Bouncy Castle 1.84, the JDK RMI stack, SQLite JDBC 3.49.1.0 with HikariCP 7.0.2, Jackson 2.21.3, and jSerialComm 2.11.0. Flyway is build-time and test-only. The Utimaco client jars are vendored without a version recorded in the build.
+\item \textbf{Why unverifiable.} These trees are trusted at their integration boundary (Section~\ref{sec:limits}). The Utimaco jars are closed source.
+\item \textbf{If violated.} A defect in wolfSSL or libtropic runs in the Secure world of the SE. Every row whose ``Cannot'' column rests on TLS or L3 then collapses. A Bouncy Castle TLS defect breaks \hyperref[c:C-1]{C-1} and the \code{PROVISION} channel (rows ``Network MITM'' and ``Malicious peer SAE''). A JDK RMI or deserialization defect bypasses \hyperref[c:C-4]{C-4}. A defect in the Utimaco client can expose the wrap key (\hyperref[ta:TA-3]{TA-3}).
+\end{itemize}
+\item[TA-3 Utimaco HSM]\phantomsection\label{ta:TA-3}
+\begin{itemize}
+\item \textbf{Trusted.} The wrap key that protects stored records is non-exportable. Only the SAE server administrator administers the HSM.
+\item \textbf{Why unverifiable.} Key attributes and the HSM's user and role setup are outside the repository.
+\item \textbf{If violated.} An exported wrap key, or a second administrator, turns row ``One SAE: root, no HSM access'' into ``One SAE: root, with HSM access'': the attacker can read all stored pads for the pairs that SAE serves.
+\end{itemize}
+\item[TA-4 KME / QKD]\phantomsection\label{ta:TA-4}
+\begin{itemize}
+\item \textbf{Trusted.} The KME delivers key material that is secret and truly random, and it delivers the same keys to both SAEs of a pair. The SAE--KME link is classical TLS (\hyperref[f:F-04]{\fid{F-04}}).
+\item \textbf{Why unverifiable.} The QKD system and the KME are external. Only their ETSI GS QKD~014 client is in scope. One-time pad secrecy rests entirely on this material.
+\item \textbf{If violated.} Biased, predictable, or disclosed material breaks pad confidentiality for every pair served by that KME (row ``QKD/KMS link''; \hyperref[f:F-04]{\fid{F-04}} under model~B). If the two SAEs receive different material, the pads of a pair do not match and decryption fails. This is an availability failure, not a confidentiality one.
+\end{itemize}
+\item[TA-5 Certificate authorities]\phantomsection\label{ta:TA-5}
+\begin{itemize}
+\item \textbf{Trusted.} The SAE root CA and the client CA sign only legitimate SAEs and devices. Revocation is manual, and it happens soon after a loss.
+\item \textbf{Why unverifiable.} The production CA is not in the repository. The lab CA tooling is lab-only (\hyperref[f:F-14]{\fid{F-14}}). Issuance and revocation are procedures, not firmware checks (Section~\ref{sec:mit-ca}).
+\item \textbf{If violated.} A rogue SAE leaf is still refused over RMI unless its public key is also pinned (\hyperref[c:C-1]{C-1}). However, any SE that trusts that CA through \code{PROVISION} accepts it as an SAE (rows ``SAE root CA compromised'' and ``SE + owner key''; \hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-06]{\fid{F-06}}). A rogue client-CA leaf passes the SAE device check (row ``Client CA compromised''). Slow revocation extends each of these windows (Section~\ref{sec:residual}).
+\end{itemize}
+\item[TA-6 SAE server and kiosk]\phantomsection\label{ta:TA-6}
+\begin{itemize}
+\item \textbf{Trusted.} The SAE server and its terminal are physically protected. The administrator with root access is trusted, and so is the operating system.
+\item \textbf{Why unverifiable.} Host hardening and staffing are outside the implementation. The SAE sees pad plaintext in RAM by design (Section~\ref{sec:residual}).
+\item \textbf{If violated.} Root on an SAE equals the pads: row ``One SAE: root, with HSM access'', or ``no HSM access'' when \hyperref[ta:TA-3]{TA-3} holds. A root attacker can also rewrite the SAE directory (\code{SAE_NODES_FILE}) and so choose that node's peers (\hyperref[c:C-1]{C-1}).
+\end{itemize}
+\item[TA-7 Authentic peer-card exchange]\phantomsection\label{ta:TA-7}
+\begin{itemize}
+\item \textbf{Trusted.} The SE never moves between peers. Two users exchange only a peer card (Table~\ref{tab:peer-card}), and the assumption is that the card is not substituted in transit and that it is verified, for example by comparing the fingerprint over an independent channel.
+\item \textbf{What the card is.} \code{PEER CARD} prints the four lines in Table~\ref{tab:peer-card}. The client hash and the pad length come from the unauthenticated console. The card carries no certificate and no signature.
+\item \textbf{How it is imported.} \code{PEER ADD} (Table~\ref{tab:manage-wire}) checks only the format: a short nickname, a 96-hex client hash, and a pad length greater than zero. It then sends the entry over owner-authenticated MANAGE. The firmware stores the entry after the same length checks. Each \code{PROVISION} uplink lists the stored peers. The SAE creates the share for that pair, with pad length equal to the smaller of the two devices. Neither the SE nor the SAE can tie a hash to a person.
+\item \textbf{Why unverifiable.} The exchange happens out of band, between users. The only check available is a human comparison of the 96-hex value.
+\item \textbf{If violated.} If an attacker who holds any enrolled device substitutes their own client hash, the victim's pads for ``Bob'' are shared with the attacker's device, and the attacker reads every message sent to ``Bob''. A substituted pad length only shortens messages or makes provisioning fail. The impact equals a man-in-the-middle at enrollment. No matrix row covers it, because the attacker needs neither the victim's SE nor the owner key.
+\end{itemize}
+\item[TA-8 Home PC and user]\phantomsection\label{ta:TA-8}
+\begin{itemize}
+\item \textbf{Trusted.} The home computer is not compromised while \code{ENCRYPT} or \code{DECRYPT} runs. The user keeps the PIN and the owner-key PKCS\#12 password secret.
+\item \textbf{Why unverifiable.} It depends on the user's platform and behavior.
+\item \textbf{If violated.} Rows ``Home PC compromised'', ``Stolen owner key only'', ``SE + PIN'', and ``SE + owner key + PIN'' apply. Malware can read plaintext and keylog the PIN while the SE is attached. A stolen owner key opens \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-10]{\fid{F-10}}).
+\end{itemize}
+\item[TA-9 Toolchain and manufacturing]\phantomsection\label{ta:TA-9}
+\begin{itemize}
+\item \textbf{Trusted.} The compiler, the linker, the build host, and the initial flashing are trusted. So is the factory step that provisions the OEM keys and sets RDP~2. The user enrolls the device and runs \code{PAIRING}. The OEM keys are random per device and are kept offline by the manufacturer, never in the repository.
+\item \textbf{Why unverifiable.} No reproducible-build or attestation mechanism exists to compare a field unit against the source.
+\item \textbf{If violated.} A modified image, or a unit left at RDP~0 or with the factory SH0 key (\hyperref[f:F-13]{\fid{F-13}}, \hyperref[m:M-6]{M-6}), defeats every SE row of the matrix. A leaked OEM2 key lets its holder regress to RDP~1, but does not open the retained-secret replacement path when \code{BOOT_LOCK=1}. Readout remains blocked at level~1. Once the unit is at level~1, a leaked OEM1 key authorizes a mass erase, a denial of service. A lost OEM2 key makes RDP~2 permanent.
+\end{itemize}
+\end{description}
+
+\section{Threat model}
+
+\subsection{STRIDE per boundary}
+\begin{longtable}{L{2.0cm}L{13.6cm}}
+\caption{STRIDE threats considered at each trust boundary.}\label{tab:stride}\\
+\toprule Boundary & Threats considered and outcome\\ \midrule\endhead
+\hyperref[tb:TB1]{TB1} USB & S: a rogue host enrolls first (closed after enrollment, except the accepted \hyperref[f:F-06]{\fid{F-06}} retry window). T: malformed frames (bounded). I: console oracles (\hyperref[f:F-11]{\fid{F-11}}). D: ring and queue exhaustion; decrypt skip-ahead burning pads (owner session; a forged ciphertext triggers it, \hyperref[f:F-02]{\fid{F-02}}). E: a BadUSB host can arm modes but cannot pass the pinned owner key.\\
+\hyperref[tb:TB2]{TB2} NSC & T/E: a malicious NonSecure image can arm the wrong mode, choose the time within the floor, proxy bytes, or drop sessions. I: no veneer returns secrets (holds).\\
+\hyperref[tb:TB3]{TB3} SPI & S/I: pre-pairing SH0 (\hyperref[f:F-13]{\fid{F-13}}); a recording of SPI during \code{INIT} yields the ML-KEM seed (\hyperref[f:F-01]{\fid{F-01}}). Under model~B, a recording of \code{PAIRING} yields the pairing key and L3 access (\hyperref[f:F-05]{\fid{F-05}}), but pad blobs remain sealed under MCU keys and the PIN. D: unprotected L2 requests, frame corruption, or a cut of the TROPIC01 power line.\\
+\hyperref[tb:TB4]{TB4} PROVISION & S: a forged SAE needs a leaf under the CA in the certificate pages (\hyperref[f:F-03]{\fid{F-03}} moves that CA). T: replaying an uplink or downlink (Table~\ref{tab:provision-wire}) is blocked by exporter binding and the fill identifier. I: pads travel inside ML-KEM TLS.\\
+\hyperref[tb:TB5]{TB5} USER & S: needs the owner key. I: the PIN travels only inside owner-pinned TLS. E: \code{MANAGE} without the PIN can change trust anchors (\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}).\\
+\hyperref[tb:TB6]{TB6} RMI & S: only pinned peers connect, and the claimed issuer must equal the authenticated caller (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}). T/D: a pinned peer writes only under a pair lease it holds, and can delete any share whose token it reads, through the handover path (\hyperref[f:F-08]{\fid{F-08}}). E: arguments, return values, and the registry stub are allow-list filtered (\hyperref[c:C-4]{C-4}). D: handshake reachability on the bind address (\hyperref[f:F-07]{\fid{F-07}}). I: metadata of any pair (\hyperref[f:F-15]{\fid{F-15}}). R: every deletion is logged by hash and the caller's pin.\\
+\hyperref[tb:TB7]{TB7} KME & I under model~B (\hyperref[f:F-04]{\fid{F-04}}).\\
+\hyperref[tb:TB8]{TB8} HSM & S/I: the HSM PIN is read only from the environment, the env file, or a masked terminal prompt (\hyperref[c:C-5]{C-5}). The HSM itself is out of scope.\\
+\bottomrule
+\end{longtable}
+
+\subsection{Physical, fault-injection, side-channel, and cold-boot threats (SE)}
+Section~\ref{sec:sca} analyzes debug and readout, fault injection, side channels, cold boot, and the board SPI bus. The conclusions used later are these. The PIN budget is enforced inside TROPIC01. ML-DSA-65 signing is the main side-channel exposure. Reading page~22 needs an invasive attack or an RDP bypass. SRAM is wiped on reset. During \code{INIT}, SPI confidentiality rests on the public SH0 key (\hyperref[f:F-01]{\fid{F-01}}).
+
+\subsection{Side-channel and fault-injection analysis in depth}\label{sec:sca}
+Every statement is about exposure, not measured leakage (Section~\ref{sec:limits}). The implementation choices behind AES, ML-DSA, ML-KEM, and the PIN path are in Chapter~\ref{chap:implementation}.
+
+\paragraph{Attacker preconditions.} Every attack in this subsection needs the physical SE (model~A or~B) and, for profiled attacks, a second identical unit. At RDP~2 the attacker cannot load code, so they cannot trigger arbitrary operations. They can only drive the operations the USB protocol exposes: TLS handshakes, AES-GCM record processing, and PIN attempts. Unlimited ML-DSA traces therefore cost only USB reconnections. Unlimited PIN-path traces do \emph{not} exist, because each attempt consumes M\&D slots, and a PIN attempt itself needs the owner key.
+
+\paragraph{AES-256-GCM (software).} The firmware uses a bitsliced AES and a small GCM table. That removes cache-timing table lookups, but it does not defeat power or EM correlation analysis: the circuit still processes key-dependent values, and there is no masking. The AES keys involved are per-session TLS traffic keys, the pad keys of one fill, and the long-term key that seals the ML-KEM seed. A recovered TLS or pad key is worth only that session's records. \textbf{Exposure: moderate}; the seed-wrapping key is long-term.
+
+\paragraph{ML-DSA-65 signing (device identity).} The device identity key is long-term and is used whenever the device authenticates, so the attacker controls the number of traces. The wolfSSL release in use provides no masked ML-DSA-65. Recovering the signing secret lets an attacker impersonate \emph{this} device. It does \emph{not} yield pads, which sit in TROPIC01 behind the PIN. \textbf{Exposure: moderate}. \textbf{Countermeasure:} once a wolfSSL release with ML-DSA side-channel protection is available, new units are flashed with it, and an issued unit receives it only through OEM-key regression, a mass erase, a prior \code{PAIRING EXPORT}, and a new enrollment (\hyperref[ta:TA-9]{TA-9}).
+
+\paragraph{ML-KEM-768.} Each TLS handshake uses a fresh ephemeral key, so a single-trace attack recovers that session only. The separate provisioning key is different: its seed persists in a PIN-wrapped TROPIC01 slot and is reconstructed for provisioning (Section~\ref{sec:impl-tropic}). Compromise of that seed can expose recorded downlinks made to that key. During \code{INIT} the seed also crosses SPI under the public SH0 key (\hyperref[f:F-01]{\fid{F-01}}). \textbf{Exposure: low} for the ephemeral TLS key. The persistent provisioning seed relies on the PIN wrapping, the Secure MCU boundary, and an unrecorded SPI bus at \code{INIT}.
+
+\paragraph{PIN hashing.} PIN-derived hashes run only during a PIN attempt, which is budget-limited, so the attacker gets at most 7 traces per enrollment, and collecting them burns attempts. The MCU pepper on page~22 is the higher-value target, and it is more simply obtained by readout (\hyperref[f:F-12]{\fid{F-12}}).
+
+\paragraph{Timing.}
+\begin{itemize}
+\item The owner public-key comparison is constant-time.
+\item The PIN tag check compares all bytes with no early exit. A wrong PIN already yields an unrelated MAC-and-Destroy result, and every attempt has consumed its slots.
+\item ML-DSA signing time varies with rejection rounds. This is inherent to the scheme.
+\item USB latency for PIN success versus failure is distinguishable, but the result is returned explicitly anyway.
+\end{itemize}
+
+\paragraph{Glitching the PIN check.} An attempt decrements and stores the remaining count before any PIN-dependent work, then runs MAC-and-Destroy, then checks the tag, and only on success rearms the used slots. A skipped counter write-back does not give a free attempt, because a wrong PIN destroys the slot pair inside TROPIC01. A forced tag success yields a wrong PIN result, so the ML-KEM seed cannot be unwrapped. A glitch during re-arm after a correct PIN can only leave fewer tries. \textbf{The PIN budget is robust against MCU glitches.} Attacking it needs faults inside TROPIC01 (\hyperref[ta:TA-1]{TA-1}).
+
+\paragraph{Glitching RDP~2 and boot.} Published voltage-glitch attacks have bypassed RDP on older STM32 families \autocite{Bozzato2019}. No public, reproducible RDP~2 bypass for the STM32U5 is known to us. Such a bypass is the precondition for the page-22 readout (\hyperref[f:F-12]{\fid{F-12}}). \code{BOOT_LOCK} pins the boot address.
+
+\paragraph{Glitching pad consume.} Pad consume re-reads both cursor copies after decrypting a pad, advances the TROPIC01 counter and then MCU storage, reads both copies back, erases the pad slot, and only then releases the XOR result (\hyperref[c:C-7]{C-7}). A single fault on the advance is caught by the read-back. Pad reuse needs several coordinated faults, and consume itself needs the PIN. An attacker who holds the PIN can already read pads, so the residual case is producing two ciphertexts under one pad intended for a victim.
+
+The owner-key check, the enrolled-owner check, and the time-floor check are single decisions without duplicated checks. This is an accepted residual. A glitched owner-key check still needs the PIN for pads. A glitched enrolled-owner check gives at most the effect of \hyperref[f:F-06]{\fid{F-06}}.
+
+\paragraph{TROPIC01 counters and slots.} MAC-and-Destroy \autocite{MAC-and-destroy} enforces the PIN budget in hardware, and pad slots are erased after use. The pad cursor is not hardware-monotonic: firmware writes it on every advance and at each new fill. Its value is protected by the cross-check against MCU storage and by the read-back after every write. A rewound counter alone gives no reuse, because the slots it would point back to are already erased. Pad uniqueness rests on erase after use, not on the counter.
+
+\paragraph{Cold boot and SRAM remanence.} Session secrets, pad material in flight, and a temporary copy of the device wrap key can sit in Secure SRAM. They are wiped on close and abort. After power loss, hardware erase on reset, a software wipe before C startup, and the tamper response clear SRAM (\hyperref[c:C-8]{C-8}). Reading remanent SRAM needs an invasive path on a chip that is kept from booting. A debug port is not available at RDP~2. \textbf{Exposure: low.}
+
+\paragraph{Debug.} At RDP~2, debug and the system bootloader are disabled. Only the holder of the OEM2 key can regress to RDP~1, where flash and SRAM stay unreadable. Lab RDP levels are not used in production. Production units are checked by reading back the option bytes before issue (Section~\ref{sec:params}).
+
+\subsection{Firmware and memory threats}
+\begin{itemize}
+\item \textbf{Firmware replacement.} The holder of the OEM keys can regress the unit and reflash it. Production \code{BOOT_LOCK=1} excludes replacement of NonSecure with the secrets kept. Replacing the Secure image needs a mass erase and a new enrollment. After pairing, \code{PAIRING EXPORT} must run before that erase.
+\item \textbf{Malicious NonSecure.} It cannot be installed at RDP~2 without the OEM2 key (\hyperref[ta:TA-9]{TA-9}). If one were present from the factory, it could proxy USB, arm modes, and observe ciphertext. It could not read Secure RAM or flash.
+\item \textbf{Memory safety.} The NSC, frame, MANAGE, and \code{OWNER SET} parsers bound every length by the packet and buffer sizes. Every NonSecure pointer is range-checked, and received data is copied once into Secure memory. No veneer returns key material.
+\item \textbf{NSC entries.} The mutating commands are not NSC entries. NonSecure chooses the TLS mode and the Unix time, both bounded by the Secure checks.
+\item \textbf{Attribution lock.} After the last attribute write, the memory and peripheral attribution is locked until the next reset.
+\end{itemize}
+
+\subsection{Cryptographic and logic threats}
+\begin{itemize}
+\item \textbf{Pad reuse.} The cursor is advanced before the pad is erased and used, both copies are re-read, and a mismatch stops the device. Encrypt and decrypt use disjoint ranges. A decrypt skip-ahead burns the skipped pads. The slot index comes from the unauthenticated ciphertext, so a forged ciphertext can burn pads (\hyperref[f:F-02]{\fid{F-02}}). There is no rewind path. A power cut during consume burns a pad, which is accepted.
+\item \textbf{Pad reuse on the SAE.} Both rows of a share carry one lease token, and a node delivers stored material only when the tokens match. Writes and deletes run under the pair lease of the caller (\hyperref[c:C-2]{C-2}), including the handover path (\hyperref[f:F-08]{\fid{F-08}}). Pair locks are lost when an SAE restarts.
+\item \textbf{Zeroization.} Session exporters, uplink and MANAGE buffers, pairing-key copies, and pad keys are wiped after use. Wiping on power loss is covered by the erase on reset.
+\item \textbf{RNG.} The TRNG seeds the firmware DRBG and fails closed on error. TROPIC01 has its own TRNG. During \code{INIT}, values drawn from that TRNG cross SPI (\hyperref[f:F-01]{\fid{F-01}}).
+\item \textbf{Time.} The stored time floor is never lowered. A stale host time leaves the session on the floor. The floor is stored after a successful handshake (Section~\ref{sec:impl-nv}).
+\end{itemize}
+
+\subsection{USB threats}
+\begin{itemize}
+\item \textbf{BadUSB or rogue host.} The SE is a USB device and exposes only CDC ACM. A malicious host can send any frames, cause enumeration-level DoS, read console oracles (\hyperref[f:F-11]{\fid{F-11}}), and arm TLS modes. It cannot pass the pinned owner key or the PROVISION CA check. On an empty device it can win \code{OWNER SET}, because the first caller wins. That is acceptable because enrollment happens in the owner's hands.
+\item \textbf{Malformed packets.} Magic, type, and length are validated and capped (Section~\ref{sec:impl-usb}). Secure payload frames are dropped until a mode is armed. A new session command resets a leftover session.
+\item \textbf{DMA races.} USB uses its own packet memory, not bus-master DMA. NonSecure copies are checked and copied once into Secure memory. No DMA channel is configured that could target Secure memory.
+\item \textbf{The SE as an attack platform.} The firmware cannot be changed at RDP~2 without the OEM keys, and the descriptors are CDC ACM only, so the SE cannot become a keyboard against the PC or the SAE.
+\end{itemize}
+
+\subsection{SAE and network threats}
+\begin{itemize}
+\item \textbf{RMI over an untrusted WAN.} With mutual post-quantum TLS and public-key pinning, an attacker without a pinned leaf gets only handshake reachability (\hyperref[f:F-07]{\fid{F-07}}). A mis-issued SAE leaf is disconnected before the first RMI byte. A compromised pinned peer is limited to its own records, the handover deletion (\hyperref[f:F-08]{\fid{F-08}}), and metadata reads (\hyperref[f:F-15]{\fid{F-15}}). Its return values pass the reply filter (\hyperref[c:C-4]{C-4}).
+\item \textbf{KME.} See \hyperref[f:F-04]{\fid{F-04}}.
+\item \textbf{Provisioning binding.} The uplink is bound to this TLS session and to the device leaf (Table~\ref{tab:provision-wire}). The classical TROPIC01 signature is not used as the post-quantum identity, so this holds under model~B.
+\item \textbf{Local host.} The database file is owner-only. Pad material is HSM-wrapped at rest. Pad plaintext is in process RAM during fetch and provisioning, which is accepted.
+\end{itemize}
+
+\subsection{UserApp (home computer)}
+UserApp opens no listening socket and no outbound URL. It uses only USB CDC, and it is the TLS server on that stream. Household Wi-Fi therefore exposes the PC itself, not a UserApp port.
+
+A thief who has the PC, the owner PKCS\#12, and its password can:
+\begin{itemize}
+\item run \code{MANAGE}, including \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-10]{\fid{F-10}});
+\item replace the SAE CA, and so act as an SAE towards this device and inject pads they know.
+\end{itemize}
+The same thief \textbf{cannot} run \code{ENCRYPT} or \code{DECRYPT} without the PIN, which is only typed and never stored. A stolen \code{pairing-key.hex} is a password-wrapped blob. With the export password and SPI access it gives L3 as the paired host (\hyperref[f:F-05]{\fid{F-05}}).
+\section{Attacker capability matrix}\label{sec:matrix}
+Table~\ref{tab:matrix} lists, for each compromise position, what the attacker can and cannot do against the five protected outcomes: \textbf{R}ead pads (learn the pad), \textbf{I}nject pads (make a device use a pad the attacker knows), \textbf{E}ncrypt/\textbf{D}ecrypt on the victim's SE, \textbf{Del}ete or desynchronize SAE records, and \textbf{DoS}. ``Read pads'' includes learning a pad indirectly, for example by running \code{ENCRYPT} on known plaintext. Positions combine: an attacker holding several rows has the union of their capabilities.
+
+Two structural facts determine most rows.
+\begin{enumerate}
+\item \textbf{Every SAE that serves a pair knows that pair's pads.} The origin and peer SAEs both fetch the same QKD key material from their KMEs and build the device downlink (Table~\ref{tab:provision-wire}) from it. RMI carries only key identifiers and metadata. The sealed pad bytes stay in the SAE database (Table~\ref{tab:share-row}).
+\item \textbf{On the device, pad use needs both the owner key and the PIN.} \code{ENCRYPT} and \code{DECRYPT} run only in a USER-mode TLS session whose server key matches the enrolled owner public key, and they open the pad store only after a successful TROPIC01 PIN check. A PIN attempt, including an attempt that burns one of the 7 tries, therefore needs that owner-pinned session.
+\end{enumerate}
+
+\begin{small}
+\begin{longtable}{L{2.7cm}L{5.4cm}L{4.6cm}L{2.1cm}}
+\caption{Attacker capabilities per compromise position.}\label{tab:matrix}\\
+\toprule Position & Can & Cannot & See\\ \midrule\endfirsthead
+\toprule Position & Can & Cannot & See\\ \midrule\endhead
+\textbf{SE only} (no PIN, no owner key) &
+Read the console status and peer list; arm modes. Model~B: attempt invasive readout of page~22 and side channels (Section~\ref{sec:sca}); with a recording of \code{PAIRING}, L3 access to TROPIC01 for DoS. A recording of SPI during \code{INIT} yields the ML-KEM seed. &
+R, I, E/D. Burn the 7 PIN tries (those attempts need the owner key). Read pads from TROPIC01 (they need L3 after pairing, the fill identifier, and the PIN). Run \code{MANAGE}. &
+\hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-11]{\fid{F-11}}, \hyperref[f:F-12]{\fid{F-12}}, \hyperref[f:F-05]{\fid{F-05}}\\
+\textbf{SE + PIN} (no owner key) &
+As above. Knowing the PIN does not open a USER session. &
+E/D: the USER TLS session requires the owner public key. Burn PIN tries. R and I as above. &
+\hyperref[f:F-09]{\fid{F-09}}\\
+\textbf{SE + owner key} (no PIN) &
+I: \code{CREDS SAE} swaps the PROVISION CA, then the attacker's own SAE fills pads it knows; a new fill erases the existing pads (DoS). \code{PAIRING LOAD}; \code{MANAGE} status. Burn PIN tries. &
+E/D (needs the PIN). R of the \emph{existing} pads. \code{OWNER REPLACE} (needs the reset password). &
+\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}\\
+\textbf{SE + owner key + PIN} &
+Everything the owner can do: E/D, and R of all \emph{remaining} pads via \code{ENCRYPT} on known plaintext (this consumes them); I via \hyperref[f:F-03]{\fid{F-03}}; DoS. &
+R of pads already consumed (their slots are erased after use). Affect other users' devices. &
+\hyperref[c:C-7]{C-7}\\
+\textbf{Stolen owner key only} (no SE) &
+Nothing against the device until the SE is reached. With later access to the SE, see the rows above. A production SAE USB server trusts the client CA, not the owner key. In the lab, \code{INIT LAB} also leaves the client-CA private key on the home computer; that key is not the owner key. &
+R, I, E/D, Del, DoS without the SE. Authenticate to a production SAE as a device with the owner key alone. &
+Section~\ref{sec:ca}\\
+\textbf{Home PC compromised} (malware) &
+Capture the owner PKCS\#12 and its password and \emph{keylog the PIN}, so while the SE is plugged in it has full E/D and R of remaining pads. Read message plaintext on the PC. I via \hyperref[f:F-03]{\fid{F-03}}. Read \code{pairing-key.hex} and try the export password offline. In the lab, also read the client-CA private key left by \code{INIT LAB}. &
+Use the SE when it is unplugged. Read consumed pads. Reach SAE records. &
+\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}\\
+\textbf{One SAE: root, with HSM access} &
+R of all pads for pairs this SAE serves, both stored and new ones. I into devices that come to it for \code{PROVISION}. Del and desynchronize records at peers for pairs this SAE is a party to, and delete shares of other pairs through the handover path. Read any pair's metadata. DoS of its own clients. &
+E/D on any SE. R of pads for pairs served only by other SAEs. Rewind pads already in a device. Send return values outside the reply allow-list. &
+\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}, \hyperref[c:C-4]{C-4}\\
+\textbf{One SAE: root, no HSM access} &
+R of \emph{new} pads in flight. Del, desync, and the handover and metadata capabilities as above, using the node's pinned mTLS leaf. DoS. &
+R of the stored, HSM-wrapped records. E/D. &
+\hyperref[ta:TA-3]{TA-3}\\
+\textbf{Malicious peer SAE} (valid SAE leaf) &
+R of pads for pairs where it is the origin or peer (by design). Del and desync of records it is a party to. Del of shares of other pairs through the handover path, which is logged with its SAE ID. Metadata of any pair. &
+R of pads for pairs it does not serve: the victim fetches material from its \emph{own} KME, and RMI returns no material. E/D. &
+\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}; \hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}\\
+\textbf{QKD/KMS link} (MITM or KME compromised) &
+R of every pad that crosses that link. I in effect: supplying known key material yields pads the attacker knows on both devices. DoS: withhold keys. &
+E/D on a device. Del of SAE records. &
+\hyperref[f:F-04]{\fid{F-04}}\\
+\textbf{Network MITM} (no CA leaf) &
+DoS and traffic analysis. Reach the RMI ports on the configured bind address only, and only up to the mTLS handshake. &
+R, I, E/D, Del: RMI is mutual post-quantum TLS, and the SE has no network path. &
+\hyperref[f:F-07]{\fid{F-07}}\\
+\textbf{SAE root CA compromised} &
+Mint SAE leaves. Over RMI these are rejected unless their public key is also pinned. Act as a PROVISION server towards any SE whose stored CA is that root, so I on devices it can reach over USB. &
+E/D. R of pads not routed through an attacker SAE or KME. &
+Section~\ref{sec:ca}; \hyperref[f:F-14]{\fid{F-14}}\\
+\textbf{Client CA compromised} &
+Mint device certificates that the node's USB side accepts, impersonate a device identity to an SAE, and receive pads issued to that identity when the operator selects it. The owner certificate is self-signed; the SE pins the owner public key and ignores any chain. &
+E/D on a real SE. I into a real SE. Del of RMI records. &
+\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-14]{\fid{F-14}}\\
+\bottomrule
+\end{longtable}
+\end{small}
+
+\paragraph{Reading the matrix.}
+\begin{itemize}
+\item Pad \emph{confidentiality} rests on the SAE hosts and the KME link. Any compromise there reads pads in bulk, independent of the SE and the PIN. A recording of SPI during \code{INIT} also yields the seed that later opens those pads (\hyperref[f:F-01]{\fid{F-01}}).
+\item Pad \emph{use on the device} rests on the conjunction of the owner key and the PIN. No single stolen item gives E/D.
+\item Record \emph{integrity} between SAEs rests on the \emph{pinned} peers. Each writes only under a pair lease it holds (\hyperref[c:C-2]{C-2}), and can delete a share of another pair through the handover path (\hyperref[f:F-08]{\fid{F-08}}).
+\item Burning the PIN budget needs the device and the owner key.
+\item A forged ciphertext burns the decrypt pads if the user decrypts it (\hyperref[f:F-02]{\fid{F-02}}).
+\end{itemize}
+
+\section{Security controls that hold}\label{sec:controls}
+These controls are implemented in the current system and covered by its tests. Source locations are in Appendix~\ref{app:security-evidence}.
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[C-1 RMI peer authentication by public-key pin]\phantomsection\label{c:C-1}
+The SAE directory is mandatory and identical at every site. After mutual TLS, an inbound peer is accepted only if its leaf matches a pin in that directory, or the node's own leaf. An outbound server leaf must match the pin of the configured SAE. The node refuses to start if its own pin does not match its leaf, or if the directory is missing or unsafely writable.
+\item[C-2 Caller-based authorization]\phantomsection\label{c:C-2}
+Every RMI call needs an authenticated caller. A lease is taken in the caller's name, and renew, release, insert, and delete act only on a lease that caller holds with the shown token. Insert also requires that the record names the caller's pin. The lease checks do not restrict which pair a caller may lock (\hyperref[f:F-08]{\fid{F-08}}).
+\item[C-3 Bind address]\phantomsection\label{c:C-3} The RMI registry and object port bind the configured address, by default the node's own hostname from the SAE directory.
+\item[C-4 Deserialization allow-lists]\phantomsection\label{c:C-4} Both directions of RMI pass allow-list filters. Call arguments, return values, registry stubs, and exceptions outside the allowed packages are rejected, and every rejection is logged.
+\item[C-5 Secret prompt]\phantomsection\label{c:C-5} A missing HSM PIN is read only from a real terminal, never from a redirected standard input.
+\item[C-6 Constant-time PIN tag check]\phantomsection\label{c:C-6} The firmware compares the PIN tag over all bytes with no early exit.
+\item[C-7 OTP cursor re-read and verify-after-write]\phantomsection\label{c:C-7} Consume re-reads both cursor copies after decrypting a pad, advances both copies, reads them back, and only then erases the pad and releases the result. Any mismatch stops the device.
+\item[C-8 SRAM erase on reset and tamper]\phantomsection\label{c:C-8} Secure SRAM is wiped before C startup. Hardware erase-on-reset and the tamper response clear the remaining backup state and reset the MCU.
+\end{description}
+\paragraph{Test evidence.} The RMI tests cover pinning, caller binding, lease authorization, and both deserialization filters. The SE host-model tests cover the PIN budget and the cursor re-read and verify-after-write path. The catalog is in the test appendix.
+
+\section{Findings}\label{sec:findings}
+Each finding is a residual risk. It gives its context, the attacker model, a short description of the behaviour, the attack sequence, the impact, and the scores, and it ends with the reason it is accepted or with its operational countermeasure (Section~\ref{sec:countermeasures}). Source evidence is in Appendix~\ref{app:security-evidence}. The findings are sorted by severity.
+
+\subsection*{F-01: SPI eavesdropping during \texttt{INIT} recovers the ML-KEM seed \hfill \sev{High}}\phantomsection\label{f:F-01}
+\textbf{Context:} SE during \code{INIT}, before \code{PAIRING}. \textbf{Model:} A, with a recording of the board SPI during enrollment.
+
+\textbf{Behaviour.} Production enrollment runs \code{KEM INIT} before optional \code{PAIRING} (Section~\ref{sec:impl-user}). Until \code{PAIRING}, L3 uses the published factory key SH0 (Section~\ref{sec:impl-tropic}). \code{KEM INIT} draws the PIN master secret and the ML-KEM seed from the TROPIC01 random generator. Those values cross SPI inside the L3 session. The seed is later stored wrapped under the PIN result and the MCU device key, but the wrap happens after the plaintext seed has already crossed the bus. After pairing, later unwraps of the stored seed are protected by the paired L3 session, unless that session is itself opened (\hyperref[f:F-05]{\fid{F-05}}).
+
+Section~\ref{crypto_stack} states that confidentiality of the keys stored in the SE depends on ML-KEM-768, not on the classical L3 session. That statement holds for pad blobs after pairing. It does not hold for the seed at \code{INIT}.
+
+\textbf{Attack.} The attacker records SPI while the owner runs \code{INIT}. Because SH0 is public, the attacker decrypts the L3 session, reads the seed, and later opens recorded \code{PROVISION} downlinks made to the matching public key. The same recording also yields the PIN master secret used to set up MAC-and-Destroy.
+
+\textbf{Impact:} I: the provisioning seed is disclosed. With it, pads of later fills of this device can be recovered from recorded downlinks. Confidentiality of those pads no longer rests on ML-KEM-768 alone. The attack needs physical access to the traces during the short enrollment window, and it works under model~A.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N} $=$ \textbf{5.3}. \code{CVSS:4.0/AV:P/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:H/SI:N/SA:N} $=$ \textbf{6.7}. STRIDE: I. The severity is High because disclosure of the seed is an integrity and confidentiality failure of later pad distribution, even though CVSS scores the physical vector lower.
+
+\textbf{Countermeasure:} \hyperref[m:M-8]{M-8}. Current \code{INIT PROD} still pairs after \code{KEM INIT}, so the finding remains until that order or the custody rule is applied.
+
+\subsection*{F-02: Forged ciphertext exhausts the decrypt pads \hfill \sev{Medium}}\phantomsection\label{f:F-02}
+\textbf{Context:} any channel that delivers a ciphertext to the user. \textbf{Model:} a network attacker who can send the user a message. The attacker has no key, no PIN, and no access to the device.
+
+\textbf{Behaviour.} A ciphertext names, for each chunk, the pad slot that was used. On decrypt, the device accepts a slot of the decrypt half that lies at or ahead of the cursor, then moves the cursor to that slot and erases every pad it passes. It checks only that enough pads remain. A single record that names a slot near the end of the fill therefore burns the remaining decrypt pads. The ciphertext carries no integrity tag, so the user receives garbage plaintext. UserApp passes the pasted ciphertext to the device unchanged.
+
+\textbf{Attack.} The attacker sends the user a crafted ciphertext. The user runs \code{DECRYPT} on it in their own owner-pinned session with their own PIN. The attacker needs neither the owner key nor the PIN, only a user who decrypts the message.
+
+\textbf{Impact:} D: one forged message burns the decrypt pads up to the chosen slot, at most the whole decrypt half. Later genuine ciphertexts for the burned slots fail until both devices are provisioned again. T: the one-time pad is malleable. An attacker who intercepts a genuine ciphertext can flip chosen plaintext bits, and with a known plaintext can replace the message. Confidentiality is not affected.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:H} $=$ \textbf{7.1}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:L/VA:H/SC:N/SI:N/SA:N} $=$ \textbf{7.0}. STRIDE: D, T. The severity is Medium because the user must actively decrypt the message with the PIN, and a new provisioning restores the pads. \textbf{Countermeasure:} \hyperref[m:M-1]{M-1}.
+
+\subsection*{F-03: \texttt{CREDS SAE} replaces the PROVISION trust anchor with the owner key only \hfill \sev{Medium}}\phantomsection\label{f:F-03}
+\textbf{Context:} locked SE; home computer compromise. \textbf{Model:} A. The attacker has stolen the owner key and its PKCS\#12 password, and has physical USB access to the SE.
+
+\textbf{Behaviour.} \code{CREDS SAE} needs the owner-pinned MANAGE session and no PIN. It overwrites the stored SAE CA and keeps the device certificate. It does not compare the new CA with the previous one, and it does not ask for a second confirmation.
+
+\textbf{Attack sequence.}
+\begin{enumerate}
+\item Steal \code{user.p12} and its password from the home computer.
+\item Connect the victim SE and run \code{MANAGE CREDS SAE} with the attacker's CA.
+\item Run \code{PROVISION} against an attacker SAE whose leaf chains to that CA, injecting pads that the attacker knows.
+\item The victim later encrypts with a known pad.
+\end{enumerate}
+The stolen owner key also allows the other \code{MANAGE} actions. It does \textbf{not} allow \code{ENCRYPT} or \code{DECRYPT}, which need the PIN. It does not grant RMI access.
+
+\textbf{Accepted:} \code{CREDS SAE} remains owner-only by product decision. The owner is the only party that decides which SAE provisions the device, and the command never gives \code{ENCRYPT} or \code{DECRYPT}. The acceptance assumes the owner key is password-protected and that the device remains with its user (\hyperref[ta:TA-8]{TA-8}).
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:L/PR:H/UI:R/S:U/C:H/I:H/A:L} $=$ \textbf{5.7}. \code{CVSS:4.0/AV:P/AC:L/AT:N/PR:H/UI:P/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N} $=$ \textbf{6.9}. STRIDE: S, T, E.
+
+\subsection*{F-04: SAE--KME hop is classical TLS \hfill \sev{Medium (model B)}}\phantomsection\label{f:F-04}
+\textbf{Behaviour.} The SAE fetches pad material from the KME over classical TLS. Pad plaintext crosses that link.
+
+\textbf{Impact:} A model-B attacker who records the link and later breaks the classical handshake learns the pads. This does not break device \code{PROVISION} TLS.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:C/C:H/I:N/A:N} $=$ \textbf{6.1}. CVSS:4.0 $=$ \textbf{6.0}. STRIDE: I. \textbf{Countermeasure:} \hyperref[m:M-2]{M-2}.
+
+\subsection*{F-05: TROPIC01 L3 session is X25519 only; a recorded \texttt{PAIRING} gives L3 access \hfill \sev{Medium (model B)}}\phantomsection\label{f:F-05}
+\textbf{Context:} locked SE (RDP~2) after \code{PAIRING}. \textbf{Model:} B, with physical access to the device.
+
+\textbf{Exposed link.} The SE is the TS1302 development kit. Our firmware replaces the stock USB-to-SPI bridge, so a USB host has no path to the bus. The MCU drives TROPIC01 over on-board traces that an attacker who holds the kit can probe. The board layout cannot be changed. L3 is a classical X25519 Noise session (Section~\ref{sec:impl-tropic}).
+
+\textbf{What a model-B attacker gets.}
+\begin{itemize}
+\item \textbf{From recorded sessions after \code{PAIRING}: nothing beyond model~A.} The pairing public key is not sent in a later handshake, so breaking only the ephemeral keys is not enough.
+\item \textbf{From a recording of \code{PAIRING}: full L3 access.} \code{PAIRING} writes the new host key inside a session opened with the published SH0 key. The attacker decrypts that session, reads the new public key, and under model~B derives the private key. From then on the attacker decrypts later sessions of this device and can open L3 as the MCU. The pairing secret is also reachable without model~B from page~22 (\hyperref[f:F-12]{\fid{F-12}}) or from an exported blob whose password is guessed (\hyperref[ta:TA-8]{TA-8}).
+\end{itemize}
+
+\textbf{Impact of an L3 session.} Pad blobs, the wrapped seed, and the PIN state remain sealed under MCU keys and the PIN, so they stay confidential. A rewritten cursor fails the MCU cross-check. The PIN budget can be reset if the attacker also recorded a successful PIN entry, because the re-arm value is the same each time and an older sealed PIN state is accepted again; the guesses still need the owner key. Denial of service remains possible by erasing slots or pairing state. Without the pairing secret, a bus attacker can only drop or corrupt frames.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:H} $=$ \textbf{5.3}. \code{CVSS:4.0/AV:P/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:H/SC:N/SI:N/SA:N} $=$ \textbf{4.4}. STRIDE: S, T, I, D. The severity is Medium because TROPIC01's command surface is exposed to anyone who recorded \code{PAIRING}. Pads, the PIN, and device secrets are not disclosed by L3 access alone.
+
+\textbf{Treatment:} The exposure is controlled operationally (\hyperref[m:M-3]{M-3}). \textbf{Accepted under model~B:} physical possession is the only control on the bus after pairing. An attacker who defeats it at \code{PAIRING} gains L3 access, but not pads, the PIN, or device secrets. Recording SPI \emph{before} pairing is the separate model-A finding \hyperref[f:F-01]{\fid{F-01}}.
+
+\subsection*{F-06: \texttt{OWNER SET} retry path installs the SAE CA without owner authentication \hfill \sev{Low}}\phantomsection\label{f:F-06}
+\textbf{Context:} SE after a failed enrollment. \textbf{Model:} A, physical USB.
+
+\textbf{Behaviour.} Enrollment is closed only after both the owner key and the device identity exist. If the owner key was stored but device-key generation failed, a later \code{OWNER SET} keeps the legitimate owner and still installs the SAE CA from the unsigned enrollment blob.
+
+\textbf{Attack sequence.}
+\begin{enumerate}
+\item The owner public key is written, but device-key generation fails.
+\item A host that is not the owner sends \code{OWNER SET} with its own CA.
+\item The device keeps the legitimate owner but now trusts the attacker's SAE CA.
+\end{enumerate}
+\textbf{Accepted:} the window exists only after a failed enrollment, and a failed \code{INIT} is visible to the user. The enrollment check in Section~\ref{sec:params} closes the window before a device is issued.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N} $=$ \textbf{5.7}. \code{CVSS:4.0/AV:P/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N} $=$ \textbf{5.3}. STRIDE: S, T.
+
+\subsection*{F-07: RMI TLS handshake reachable by unauthenticated hosts on the bind address \hfill \sev{Low}}\phantomsection\label{f:F-07}
+\textbf{Context:} production SAE. \textbf{Model:} A, any host that can reach the bind address.
+
+\textbf{Behaviour.} The registry and the object port listen on the configured bind address. The public-key pin check runs after the mutual-TLS handshake. Source filtering and handshake rate limiting are left to the host firewall.
+
+\textbf{Impact:} Any host that can route to the bind address can trigger the handshake. Handshake floods are a DoS vector. An unpinned client gets no RMI access.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L} $=$ \textbf{5.3}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N} $=$ \textbf{6.9}. STRIDE: D. The severity is Low, because the parameter sheet requires a firewall allow-list. \textbf{Countermeasure:} \hyperref[m:M-4]{M-4}.
+
+\subsection*{F-08: RMI \texttt{deleteRecord} lets a pinned non-party delete a share under its own lease \hfill \sev{Low}}\phantomsection\label{f:F-08}
+\textbf{Context:} production SAE; untrusted WAN. \textbf{Model:} A, holding a \emph{pinned} SAE leaf.
+
+\textbf{Behaviour.} A pair lease can be taken by any authenticated caller, and a delete under that lease succeeds whenever the shown token matches. Neither step checks that the caller is a party of the row. Metadata returns the token (\hyperref[f:F-15]{\fid{F-15}}). This path serves the re-provision handover: the SAE the device has moved to must remove an old share it is not a party to. Each deletion is logged with the caller's pin. Pair locks are ordered by SAE identifier.
+
+\textbf{Attack sequence.}
+\begin{enumerate}
+\item Compromise one pinned SAE.
+\item Enumerate pairs from metadata (\hyperref[f:F-15]{\fid{F-15}}).
+\item Lock both nodes of each share, lower SAE identifier first, and delete with the token read above, remote row first.
+\end{enumerate}
+\textbf{Impact:} Availability of pad distribution. Affected devices must be re-provisioned. No pad material is disclosed.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:L} $=$ \textbf{4.7}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N} $=$ \textbf{5.1}. STRIDE: T, D. The severity is Low in context, because it needs a pinned SAE key and only forces a re-provision.
+
+\textbf{Accepted:} the re-provision handover needs this path. Only pinned SAEs reach RMI (\hyperref[c:C-1]{C-1}), and every deletion is logged.
+
+\subsection*{F-09: SE does not validate the peer chain on ENCRYPT/\allowbreak DECRYPT/\allowbreak MANAGE \hfill \sev{Low}}\phantomsection\label{f:F-09}
+\textbf{Behaviour.} USER sessions identify the peer by the pinned owner public key alone. Validity period, issuer, and revocation of the owner certificate are never evaluated.
+
+\textbf{Impact:} Revoking the owner key at a CA has no effect on the SE. A stolen owner key stays valid until \code{OWNER REPLACE}.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{2.7}. CVSS:4.0 $=$ \textbf{1.0}. STRIDE: S.
+
+\textbf{Accepted:} pinning by design. The SE trusts exactly one owner key, which needs no clock, revocation list, or network on the device.
+
+\subsection*{F-10: \texttt{PAIRING LOAD} is weaker than \texttt{PAIRING} \hfill \sev{Low}}\phantomsection\label{f:F-10}
+\textbf{Behaviour.} \code{PAIRING LOAD} requires an empty pairing record in MCU storage, the export password, a 110-byte version-2 blob, and a public key that matches the unwrapped private key. It then loads that pairing key. By contrast, \code{PAIRING} generates the key on the device and retires SH0. The \code{PAIRING} reply is only \code{PAIRING ok}. The key leaves the token only as a \code{PAIRING EXPORT} blob.
+
+\textbf{Sequence.} With the owner key, \code{pairing-key.hex}, and the export password, on an SE whose pairing record is empty, an attacker restores the old pairing and speaks L3 again. Combined with SPI access, this exposes sealed R-MEM contents. Pads still need the device key, the fill identifier, and the PIN. QKD pads are never issued by the token.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{2.7}. CVSS:4.0 $=$ \textbf{1.0}. STRIDE: E.
+
+\textbf{Accepted:} the command needs the owner key, the export blob, the export password, and an empty pairing record at the same time, so it restores only a pairing the owner already holds. A password chosen by a person does not have 256 bits of entropy, so an attacker who copies the blob can guess the password offline. PBKDF2 slows that guessing; it does not add entropy. The wrap still keeps the private key out of a plaintext file and out of the \code{PAIRING} reply.
+
+\subsection*{F-11: Unauthenticated USB console discloses state \hfill \sev{Low}}\phantomsection\label{f:F-11}
+\textbf{Behaviour.} Read-only console commands answer any host. Together they reveal enrollment state, peer nicknames and hashes, and the remaining pad budget.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N} $=$ \textbf{2.4}. CVSS:4.0 $=$ \textbf{2.4}. STRIDE: I.
+
+\textbf{Accepted:} the read-only console is needed before any session exists. For example, \code{PEER CARD} builds the card in Table~\ref{tab:peer-card} from those answers (\hyperref[ta:TA-7]{TA-7}). The console never returns key material, the PIN, or pads.
+
+\subsection*{F-12: Plaintext device secrets in flash page 22; HDP not used \hfill \sev{Info (residual at RDP 2)}}\phantomsection\label{f:F-12}
+\textbf{Behaviour.} Page~22 holds the device wrap key, the ML-DSA-65 seed, and the pairing secret in plaintext (Section~\ref{sec:impl-nv}). HDP is off. At RDP~2, reading them needs an invasive attack. With page~22 an attacker can impersonate the device in TLS. Pads still require TROPIC01 and the PIN. Full-page rewrites temporarily copy the wrap key into SRAM and wipe it after commit.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N} $=$ \textbf{5.7}. CVSS:4.0 $=$ \textbf{5.3}. STRIDE: I. \textbf{Countermeasure:} \hyperref[m:M-5]{M-5}.
+
+\subsection*{F-13: Factory SH0 is the L3 key until \texttt{PAIRING} \hfill \sev{Info}}\phantomsection\label{f:F-13}
+\textbf{Behaviour.} Before \code{PAIRING}, anyone with SPI access can open an L3 session, because the factory key is published. That fact alone is weaker than the seed disclosure during \code{INIT} (\hyperref[f:F-01]{\fid{F-01}}). After \code{KEM INIT} and before \code{PAIRING}, an SPI attacker can also read later L3 traffic of that enrollment, but the lasting confidentiality break is the seed that already crossed the bus.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N} $=$ 3.5; CVSS:4.0 $=$ 1.0. \textbf{Countermeasure:} \hyperref[m:M-6]{M-6}.
+
+\subsection*{F-14: PKI hygiene of the lab CA tooling \hfill \sev{Info} (lab-only)}\phantomsection\label{f:F-14}
+\textbf{Scope.} The lab CA tooling and the two CAs it creates are for development and the test bench. They are not the production PKI. Production requirements are in Section~\ref{sec:mit-ca}.
+
+\textbf{Behaviour.} Lab leaves carry no key-usage extensions. The CAs use a fixed serial and a one-year validity, with no path-length constraint. Both CA keys are created on one host under the same password. The SE installs the \code{CREDS SAE} certificate as given (\hyperref[f:F-03]{\fid{F-03}}).
+
+\textbf{Impact:} In the lab, role separation rests on the issuer and, for RMI, on the pins. A production deployment must not reuse this tooling.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{3.3}. CVSS:4.0 $=$ \textbf{2.1}. STRIDE: S, E. The scores apply only if the lab CAs were used in production. \textbf{Countermeasure:} \hyperref[m:M-7]{M-7}.
+
+\subsection*{F-15: RMI \texttt{getRecordMetadata} answers any pinned peer for any pair \hfill \sev{Info}}\phantomsection\label{f:F-15}
+\textbf{Behaviour.} Metadata requires an authenticated caller but performs no party check, because the handover path reads the old share's lease token first. It returns the state, the lease token, both pins, and the pad length for a hash pair.
+
+\textbf{Impact:} A pinned peer learns which pairs exist on a node and with which SAE. That is reconnaissance for \hyperref[f:F-08]{\fid{F-08}}. No pad material is returned.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:N/A:N} $=$ \textbf{2.7}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N} $=$ \textbf{5.1}. STRIDE: I.
+
+\textbf{Accepted:} the handover path reads the old share's token through this call. Only pinned SAEs can call it (\hyperref[c:C-1]{C-1}).
+
+\section{Operational countermeasures}\label{sec:countermeasures}
+The findings that are not accepted by design are covered by the following countermeasures. Each one names the finding, who applies it, and the mechanism.
+
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[{M-1 Authenticated ciphertext transport (users; \hyperref[f:F-02]{F-02})}]\phantomsection\label{m:M-1} Carry ciphertexts only over an external, secure, authenticated channel between the two users, and decrypt only messages whose sender that channel has authenticated. The same countermeasure covers the plaintext malleability.
+\item[{M-2 KME link (SAE operator; \hyperref[f:F-04]{F-04})}]\phantomsection\label{m:M-2} Run the SAE--KME link on a private cable or segment that a network attacker cannot record. A KME with post-quantum support also needs a client configuration that rejects classical negotiation.
+\item[{M-3 TROPIC01 bus custody (manufacturer, operator, and user; \hyperref[f:F-05]{F-05})}]\phantomsection\label{m:M-3} The user runs \code{PAIRING} on a unit that has not left their custody since it was issued, so that no recording of the SH0 session exists. Then seal the development kit over the TROPIC01 traces, keep the device, and treat a broken seal as a lost device. No board change is involved.
+\item[{M-4 Network exposure (SAE operator; \hyperref[f:F-07]{F-07})}]\phantomsection\label{m:M-4} Set a firewall allow-list for the RMI ports from the SAE directory with the peer addresses only, and a per-source rate limit on new TLS connections.
+\item[{M-5 Readout protection (manufacturer; \hyperref[f:F-12]{F-12})}]\phantomsection\label{m:M-5} Set RDP level~2 with per-device OEM keys as the last production step (Section~\ref{sec:params}). Keep the OEM keys offline.
+\item[{M-6 Pairing by the user before use (user; \hyperref[f:F-13]{F-13})}]\phantomsection\label{m:M-6} The user runs \code{PAIRING} before the device is used (Section~\ref{sec:params}), so that the published SH0 key no longer opens an L3 session. Pairing before use does not by itself close \hyperref[f:F-01]{\fid{F-01}}, because current enrollment pairs after \code{KEM INIT}.
+\item[{M-7 Production PKI (CA operator; \hyperref[f:F-14]{F-14})}]\phantomsection\label{m:M-7} The lab CA tooling is lab-only. For production, the CA issues certificates as described in Section~\ref{sec:mit-ca}.
+\item[{M-8 Pairing before the provisioning seed (user; \hyperref[f:F-01]{F-01})}]\phantomsection\label{m:M-8} Run \code{PAIRING} in the user's custody before \code{KEM INIT}, so that the seed never crosses SPI under the public SH0 key. If the current enrollment order is kept, the device must not leave the user's custody between \code{KEM INIT} and \code{PAIRING}, and SPI must not be recorded in that window. After pairing, keep the seal of \hyperref[m:M-3]{M-3}.
+\end{description}
+
+\subsection{CA and truststore architecture}\label{sec:mit-ca}
+The context separation in Section~\ref{sec:impl-contexts} prevents a device leaf from being accepted as an RMI peer. RMI also pins each peer key (\hyperref[c:C-1]{C-1}). The current node identity uses one SAE root for both RMI and provisioning. Separate issuing domains can limit the impact of a CA compromise, but are a PKI deployment choice, not an extra check implemented by the SE.
+
+\paragraph{Production CA requirements.} The lab CA tooling is lab-only (\hyperref[f:F-14]{\fid{F-14}}). A production PKI meets at least these requirements:
+\begin{itemize}
+\item \textbf{Separate CA keys.} Use one key per trust domain: SAE-RMI, SAE-provisioning, and device certificates. Generate each key in an HSM or on an offline host. Never place two CA keys on one host under one password.
+\item \textbf{CA certificates.} CA flag with path length zero, certificate-signing key usage, random serials, and a validity matched to the rotation plan.
+\item \textbf{Leaf certificates.} End-entity flag, digital-signature usage, and extended key usage by role: server and client authentication for SAE nodes on RMI, server authentication for provisioning, and client authentication for devices.
+\item \textbf{Relying parties.} The node checks the issuer and the public-key pin. The SE installs the \code{CREDS SAE} certificate as given. Neither checks extended key usage; the separation is enforced by the issuer, the pins, and the owner's choice of CA (Section~\ref{sec:ca}).
+\item \textbf{Lifecycle.} Document issuance and revocation. Rotating an SAE key means updating the pins on every peer. For a lost owner key, run \code{OWNER REPLACE} with a new key, because revocation does not reach the SE (\hyperref[f:F-09]{\fid{F-09}}).
+\end{itemize}
+
+\section{Hardware and operational parameters}\label{sec:params}
+
+\subsection{SE (production, locked)}
+The manufacturer verifies the option bytes in Table~\ref{tab:impl-optionbytes} and both OEM key lock bits before issue. Pairing before the provisioning seed, pairing before use, and the seal over the TROPIC01 traces are \hyperref[m:M-8]{M-8}, \hyperref[m:M-6]{M-6}, and \hyperref[m:M-3]{M-3}. Check successful owner enrollment and the exported device public key. A failed enrollment must not be treated as complete (\hyperref[f:F-06]{\fid{F-06}}).
+
+A locked SE still exposes USB CDC, the board SPI bus (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-05]{\fid{F-05}}), the SAE that provisions it, and the home computer that holds the owner key.
+
+\subsection{SAE host (production)}
+\begin{itemize}
+\item A dedicated server with no wireless interface. Every interface except the uplink is firewalled down.
+\item RMI: bind the configured address (\hyperref[c:C-3]{C-3}) and install the identical SAE directory as \code{SAE_NODES_FILE}. The node will not start without it. The firewall denies by default and allows the RMI ports only from the peer addresses (\hyperref[m:M-4]{M-4}).
+\item KME: a private cable or segment (\hyperref[f:F-04]{\fid{F-04}}, \hyperref[m:M-2]{M-2}).
+\item HSM: a real Utimaco on a management network or a direct link. The HSM PIN is entered on an interactive console.
+\item The database stays on a local disk, owner-only, under a dedicated service account.
+\item USB CDC is owned by one process. Operator confirmation stays on the local console.
+\item The CA keys stay offline.
+\end{itemize}
+
+\subsection{Home PC}
+\begin{itemize}
+\item Full-disk encryption.
+\item \code{user.p12} password-protected and readable only by the user.
+\item \code{pairing-key.hex} readable only by the user, and only while a reflash backup is needed. The owner must create it with \code{PAIRING EXPORT} before a reflash. After a successful standalone \code{PAIRING LOAD}, or after a successful full \code{INIT PROD} restore, the UserApp deletes it.
+\item No cloud sync of the certificate directory.
+\item No client-CA private key on the PC in production.
+\end{itemize}
+
+\section{Residual risk}\label{sec:residual}
+\subsection{Accepted by design}
+\begin{itemize}
+\item The PIN is the last line of defense: 8--16 characters and \textbf{7} online tries, after which MAC-and-Destroy destroys the seed-wrapping key. A PIN attempt needs the owner key. Under model~B, an attacker with L3 access, a recorded PIN entry, and the owner key can reset the tries (\hyperref[f:F-05]{\fid{F-05}}).
+\item The owner key alone can retarget \code{PROVISION} (\hyperref[f:F-03]{\fid{F-03}}, a product decision), but cannot decrypt.
+\item The \code{OWNER SET} retry after a failed enrollment (\hyperref[f:F-06]{\fid{F-06}}), closed by the enrollment check.
+\item The re-provision handover: a pinned non-party can delete a share and read any pair's metadata (\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}).
+\item Owner identity by public-key pin only, without chain, expiry, or revocation checks on the SE (\hyperref[f:F-09]{\fid{F-09}}).
+\item \code{PAIRING LOAD} with the owner key, the export blob, and the export password on an empty pairing record (\hyperref[f:F-10]{\fid{F-10}}). A human password is weaker than a 256-bit key.
+\item Read-only USB console commands are unauthenticated (\hyperref[f:F-11]{\fid{F-11}}).
+\item The owner-key, enrolled-owner, and time-floor decisions are single branches without duplicated checks (Section~\ref{sec:sca}).
+\item Invasive readout of SRAM remanence on a chip that is kept from booting (\hyperref[c:C-8]{C-8}, Section~\ref{sec:sca}).
+\item One SAE root CA anchors both RMI and the SE's \code{PROVISION} check (Section~\ref{sec:ca}).
+\item The OEM regression keys. Their holder can regress RDP~2 to~1; OEM1 then permits a mass erase to level~0 (\hyperref[ta:TA-9]{TA-9}).
+\item The SAE sees pad plaintext in RAM before sealing it to the device.
+\item A power cut during consume burns a pad.
+\end{itemize}
+\subsection{Remaining with the operational countermeasures in place}
+\begin{itemize}
+\item \textbf{Ciphertext integrity.} Ciphertexts carry no integrity tag. Their authenticity rests on the external channel (\hyperref[f:F-02]{\fid{F-02}}, \hyperref[m:M-1]{M-1}).
+\item \textbf{The KME hop is classical TLS.} Its confidentiality under model~B rests on the private link (\hyperref[f:F-04]{\fid{F-04}}, \hyperref[m:M-2]{M-2}).
+\item \textbf{SPI during \code{INIT}.} Until pairing is moved before \code{KEM INIT}, confidentiality of the provisioning seed rests on an unrecorded bus in the user's custody (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[m:M-8]{M-8}).
+\item \textbf{Plaintext secrets on page~22} are protected against non-invasive readout by RDP~2 (\hyperref[f:F-12]{\fid{F-12}}, \hyperref[m:M-5]{M-5}).
+\item \textbf{Invasive and fault attacks on the STM32U535.} Software ML-DSA-65 and ML-KEM-768 are exposed to power and EM analysis. TROPIC01's countermeasures are vendor claims (\hyperref[ta:TA-1]{TA-1}).
+\item \textbf{A compromised pinned peer SAE} stays inside the trust set for the records it is a party to, plus the accepted handover capabilities (\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}).
+\item \textbf{Pin configuration.} The SAE directory is a trust anchor. Every site needs an identical copy, distributed out of band.
+\item \textbf{Manual revocation} leaves a window between a loss and its revocation.
+\item \textbf{Model~B on TROPIC01 L3.} Possession, the seal, and \code{PAIRING} in custody are its controls after pairing (\hyperref[f:F-05]{\fid{F-05}}, \hyperref[m:M-3]{M-3}). An attacker who defeats them gains L3 access, but not pads, the PIN, or device secrets.
+\end{itemize}
+
+\section{Conclusion}
+The findings are collected in Table~\ref{tab:sec-summary} and assessed in Section~\ref{sec:findings}. What remains after the implemented controls and the operational countermeasures is stated in Section~\ref{sec:residual}. The evidence index and the verified security properties are in Appendix~\ref{app:security-evidence}.
+
+\endgroup

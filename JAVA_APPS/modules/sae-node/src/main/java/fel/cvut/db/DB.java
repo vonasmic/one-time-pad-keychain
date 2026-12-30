@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -63,7 +64,7 @@ public final class DB {
                 Files.createDirectories(parent);
             }
             if (!Files.exists(dbPath)) {
-                Files.createFile(dbPath);
+                createOwnerOnlyFile(dbPath);
             }
             restrictToOwnerReadWrite(dbPath);
         } catch (IOException ex) {
@@ -94,6 +95,15 @@ public final class DB {
             return null;
         }
         return Path.of(pathPart).toAbsolutePath().normalize();
+    }
+
+    private static void createOwnerOnlyFile(Path dbPath) throws IOException {
+        try {
+            Files.createFile(dbPath, PosixFilePermissions.asFileAttribute(
+                    PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException ex) {
+            Files.createFile(dbPath);
+        }
     }
 
     private static void restrictToOwnerReadWrite(Path dbPath) throws IOException {

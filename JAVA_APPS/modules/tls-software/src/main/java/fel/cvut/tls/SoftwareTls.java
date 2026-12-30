@@ -317,9 +317,7 @@ public final class SoftwareTls {
 
     private static IllegalArgumentException incompatibleIdentity(String label, String actual) {
         return new IllegalArgumentException(label + " requires ML-DSA-65 keys and certificate signatures; found "
-                + actual + ". Provision a new ML-DSA-65 owner/SAE key and an all-ML-DSA-65 CA chain, "
-                + "then select that PKCS#12 or PEM identity. Re-signing an ML-DSA-44 key is not sufficient. "
-                + "The device must also run the ML-DSA-65 firmware; no cipher-suite change or legacy fallback applies.");
+                + actual + ". Provision a new ML-DSA-65 identity with an all-ML-DSA-65 CA chain.");
     }
 
     public static void requireFile(Path path, String label) {

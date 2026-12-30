@@ -35,15 +35,6 @@ public final class NodeBootstrap {
         this.clientRecordStateRepository = new ClientRecordStateRepository();
     }
 
-    /**
-     * Wires collaborators and returns a ready-to-start {@link Node}.
-     *
-     * @param selfRef   local node reference
-     * @param tlsNodeId node identity name from the SAE directory (HSM key and leaf certificate)
-     * @param directory SAE directory; supplies the RMI peers and their pins
-     * @param qkdClient QKD client for KME API access
-     * @return configured node instance (not yet started)
-     */
     public Node create(
             NodeRef selfRef,
             String tlsNodeId,

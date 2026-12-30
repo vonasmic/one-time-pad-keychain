@@ -32,10 +32,17 @@ ultimaco/quantum-protect/**
 *.orig
 *~
 
+# Windows Mark of the Web copied onto WSL/ext4 as sidecar files
+*:Zone.Identifier
+*:Zone.Identifier:*
+
 # Java build output
 target/
 out/
 **/bench-results/
+!JAVA_APPS/bench-results/
+JAVA_APPS/bench-results/*
+!JAVA_APPS/bench-results/*.csv
 
 # C/C++ build output
 build/

@@ -90,7 +90,12 @@ public final class SeBench {
                                  (default 120). Not used by padwrite, see --padwrite-timeout-sec
               --padwrite-timeout-sec N  per-iteration timeout of padwrite, timed or prep (a full fill
                                  takes minutes on the real device; default 600)
+              --debug-console    during every ENCRYPT, print every 5 s whether the link is open,
+                                 unread TLS bytes, and any device console text (reads the console
+                                 concurrently with ENCRYPT; affects timing)
               --help             this text
+
+            Exit status is 1 when any warm-up or measured iteration failed.
 
             Benchmarks
               handshake  arms ENCRYPT, completes the PQC TLS handshake (SeUsbTls.run), closes before
@@ -114,7 +119,7 @@ public final class SeBench {
                          The time is not a sample. The following padwrite replaces the one encrypt pad used.
 
             Handshake time is measured only by the separate handshake benchmark; the other stages report
-            their total time only (no per-stage ".hs" results). encrypt calls ChipService.encrypt and the
+            their total time only. encrypt calls ChipService.encrypt and the
             initlab OWNER REPLACE calls ChipService.ownerReplace, the same methods the user app uses.
             padwrite mirrors the SAE node's PROVISION session (Node.oneProvisionSession is private).
             encrypt opens ONE link at the start of the stage, waits 2 s (untimed), and reuses it for
@@ -158,6 +163,7 @@ public final class SeBench {
         Path saeCaP12 = null;
         Bench from = null;
         boolean benchListed = false;
+        boolean debugConsole = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--help", "-h" -> {
@@ -183,6 +189,7 @@ public final class SeBench {
                 case "--reset-cmd" -> resetCmd = args[++i];
                 case "--timeout-sec" -> timeoutSec = Integer.parseInt(args[++i]);
                 case "--padwrite-timeout-sec" -> padwriteTimeoutSec = Integer.parseInt(args[++i]);
+                case "--debug-console" -> debugConsole = true;
                 case "--sae-ca-p12" -> saeCaP12 = Path.of(args[++i]);
                 default -> throw new IllegalArgumentException("Unknown option " + args[i] + " (see --help)");
             }
@@ -255,6 +262,7 @@ public final class SeBench {
 
         SeBench bench = new SeBench(message, pin, pads, port, baud, resetCmd, saeCaP12);
         bench.timeoutSec = timeoutSec;
+        bench.debugConsole = debugConsole;
         bench.padwriteTimeoutSec = padwriteTimeoutSec;
         List<Result> results = new ArrayList<>();
         try {
@@ -285,6 +293,10 @@ public final class SeBench {
             r.printSummary();
         }
         System.out.println("CSV: " + csv.toAbsolutePath());
+        if (bench.stageAborted || results.stream().anyMatch(r -> r.failed > 0)) {
+            System.err.println("Benchmark finished with failed iterations.");
+            System.exit(1);
+        }
     }
 
     // ------------------------------------------------------------------ setup
@@ -348,6 +360,7 @@ public final class SeBench {
     private final int pads;
     /** Set when a stop-on-first-failure stage (encrypt, padwrite) failed; main skips later stages. */
     private boolean stageAborted;
+    private boolean debugConsole;
     private SSLContext ownerCtx;
     private SSLContext saeCtx;
     private final SecureRandom random = new SecureRandom();
@@ -440,7 +453,7 @@ public final class SeBench {
             Thread.sleep(ENCRYPT_SETTLE_MS);
             String budgetProblem = checkEncryptBudget(warmup + iterations);
             if (budgetProblem != null) {
-                System.out.println("   encrypt NOT started, nothing was sent: " + budgetProblem);
+                System.out.println("   encrypt NOT started, no ENCRYPT was sent: " + budgetProblem);
                 result.failed++;
                 stageAborted = true;
                 closeLink();
@@ -595,24 +608,24 @@ public final class SeBench {
         return () -> {
             SeUsbLink usb = usb();
             ChipService chip = new ChipService(usb, ctx);
-            Thread watch = startReplyWatch(usb, message.getBytes(StandardCharsets.UTF_8).length);
+            Thread watch = debugConsole
+                    ? startReplyWatch(usb, message.getBytes(StandardCharsets.UTF_8).length)
+                    : null;
             try {
                 byte[] reply = chip.encrypt(pin, message);
                 if (reply == null || reply.length == 0) {
                     throw new IOException("empty encrypt reply");
                 }
             } finally {
-                watch.interrupt();
+                if (watch != null) {
+                    watch.interrupt();
+                }
             }
             return -1;
         };
     }
 
-    /**
-     * Debug aid for the encrypt hang: while ChipService.encrypt runs, print every 5 s whether
-     * the link is still open, how many SECURE bytes sit unread in the link buffer, and any
-     * console (CMD frame) text the device sent. Print only; never prints the request or PIN.
-     */
+    /** {@code --debug-console}: prints link status every 5 s; never prints the request or PIN. */
     private static Thread startReplyWatch(SeUsbLink usb, int messageLen) {
         long start = System.nanoTime();
         System.out.println("   encrypt: ChipService.encrypt started (" + messageLen + " B message)");
@@ -925,7 +938,7 @@ public final class SeBench {
         for (Throwable t = cause; t != null; t = t.getCause()) {
             if (t instanceof SecureOtp.OtpException otp) {
                 String hint = switch (otp.code()) {
-                    case SecureOtp.ERR_PIN -> "the chip refused the PIN open; each wrong PIN uses one of the"
+                    case SecureOtp.ERR_PIN -> "the chip refused the PIN; each wrong PIN uses one of the"
                             + " limited PIN tries, so check SEBENCH_PIN (the firmware also reports some"
                             + " non-PIN open failures as 4)";
                     case SecureOtp.ERR_EXHAUSTED -> "no encrypt pads left in this fill; run padwrite first";

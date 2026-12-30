@@ -7,7 +7,6 @@ import fel.cvut.harness.SaeSqliteExtension;
 import fel.cvut.node.pairlock.PairKey;
 import fel.cvut.node.pairlock.PairLockRegistry;
 import fel.cvut.node.recordManager.AtomicRecordStateMap;
-import fel.cvut.node.recordManager.ClientRecord;
 import fel.cvut.node.recordManager.SharedKeyMaterialStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -34,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @Tag("unit")
 class RecordRetentionTest {
 
-    private static final String OLD_IN_PROGRESS_HASH = "c".repeat(64);
+    private static final String OTHER_EXPIRED_HASH = "c".repeat(64);
     private static final String KEPT_HASH = "d".repeat(64);
     private static final Duration RETENTION = Duration.ofDays(14);
 
@@ -62,7 +61,7 @@ class RecordRetentionTest {
     void purgeDeletesEveryExpiredRow() throws Exception {
         Instant old = Instant.now().minus(20, ChronoUnit.DAYS);
         insertState(HASH_1, HASH_2, old);
-        insertState(OLD_IN_PROGRESS_HASH, HASH_2, old);
+        insertState(OTHER_EXPIRED_HASH, HASH_2, old);
 
         assertEquals(2, RecordRetention.purgeExpired(SQLITE.origin(), registry(), RETENTION));
         assertEquals(0, SaeFixtures.countRecords(SQLITE.origin()));
@@ -72,7 +71,7 @@ class RecordRetentionTest {
     void purgeSkipsAPairWhoseLockIsHeld() throws Exception {
         Instant old = Instant.now().minus(20, ChronoUnit.DAYS);
         insertState(HASH_1, HASH_2, old);
-        insertState(OLD_IN_PROGRESS_HASH, HASH_2, old);
+        insertState(OTHER_EXPIRED_HASH, HASH_2, old);
         String token = PairLockRegistry.newToken();
         assertTrue(registry().tryAcquire(PairKey.of(HASH_1, HASH_2), PEER_SAE, token));
 
@@ -106,11 +105,11 @@ class RecordRetentionTest {
 
     @Test
     void parseRetentionDaysDefaultsToFourteenWhenUnsetOrBlank() {
-        assertEquals(Duration.ofDays(RecordRetention.DEFAULT_RETENTION_DAYS),
+        assertEquals(Duration.ofDays(14),
                 RecordRetention.parseRetentionDays(null));
-        assertEquals(Duration.ofDays(RecordRetention.DEFAULT_RETENTION_DAYS),
+        assertEquals(Duration.ofDays(14),
                 RecordRetention.parseRetentionDays(""));
-        assertEquals(Duration.ofDays(RecordRetention.DEFAULT_RETENTION_DAYS),
+        assertEquals(Duration.ofDays(14),
                 RecordRetention.parseRetentionDays("   "));
     }
 

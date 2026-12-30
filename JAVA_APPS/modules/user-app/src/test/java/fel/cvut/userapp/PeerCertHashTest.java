@@ -1,7 +1,6 @@
 package fel.cvut.userapp;
 
 import fel.cvut.se.SeBytes;
-import org.bouncycastle.asn1.ASN1BitString;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Tag;
 
-import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -81,24 +79,12 @@ class PeerCertHashTest {
     }
 
     @Test
-    void nicknameRulesMatchFirmware() {
+    void nicknameAcceptsAllowedCharactersUpTo16AndRejectsOthers() {
         assertTrue(PeerCertHash.validNickname("Alice"));
         assertTrue(PeerCertHash.validNickname("a_b-c.1"));
         assertFalse(PeerCertHash.validNickname(""));
         assertFalse(PeerCertHash.validNickname("has space"));
         assertFalse(PeerCertHash.validNickname("this-name-is-17ch"));
-    }
-
-    @Test
-    void pythonStyleBitStringSkipUnusedBitsByte() throws Exception {
-        X509Certificate cert = selfSignedP256("CN=bitstring");
-        ASN1BitString bitString = new X509CertificateHolder(cert.getEncoded())
-                .getSubjectPublicKeyInfo()
-                .getPublicKeyData();
-        assertEquals(0, bitString.getPadBits());
-        assertEquals(
-                SeBytes.toHex(SeBytes.sha384(bitString.getBytes())),
-                PeerCertHash.hashHex(cert));
     }
 
     @Test

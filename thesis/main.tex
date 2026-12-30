@@ -1,0 +1,198 @@
+\documentclass[a4paper,twoside,12pt]{book}
+\usepackage{listings}
+
+\input{packages.tex}
+\input{config.tex}
+\input{commands.tex}
+
+
+\begin{document}
+\hyphenation{post-kvantových}
+\frontmatter
+
+\thispagestyle{empty}
+
+\begin{center}
+	{\LARGE
+		\skola\par
+		\fakulta
+	}
+    \vspace{10mm}
+
+    \begin{tabular}{c}
+		\tb{Department of Computer Science} \\[3pt]   
+		\tb{Study programme: \program} \\
+		\tb{Field of study: \obor}\\
+    \end{tabular}
+
+   \vspace{10mm} \logoCVUT \vspace{15mm} 
+
+   {\huge \tb{\nazevcz}\par}
+   \vspace{5mm}   
+   {\huge \tb{\nazeven}\par}
+   
+   \vspace{15mm}
+   {\Large \MakeUppercase{\druh}}
+
+   \vfill
+   {\large
+    \begin{tabular}{ll}
+    Prepared by: & \autor\\
+    Supervisor: & \vedouci\\
+    Year: & \rok
+    \end{tabular}
+   }
+\end{center}
+
+\clearpage{\pagestyle{empty}\cleardoublepage} % prázdná stránka za tou "titulní", bez čísla
+
+%%%%%%%%%%%% ZADÁNÍ PRÁCE %%%%%%%%%%%%
+% Zadání (podepsané děkanem!) musíte NASKENOVAT. Ideálně jako 2stránkové PDF (soubor "zadani_cele.pdf"). 
+% Před svázáním to v jednom výtisku VYMĚNÍTE ZA ORIGINÁLNÍ ZADÁNÍ (podepsané děkanem fakulty)!
+\newpage  % SEM NESAHEJTE!
+\thispagestyle{empty} % SEM NESAHEJTE!
+
+%% zde podle toho, jak jste zadání naskenovali, VYBERTE variantu A, B nebo C:
+%
+% --- varianta A: zadání naskenované jako 2stránkové PDF:
+\includepdf[pages={1}]{img/Zadání_závěrečné_práce-test.pdf} % NAHRAĎTE správným souborem!
+\includepdf[pages={2}]{img/Zadání_závěrečné_práce-test.pdf}
+%
+%% --- varianta B: zadání naskenované jako jednotlivé stránky:
+%\includepdf[pages={1}]{zadani1.pdf} % 1. strana zadání v PDF
+%\includepdf[pages={1}]{zadani2.pdf} % 2. strana zadání v PDF
+%
+%% --- varianta C: zadání naskenované jako 2 samostatné obrázky:
+%% 1. strana zadání
+%\begin{center}
+%     \includegraphics[width=1\textwidth]{zadani1.jpg}
+%\end{center}
+%% 2. strana zadání
+%\newpage  % SEM NESAHEJTE!
+%\thispagestyle{empty} % SEM NESAHEJTE!
+%\begin{center}
+%     \includegraphics[width=1\textwidth]{zadani2.jpg}
+%\end{center}
+
+
+%%%%%%%%%%%% Prohlášení -- SEM NESAHEJTE! Generuje se automaticky z výše nastavených maker \kde{} a \prohlaseni{}. %%%%%%%%%%%%
+\newpage % SEM NESAHEJTE!
+\thispagestyle{empty}  % SEM NESAHEJTE!
+
+% SEM NESAHEJTE!
+~
+\vfill % prázdné místo. SEM NESAHEJTE!
+
+\tb{Declaration} % SEM NESAHEJTE!
+
+\vspace{1em} % vertikální mezera. SEM NESAHEJTE!
+\prohlaseni
+
+\vspace{2em}  % SEM NESAHEJTE!
+\hspace{-0.5em}\begin{tabularx}{\textwidth}{X c}  % SEM NESAHEJTE!
+In \kde\ on .................... &........................................ \\	% SEM NESAHEJTE!
+	& \autor
+\end{tabularx}	% SEM NESAHEJTE!
+
+
+%%%%%%%%%%%% Poděkování  %%%%%%%%%%%%
+\newpage
+\thispagestyle{empty}
+
+~
+\vfill % prázdné místo
+
+% -- následující kus kódu (do "%%%%%%%%%%%% ABSTRAKT") můžete odstranit, pokud nechcete psát poděkování:
+\tb{Acknowledgements}
+
+\vspace{1em} % vertikální mezera
+\podekovani
+\begin{flushright}
+\autor
+\end{flushright}  % <------- tady končí stránka s poděkováním
+
+
+%%%%%%%%%%%% ABSTRAKT atp. Je generován AUTOMATICKY podle maker nastavených na začátku souboru) %%%%%%%%%%%% 
+\newpage   % SEM NESAHEJTE!
+\thispagestyle{empty}   % SEM NESAHEJTE!
+
+% příprava:    (na následujících 8 řádků NESAHEJTE!)
+\newbox\odstavecbox
+\newlength\vyskaodstavce
+\newcommand\odstavec[2]{%
+    \setbox\odstavecbox=\hbox{%
+         \parbox[t]{#1}{#2\vrule width 0pt depth 4pt}}%
+    \global\vyskaodstavce=\dp\odstavecbox
+    \box\odstavecbox}
+\newcommand{\delka}{120mm} % šířka textů ve 2. sloupci tabulky
+
+% použití přípravy:    % dovnitř "tabular" vůbec NESAHEJTE!
+\begin{tabular}{ll}
+  {\em Title of the thesis:} & ~ \\
+  \multicolumn{2}{l}{\odstavec{\textwidth}{\textbf \nazevcz}} \\[1em]
+  {\em Author:} & \autor \\[1em]
+  {\em Study programme:} & \program \\
+  {\em Field of study:} & \obor \\
+  {\em Type of thesis:} & \druh \\[1em]
+  {\em Supervisor:} & \odstavec{\delka}{\vedouci\\ }
+ \\[1em]
+  \multicolumn{2}{l}{\odstavec{\textwidth}{{\em Abstract:} ~ \abstrCZ  }} \\[1em]
+  {\em Keywords:} & \odstavec{\delka}{\klicova} \\[2em]
+
+  {\em Title:} & ~\\
+  \multicolumn{2}{l}{\odstavec{\textwidth}{\textbf \nazeven}}\\[1em]
+  {\em Author:} & \autor \\[1em]
+  \multicolumn{2}{l}{\odstavec{\textwidth}{{\em Abstract:} ~ \abstrEN  }} \\[1em]
+  {\em Keywords:} & \odstavec{\delka}{\keyword}
+\end{tabular}
+
+
+
+%%%%%%%%%%%% Obsah práce ... je generován AUTOMATICKY %%%%%%%%%%%%
+
+\newpage  % SEM NESAHEJTE!
+\parskip=0pt
+\begin{small}
+\tableofcontents % SEM NESAHEJTE!
+\end{small}
+\parskip=7pt
+\newpage % SEM NESAHEJTE!
+
+
+%--------------------------------------------------------
+%|         Zde začíná SAMOTNÁ PRÁCE (text)              |
+%--------------------------------------------------------
+
+\include{addons/acronyms}
+\listoffigures
+\listoftables
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\mainmatter
+
+\stdindent
+\stdskip
+
+\include{kapitoly/uvod}
+\include{kapitoly/navrh}
+\include{kapitoly/Schéma}
+\include{kapitoly/implementace}
+\include{kapitoly/security}
+\include{kapitoly/evaluation}
+\include{kapitoly/zaver}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+
+%%%%%%%%%%%% SEZNAM POUŽITÝCH ZDROJŮ (LITERATURA) %%%%%%%%%%%%
+\printbibliography[heading=bibintoc]
+
+%%%%%%%%%%%% PŘÍLOHY PRÁCE %%%%%%%%%%%%
+\newpage % SEM NESAHEJTE!
+\appendix % SEM NESAHEJTE!
+
+\input{attachments/provision}
+\input{attachments/tests}
+\input{attachments/software}
+\input{attachments/benchmark}
+\input{attachments/security_evidence}
+\end{document} % SEM NESAHEJTE! Konec.

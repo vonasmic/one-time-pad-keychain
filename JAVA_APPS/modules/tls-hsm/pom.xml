@@ -49,19 +49,6 @@
             <scope>system</scope>
             <systemPath>${maven.multiModuleProjectDirectory}/vendor/securityserver-jce.jar</systemPath>
         </dependency>
-            <dependency>
-                <groupId>org.junit.jupiter</groupId>
-                <artifactId>junit-jupiter</artifactId>
-                <scope>test</scope>
-            </dependency>
-        <dependency>
-            <groupId>fel.cvut</groupId>
-            <artifactId>usb-cdc</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.zaxxer</groupId>
-            <artifactId>HikariCP</artifactId>
-        </dependency>
     </dependencies>
     <build>
         <plugins>

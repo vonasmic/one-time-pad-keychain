@@ -64,8 +64,8 @@ class Qkd014KeyExchangeFlowTest {
         kme = new MockKme();
         SSLContext plain = SSLContext.getInstance("TLS");
         plain.init(null, null, null);
-        Qkd014Client originQkd = new Qkd014Client(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL);
-        Qkd014Client peerQkd = new Qkd014Client(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL);
+        Qkd014Client originQkd = Qkd014Client.allowingPlainHttpForTests(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL);
+        Qkd014Client peerQkd = Qkd014Client.allowingPlainHttpForTests(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL);
 
         originMap = SaeFixtures.stateMap(ORIGIN_SAE, SQLITE.origin());
         peerMap = SaeFixtures.stateMap(PEER_SAE, SQLITE.peer());
@@ -118,12 +118,19 @@ class Qkd014KeyExchangeFlowTest {
         List<String> originMaterial = exchange().material();
         assertTrue(originMaterial.size() > 2, "expected several keys, got " + originMaterial.size());
         assertTrue(kme.decCalls.get() > 1, "peer must resolve the IDs in several dec_keys batches");
+        assertEquals(kme.decCalls.get(), kme.decMethods.size());
+        assertTrue(kme.decMethods.stream().anyMatch("POST"::equals),
+                "batches of more than one key ID use POST: " + kme.decMethods);
+        assertTrue(kme.decMethods.stream().allMatch(m -> m.equals("POST") || m.equals("GET")),
+                "dec_keys uses POST or GET: " + kme.decMethods);
+        assertTrue(kme.decMethods.stream().filter("GET"::equals).count() <= 1,
+                "only a single leftover key ID uses GET: " + kme.decMethods);
         assertEquals(originMaterial, peerStore.readPayload(HASH_2, HASH_1).orElseThrow());
         assertEquals(0, kme.issuedCount());
     }
 
     @Test
-    void peerKmeRefusalRollsBackBothSides() throws Exception {
+    void peerKmeRefusalWritesNothingOnBothSides() throws Exception {
         kme.failDecKeysWith = 400;
         assertThrows(java.rmi.RemoteException.class, this::exchange);
 

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Tag;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +45,7 @@ class LabSwitchTest {
                     for (int n = 0; n < 40; n++) {
                         lab.read();
                         if (n % 5 == 0) {
-                            lab.setMode(n % 2 == 0 ? LabSwitch.MODE_USER : LabSwitch.MODE_SAE);
+                            lab.apply(n % 2 == 0 ? LabSwitch.MODE_USER : LabSwitch.MODE_SAE);
                         }
                     }
                     return null;
@@ -57,7 +58,7 @@ class LabSwitchTest {
         } finally {
             pool.shutdownNow();
         }
-        assertTrue(a.read().holdsUser() || a.read().holdsTerminal());
+        assertTrue(LabSwitch.MODE_USER.equals(a.read().mode()) || a.read().holdsSae());
         assertEquals(a.read().mode(), b.read().mode());
     }
 
@@ -70,18 +71,27 @@ class LabSwitchTest {
                 lab.read().node(LabSwitch.ID_CLIENT1).serialPort());
         assertEquals(LabSwitch.DEFAULT_SERIAL_CLIENT2,
                 lab.read().node(LabSwitch.ID_CLIENT2).serialPort());
-        LabSwitch.State sae = lab.setMode("SAE");
-        assertTrue(sae.holdsTerminal());
+        LabSwitch.State sae = lab.apply("SAE");
+        assertTrue(sae.holdsSae());
         assertEquals(LabSwitch.MODE_SAE, sae.mode());
         assertEquals(LabSwitch.DEFAULT_SERIAL_CLIENT1,
                 sae.node(LabSwitch.ID_CLIENT1).serialPort());
         assertEquals(LabSwitch.DEFAULT_SERIAL_CLIENT2,
                 sae.node(LabSwitch.ID_CLIENT2).serialPort());
 
-        LabSwitch.State user = lab.setMode("USER");
-        assertTrue(user.holdsUser());
+        LabSwitch.State user = lab.apply("USER");
+        assertEquals(LabSwitch.MODE_USER, user.mode());
         assertEquals(2, user.nodes().size());
 
-        assertThrows(IllegalArgumentException.class, () -> lab.setMode("CL 2"));
+        assertThrows(IllegalArgumentException.class, () -> lab.apply("CL 2"));
+    }
+
+    @Test
+    void corruptedJsonFailsAndLeavesFileUnchanged() throws Exception {
+        Path file = tmp.resolve("corrupt.json");
+        Files.writeString(file, "{not json");
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> LabSwitch.open(file));
+        assertTrue(error.getMessage().contains("corrupted JSON"), error.getMessage());
+        assertEquals("{not json", Files.readString(file));
     }
 }

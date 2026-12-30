@@ -2,7 +2,6 @@ package fel.cvut.userapp;
 
 import fel.cvut.se.SeBytes;
 import fel.cvut.se.SeManage;
-import fel.cvut.terminal.AppLogging;
 
 import java.util.Locale;
 import java.util.Scanner;
@@ -32,25 +31,25 @@ final class PeerCommands {
         if (sub.equals("LIST") || sub.equals("L")) {
             String list = chip.peerList();
             if (list == null || list.isBlank()) {
-                ConsoleStyle.note("(no peers)");
+                ConsoleStyle.okResult("PEER LIST", "(no peers)");
             } else {
-                ConsoleStyle.reply(list);
+                ConsoleStyle.reply("PEER LIST", list);
             }
             return;
         }
-        if (sub.equals("REMOVE") || sub.equals("R") || sub.startsWith("REMOVE")) {
+        if (sub.equals("REMOVE") || sub.equals("R") || sub.startsWith("REMOVE ")) {
             remove(sc, chip, afterPeer);
             return;
         }
-        if (sub.equals("ADD") || sub.equals("A") || sub.startsWith("ADD")) {
+        if (sub.equals("ADD") || sub.equals("A") || sub.startsWith("ADD ")) {
             add(sc, chip, afterPeer);
             return;
         }
-        if (sub.equals("CARD") || sub.startsWith("CARD")) {
+        if (sub.equals("CARD") || sub.startsWith("CARD ")) {
             card(sc, chip, afterPeer);
             return;
         }
-        ConsoleStyle.err("Unknown PEER subcommand. Use PEER ADD, PEER REMOVE, PEER LIST, or PEER CARD.");
+        ConsoleStyle.errResult("PEER", "Unknown PEER subcommand. Use PEER ADD, PEER REMOVE, PEER LIST, or PEER CARD.");
     }
 
     static void clientInfo(Scanner sc, ChipService chip, String command) throws Exception {
@@ -62,16 +61,16 @@ final class PeerCommands {
             return;
         }
         if (!PeerCertHash.validNickname(name)) {
-            ConsoleStyle.err("Nickname must be 1-16 of [A-Za-z0-9_.-].");
+            ConsoleStyle.errResult("CLIENT INFO", "Nickname must be 1-16 of [A-Za-z0-9_.-].");
             return;
         }
         Identity identity = readLocalIdentity(chip);
         if (identity == null) {
             return;
         }
-        AppLogging.terminalOut().println("Name: " + name);
-        AppLogging.terminalOut().println("Hash: " + identity.hashHex);
-        AppLogging.terminalOut().println("Tropic pad: " + identity.padPlain);
+        ConsoleStyle.info("Name: " + name);
+        ConsoleStyle.info("Hash: " + identity.hashHex);
+        ConsoleStyle.info("Tropic pad: " + identity.padPlain);
     }
 
     private static void card(Scanner sc, ChipService chip, String afterPeer) throws Exception {
@@ -83,10 +82,10 @@ final class PeerCommands {
         if (identity == null) {
             return;
         }
-        AppLogging.terminalOut().println("PEER ADD");
-        AppLogging.terminalOut().println(name);
-        AppLogging.terminalOut().println(identity.hashHex);
-        AppLogging.terminalOut().println(identity.padPlain);
+        ConsoleStyle.info("PEER ADD");
+        ConsoleStyle.info(name);
+        ConsoleStyle.info(identity.hashHex);
+        ConsoleStyle.info(Integer.toString(identity.padPlain));
     }
 
     private static void remove(Scanner sc, ChipService chip, String afterPeer) throws Exception {
@@ -96,10 +95,10 @@ final class PeerCommands {
         }
         SeManage.Reply r = chip.peerRemove(name);
         if (!r.ok()) {
-            ConsoleStyle.err("PEER REMOVE failed: " + r.msg());
+            ConsoleStyle.errResult("PEER REMOVE", r.msg());
             return;
         }
-        ConsoleStyle.ok("OK PEER REMOVE " + name);
+        ConsoleStyle.okResult("PEER REMOVE", name);
     }
 
     private static void add(Scanner sc, ChipService chip, String afterPeer) throws Exception {
@@ -115,7 +114,7 @@ final class PeerCommands {
         try {
             hash = PeerCertHash.parseHashHex(hashInput);
         } catch (IllegalArgumentException ex) {
-            ConsoleStyle.err(ex.getMessage());
+            ConsoleStyle.errResult("PEER ADD", ex.getMessage());
             return;
         }
         String padInput = ConsoleIo.readRequired(sc, PAD_PROMPT);
@@ -126,15 +125,15 @@ final class PeerCommands {
         try {
             padPlain = parsePadPlain(padInput);
         } catch (IllegalArgumentException ex) {
-            ConsoleStyle.err(ex.getMessage());
+            ConsoleStyle.errResult("PEER ADD", ex.getMessage());
             return;
         }
         SeManage.Reply r = chip.peerAdd(name, SeBytes.fromHex(hash), padPlain);
         if (!r.ok()) {
-            ConsoleStyle.err("PEER ADD failed: " + r.msg());
+            ConsoleStyle.errResult("PEER ADD", r.msg());
             return;
         }
-        ConsoleStyle.ok("OK PEER ADD " + name);
+        ConsoleStyle.okResult("PEER ADD", name);
     }
 
     private static Identity readLocalIdentity(ChipService chip) throws Exception {
@@ -142,14 +141,14 @@ final class PeerCommands {
         try {
             hash = PeerCertHash.parseHashHex(chip.clientHashHex().replaceAll("\\s+", ""));
         } catch (IllegalArgumentException ex) {
-            ConsoleStyle.err("CLIENT HASH failed: " + ex.getMessage());
+            ConsoleStyle.errResult("CLIENT HASH", ex.getMessage());
             return null;
         }
         int padPlain;
         try {
             padPlain = parsePadPlain(chip.tropicPadLen());
         } catch (IllegalArgumentException ex) {
-            ConsoleStyle.err("TROPIC PAD LEN failed: " + ex.getMessage());
+            ConsoleStyle.errResult("TROPIC PAD LEN", ex.getMessage());
             return null;
         }
         return new Identity(hash, padPlain);
@@ -164,7 +163,7 @@ final class PeerCommands {
             }
         }
         if (!PeerCertHash.validNickname(name)) {
-            ConsoleStyle.err("Nickname must be 1-16 of [A-Za-z0-9_.-].");
+            ConsoleStyle.errResult("PEER " + verb, "Nickname must be 1-16 of [A-Za-z0-9_.-].");
             return null;
         }
         return name;

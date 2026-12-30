@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -35,6 +36,7 @@ public final class MockKme implements AutoCloseable {
     private final Map<String, String> issued = new ConcurrentHashMap<>();
     public final AtomicInteger encCalls = new AtomicInteger();
     public final AtomicInteger decCalls = new AtomicInteger();
+    public final List<String> decMethods = new CopyOnWriteArrayList<>();
     public volatile int keySizeBits = 256;
     public volatile int storedKeys = 1000;
     public volatile int maxPerRequest = 4;
@@ -107,6 +109,7 @@ public final class MockKme implements AutoCloseable {
 
     private void decKeys(HttpExchange exchange) throws IOException {
         decCalls.incrementAndGet();
+        decMethods.add(exchange.getRequestMethod());
         if (failDecKeysWith != 0) {
             respond(exchange, failDecKeysWith, Map.of("message", "dec_keys refused by test KME"));
             return;

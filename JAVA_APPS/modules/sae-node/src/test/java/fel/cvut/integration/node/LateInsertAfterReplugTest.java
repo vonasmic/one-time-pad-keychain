@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.rmi.RemoteException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;

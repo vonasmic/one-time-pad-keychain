@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  *
  * <p>File format: a JSON array with one object per SAE, every field required:
  * {@code {"saeId": "sae-2", "name": "Bob", "location": "Berlin", "hostname": "127.0.0.1",
- * "port": 2020, "spkiSha384": "<96 hex chars>"}}. {@code name} selects the node identity
+ * "port": 2020, "spkiSha384": "<96 hex chars>", "kmeSaeId": "sae-2"}}. {@code name} selects the node identity
  * ({@code certs/{name}.pem} and the HSM key {@code {HSM_MLDSA_GROUP}/{name}}), {@code hostname}
  * and {@code port} are the advertised RMI registry address, and {@code spkiSha384} is the
  * lowercase hex SHA-384 of the SAE's leaf SubjectPublicKeyInfo ({@link KnownPeers#spkiSha384}).
@@ -148,7 +148,7 @@ public final class SaeNodes {
         String file = System.getenv(ENV_FILE);
         if (file == null || file.isBlank()) {
             throw new IllegalStateException(ENV_FILE + " is not set: it must name the SAE directory (JSON "
-                    + "[{\"saeId\",\"name\",\"location\",\"hostname\",\"port\",\"spkiSha384\"}])");
+                    + "[{\"saeId\",\"name\",\"location\",\"hostname\",\"port\",\"spkiSha384\",\"kmeSaeId\"}])");
         }
         try {
             return loadTrusted(Path.of(file.trim()));

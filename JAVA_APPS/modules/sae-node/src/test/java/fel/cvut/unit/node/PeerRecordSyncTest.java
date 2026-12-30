@@ -17,7 +17,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.rmi.RemoteException;
-import java.util.List;
 
 import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
@@ -132,7 +131,7 @@ class PeerRecordSyncTest {
     void qkdFailureInPrepareWritesNothing() throws Exception {
         when(h.qkd.getKey(any(), any(), nullable(Integer.class)))
                 .thenThrow(new Qkd014ClientException("kme down", 503, null));
-        assertThrows(Exception.class, () -> h.sync().prepare(PeerRecordSyncHarness.originRecord(), SaeFixtures.uplink()));
+        assertThrows(Qkd014ClientException.class, () -> h.sync().prepare(PeerRecordSyncHarness.originRecord(), SaeFixtures.uplink()));
         h.assertBothEmptyAndReinsertable();
     }
 
@@ -148,21 +147,13 @@ class PeerRecordSyncTest {
     }
 
     private static NodeCommands intercept(NodeCommands target, String methodName, Runnable before) {
-        return intercept(target, methodName, before, () -> { });
-    }
-
-    private static NodeCommands intercept(NodeCommands target, String methodName, Runnable before, Runnable after) {
         return (NodeCommands) Proxy.newProxyInstance(NodeCommands.class.getClassLoader(),
                 new Class<?>[]{NodeCommands.class}, (proxy, method, args) -> {
                     boolean match = method.getName().equals(methodName);
                     if (match) {
                         before.run();
                     }
-                    Object result = invoke(target, method, args);
-                    if (match) {
-                        after.run();
-                    }
-                    return result;
+                    return invoke(target, method, args);
                 });
     }
 
@@ -173,7 +164,4 @@ class PeerRecordSyncTest {
             throw ex.getCause();
         }
     }
-
-    @SuppressWarnings("unused")
-    private static final List<String> UNUSED = List.of();
 }

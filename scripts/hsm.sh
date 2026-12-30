@@ -27,8 +27,8 @@ fi
 timeout 5 "$CSADM" Dev="$HSM_DEV" LogonSign="ADMIN,$ADMIN_KEY" GetState >/dev/null \
   || die "HSM not reachable at $HSM_DEV. Start the simulator first (JAVA_APPS/README.md#hsm-setup)."
 
-users="$("$CSADM" Dev="$HSM_DEV" LogonSign="ADMIN,$ADMIN_KEY" ListUsers 2>/dev/null || true)"
-fw="$("$CSADM" Dev="$HSM_DEV" LogonSign="ADMIN,$ADMIN_KEY" ListFirmware 2>/dev/null || true)"
+users="$("$CSADM" Dev="$HSM_DEV" LogonSign="ADMIN,$ADMIN_KEY" ListUsers 2>/dev/null)" || die "cannot list HSM users; leaving HSM configuration unchanged"
+fw="$("$CSADM" Dev="$HSM_DEV" LogonSign="ADMIN,$ADMIN_KEY" ListFirmware 2>/dev/null)" || die "cannot list HSM firmware; leaving HSM configuration unchanged"
 if [[ "$users" == *CXI_HMAC* ]] && grep -qi pqmi <<<"$fw"; then
   log "HSM already initialized"
   exit 0

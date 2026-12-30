@@ -21,21 +21,12 @@ public final class HsmTlsProbe {
 
     public static void main(String[] args) throws Exception {
         String nodeId = argValue(args, "--name", "Alice");
-        boolean jce = !hasArg(args, "--no-jce");
-
-        System.out.println("[probe] ephemeral CXI per PQMI op, JCE install=" + jce);
+        System.out.println("[probe] ephemeral CXI per PQMI op");
 
         try (Pqmi pqmi = Pqmi.fromEnvironment()) {
-            if (jce) {
-                HsmNodeTls.createContextForNode(pqmi, nodeId);
-            } else {
-                pqmi.loadIdentityKey(pqmi.keyRefForNode(nodeId));
-            }
-
             SSLContext ctx = HsmNodeTls.createContextForNode(pqmi, nodeId);
-            int port = 0;
             SSLServerSocket server = (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket(0);
-            port = server.getLocalPort();
+            int port = server.getLocalPort();
             server.setNeedClientAuth(false);
             server.setSSLParameters(SoftwareTls.parameters(SoftwareTls.TlsProfile.PURE_PQC));
 
@@ -67,14 +58,5 @@ public final class HsmTlsProbe {
             }
         }
         return fallback;
-    }
-
-    private static boolean hasArg(String[] args, String flag) {
-        for (String arg : args) {
-            if (flag.equals(arg)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

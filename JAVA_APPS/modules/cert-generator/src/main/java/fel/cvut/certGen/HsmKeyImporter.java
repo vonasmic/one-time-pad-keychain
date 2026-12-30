@@ -2,7 +2,6 @@ package fel.cvut.certGen;
 
 import CryptoServerJCE.CryptoServerProvider;
 import fel.cvut.tls.HsmNodeTls;
-import fel.cvut.tls.SoftwareTls;
 import fel.cvut.utimaco.HsmGate;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
@@ -46,7 +45,7 @@ final class HsmKeyImporter {
             KeyStore hsm = KeyStore.getInstance("CryptoServer", cryptoServer);
             hsm.load(null, null);
             if (hsm.containsAlias(alias)) {
-                hsm.deleteEntry(alias);
+                throw new IllegalStateException("HSM alias already exists: " + alias);
             }
             hsm.setKeyEntry(alias, hsmKey, null, chain);
         });

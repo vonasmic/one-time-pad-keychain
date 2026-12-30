@@ -1,0 +1,784 @@
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  tabsize=2,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  showstringspaces=false
+}
+
+\clearpage
+\chapter{Provision record}
+\label{app:provision}
+
+% Long identifiers: allow extra stretch in this chapter only.
+\begingroup
+\setlength{\emergencystretch}{2.5em}
+\noindent
+This appendix is the record behind Section~\ref{sec:impl-provision}: how the TLA+ model maps to the SaeNode code, which configurations TLC checks, and what TLC reports. The decision rules, the leases and the database implementation are in that section.
+
+\section{Formal verification}
+\label{sec:provision-formal}
+
+\subsection{Model structure}
+
+The model \texttt{attachments/SaeProvision.tla} is plain TLA+ without PlusCal, so a crash can end another process and a late RMI handler is a step of its own. Each provision attempt is a triple $\langle$origin, peer, device$\rangle$ in the constant \texttt{Edges}. All attempts concern one client pair, so every SAE has one lock entry and one row per device. SAEs are the naturals in \texttt{Nodes}; their numeric order stands for the lexicographic order of the certificate SPKI pins that the code compares. Time is abstract. Table~\ref{tab:provision-vars} lists the state and its counterpart in the code (package \texttt{fel.cvut.node}).
+
+\begin{table}[h!]
+  \centering
+  \small
+  \begin{tabular}{@{}lp{0.36\textwidth}p{0.42\textwidth}@{}}
+    \toprule
+    variable & model & code \\
+    \midrule
+    \texttt{lk[n]} & lock entry $[\mathit{iss}, \mathit{tok}, \mathit{st}]$; \texttt{st} is \texttt{free}, \texttt{held} or \texttt{lapsing} & in-memory lease \{issuer pin, token, expiry\} of the pair in \texttt{PairLockRegistry}; renewed every 60\,s, expires 5\,min after the last renewal and at latest 30\,min after that issuer took it (reset if the same issuer takes it again) \\
+    \texttt{rec[r]} & row \texttt{none} or \texttt{KEYS\_AVAILABLE} with issuer, counterpart, token and key material & \texttt{client\_record\_state} row and its key material in SQLite \\
+    \texttt{usb[n]} & attempt running on SAE \texttt{n} & \texttt{Node.usbLoop}, one device session at a time \\
+    \texttt{msgs} & RMI handlers that run after the caller gave up & RMI calls whose reply is lost \\
+    \texttt{sv[e]} & step and outcome of attempt \texttt{e} & \texttt{ProvisionSession} and \texttt{Node.deliver} \\
+    \texttt{f} & fault counters & --- \\
+    \texttt{g} & ghost state for the invariants & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{State of the model and its counterpart in the code.}
+  \label{tab:provision-vars}
+\end{table}
+
+A token is a pair $\langle$edge, counter$\rangle$, fresh for every operation; in the code it is 128 random bits from \texttt{SecureRandom} (\texttt{PairLockRegistry.newToken}). An entry is free for an issuer when it is \texttt{free} or already carries that issuer, as in \texttt{PairLockRegistry.tryAcquire}, which also takes an expired lease.
+
+\subsection{Steps and code}
+
+Table~\ref{tab:provision-steps} maps each step of an attempt to the code that performs it. Each step is atomic in the model.
+
+\begin{table}[h!]
+  \centering
+  \small
+  \begin{tabular}{@{}lp{0.78\textwidth}@{}}
+    \toprule
+    step & code \\
+    \midrule
+    \texttt{sel} & \texttt{ProvisionSession.process} reads the local row without locks. No row: ``Generate new keys now?'' starts \texttt{newShare}. A row with another SAE: ``Did you mean to use those keys?'' starts \texttt{deliverExistingShare}; otherwise the operator keeps the row or deletes it (\texttt{operatorDelete}). A row with the selected peer issued here: ``Delete them and generate new keys?'', keep or \texttt{operatorDelete}. A row with the selected peer issued there: \texttt{deliverExistingShare} \\
+    \texttt{lock1}, \texttt{lock2} & \texttt{PairLocks.acquire}: lower pin first, one new token for both; a refusal of the second releases the first by token (\texttt{PairBusyException}) \\
+    \texttt{check} & \texttt{newShare} under both locks: a local row present $\to$ release and ask again; a peer row naming a third SAE $\to$ release, then the operator keeps it or deletes it (\texttt{operatorDelete} of the peer row); otherwise the peer row is overwritten only when the same issuer writes it or the old row has expired \\
+    \texttt{kme} & \texttt{PeerRecordSync.prepare} fetches the key IDs and pads from the KME, then \texttt{PairOperation.checkpoint} \\
+    \texttt{pwrite} & \texttt{PeerRecordSync.insertPeer} $\to$ \texttt{NodeCommands.insert}: the peer checks the caller's lease, resolves the key IDs at its KME and writes the row with the key material in one transaction under that lease (\texttt{PairLockRegistry.withLease}); then \texttt{checkpoint} \\
+    \texttt{xfer} & \texttt{Node.deliver}: wait for \texttt{TROPIC\_WIPE\_FINISHED}, send the downlink, read \texttt{SE\_OK} \\
+    \texttt{owrite} & \texttt{Delivery.afterDeviceAck}: \texttt{checkpoint}, origin row under the origin lease (\texttt{AtomicRecordStateMap.writeOrigin}), \texttt{checkpoint} \\
+    \texttt{complete} & \texttt{Node.afterDeviceAckStatus} prints \texttt{Share successful.} on the operator console \\
+    \texttt{dchk} & \texttt{operatorDelete} re-reads the shown row under both locks; a missing row or another token $\to$ \texttt{CHANGED}: nothing is deleted and the operator is asked again \\
+    \texttt{delR} & compare-and-delete of the counterpart row by the token of the shown row (\texttt{NodeCommands.deleteRecord} or \texttt{AtomicRecordStateMap.deleteIfToken}); \texttt{DELETED}, \texttt{ABSENT} and \texttt{TOKEN\_MISMATCH} are logged and the delete continues \\
+    \texttt{delL} & compare-and-delete of the shown row: \texttt{TOKEN\_MISMATCH} $\to$ \texttt{CHANGED}, the operator is asked again; \texttt{DELETED} $\to$ \texttt{process} reads the row again without the generate prompt \\
+    \texttt{ucheck} & \texttt{deliverExistingShare} under both locks: the local row is re-read (missing or another token $\to$ \texttt{SHARE\_CHANGED}, the session ends) and the counterpart row is read and checked by \texttt{ShareConsistency.consistent} \\
+    \texttt{orphR}, \texttt{orphL} & inconsistent share: the counterpart row is deleted by its own token when it names this SAE, then the local row by its token; \texttt{ORPHAN\_DELETED}, nothing is delivered \\
+    \texttt{useR}, \texttt{useL} & delete of the counterpart row by token (not \texttt{DELETED} $\to$ \texttt{SHARE\_CHANGED}, the session ends), then of the local row \\
+    \texttt{uxfer}, \texttt{ucomplete} & \texttt{Node.deliver} of the stored half, \texttt{Delivery.afterDeviceAck} (\texttt{checkpoint}), \texttt{Share successful.} \\
+    \texttt{relR}, \texttt{relL} & \texttt{PairOperation.close}: remote lease first, local lease last, both by token \\
+    \bottomrule
+  \end{tabular}
+  \caption{Steps of an attempt and the code that performs them.}
+  \label{tab:provision-steps}
+\end{table}
+
+The operator answers between operations, without locks, as in the code. Each operation (new share, operator delete, delivery of a stored share) takes both locks with a new token and releases them at its end. With \texttt{DeleteChecksSeen} each compare-and-delete of an operator delete requires the token of the shown row.
+
+\subsection{Faults}
+
+\begin{itemize}
+  \setlength{\itemsep}{0.15em}
+  \item \texttt{LostReply}: the reply of a remote acquire, insert, delete or release is lost. The caller fails; the handler runs later (\texttt{Deliver}), fenced by its token. A late acquire installs an entry nobody renews, which expires. In the code a lost insert reply triggers the compare-and-delete of the peer row by token (\texttt{PeerRecordSync.insertPeer}).
+  \item \texttt{Stall}: the holder stops renewing (garbage-collection pause, stuck KME or RMI call); its entries lapse and may expire. With \texttt{LeaseGuard} the holder renews both entries before its next step, which is \texttt{PairOperation.checkpoint}.
+  \item \texttt{AbortOp}: a KME error or a failed renewal ends the operation.
+  \item \texttt{RenewFails}: a renewal finds an entry without the token. In the code the background renewal aborts the operation and closes the device socket.
+  \item \texttt{Crash}: the SAE loses all lock entries, the rows survive, and its attempt ends without \texttt{Share successful}. The registry is in memory only, so after a restart every pair is free.
+\end{itemize}
+
+\noindent
+Device reads time out after 100\,s from the TLS handshake through the uplink and after 15 minutes during the wipe, the key transfer and \texttt{SE\_OK}; a timeout ends the session, which the model covers as a failed attempt.
+
+\subsection{Scope}
+
+The model leaves out TLS, the PIN, pad bytes, the pad-size check, the record retention purge, more than one client pair, and the cleanup after a failed transfer or commit; a fault can leave an orphan row, which the use-time check removes. The operator deletes at most once per attempt, which bounds the state space.
+
+\subsection{Constants and configurations}
+
+The constants \texttt{MaxSessions}, \texttt{MaxCrashes}, \texttt{MaxStalls}, \texttt{MaxAborts} and \texttt{MaxLost} bound the state space. \texttt{OperatorDeletes} allows operator deletes. \texttt{RetryOnRefusal} lets a refused attempt try again in the same session, which stands for an operator who keeps retrying. The constants \texttt{LockOrder}, \texttt{FencePeerWrite}, \texttt{DeleteTakesLocks}, \texttt{DeleteChecksSeen} and \texttt{LeaseGuard} select the guards; every configuration in Table~\ref{tab:provision-tlc} uses the design values (\texttt{"lower"} and \texttt{TRUE}). Every configuration checks for deadlock. \texttt{SaeProvision}, \texttt{\_fan}, \texttt{\_chain} and \texttt{\_ring} also check \texttt{AllSagasFinish}: eventually every attempt terminates. \texttt{\_races} and \texttt{\_racesfull} check safety only. The ring is the candidate for a distributed deadlock: every SAE is the origin of one attempt and the peer of another, and refused attempts retry.
+
+\begin{table}[h!]
+  \centering
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}llcccccrrrr@{}}
+    \toprule
+    cfg & attempts & sess. & crash & stall & lost & delete & generated & distinct & depth & time \\
+    \midrule
+    \texttt{SaeProvision} & 1$\to$2 & 3 & 1 & 1 & 1 & yes & 107\,897 & 40\,498 & 50 & 1\,s \\
+    \texttt{\_fan} & 1$\to$2, 3$\to$1, 3$\to$2 & 2 & 0 & 1 & 1 & no & 8\,232\,298 & 2\,774\,222 & 85 & 02min 23s \\
+    \texttt{\_chain} & fan, 4$\to$2, 3$\to$4 & 1 & 0 & 0 & 1 & no & 7\,105\,644 & 2\,019\,848 & 77 & 02min 48s \\
+    \texttt{\_ring} & 1$\to$2$\to$3$\to$4$\to$1 & 2 & 1 & 0 & 0 & no & 53\,997\,438 & 14\,871\,648 & 94 & 39min 03s \\
+    \texttt{\_races} & fan & 2 & 0 & 1 & 1 & yes & 49\,489\,601 & 18\,018\,362 & 115 & 03min 10s \\
+    \texttt{\_racesfull} & fan & 2 & 1 & 1 & 1 & yes & 1\,231\,761\,887 & 382\,137\,292 & 127 & 13h 48min \\
+    \bottomrule
+  \end{tabular}}
+  \caption{TLC configurations of the included model, runs of 17--18 November 2026. None finds an invariant violation, a deadlock or, where checked, a liveness violation.}
+  \label{tab:provision-tlc}
+\end{table}
+
+\noindent
+The configurations check the following invariants:
+
+\begin{itemize}
+  \setlength{\itemsep}{0.15em}
+  \item \texttt{TypeOK}: every variable stays in its domain.
+  \item \texttt{MutualExclusion}: two operations that hold both of their lock
+        entries never share an SAE.
+  \item \texttt{TerminalSuccessMeansConsistentShare}: \texttt{Share
+        successful.} is reported only when both rows are
+        \texttt{KEYS\_AVAILABLE} with the attempt's token and key material and
+        the origin device holds those pads.
+  \item \texttt{OriginMarkedAfterPeer}: the origin writes
+        \texttt{KEYS\_AVAILABLE} with a token only while the peer row already
+        carries it.
+  \item \texttt{MatchingSharesWhenCommitted}: two counterpart rows with the
+        same token hold the same key material.
+  \item \texttt{NoMismatchedDelivery}: a peer device receives only the pads of
+        the attempt whose rows the use-time check accepted, and the origin
+        device of that attempt holds them.
+  \item \texttt{CompletedShareNotSilentlyLost}: a share reported as complete
+        stays intact until an operator delete removes it or its stored half
+        is delivered to the peer device.
+  \item \texttt{OperatorDeleteOnlyConfirmedShare}: an operator delete removes
+        only the share the operator confirmed.
+  \item \texttt{OperatorDeleteOnlyRowsPresentAtLock}: an operator delete
+        removes only rows present when it held both locks.
+  \item \texttt{RemoteFirstDelete}: an operator delete removes the shown row
+        only after the compare-and-delete of its counterpart returned.
+\end{itemize}
+
+\noindent
+The mutation checks switch off four of the five guards
+(Table~\ref{tab:provision-mutations}); the mutation configurations are in
+\texttt{attachments/tlc/}.
+
+\begin{table}[h!]
+  \centering
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lllrrr@{}}
+    \toprule
+    cfg & guard switched off & violated & generated & distinct & trace \\
+    \midrule
+    \texttt{mut\_a\_localfirst} & \texttt{LockOrder = "local"} (ring) & \texttt{AllSagasFinish} & 4\,128\,088 & 1\,115\,753 & 35 \\
+    \texttt{mut\_b\_nofence} & \texttt{FencePeerWrite} (single) & \texttt{OriginMarkedAfterPeer} & 13\,752 & 6\,093 & 20 \\
+    \texttt{mut\_d\_noseen} & \texttt{DeleteChecksSeen} (races) & \texttt{OperatorDeleteOnlyConfirmedShare} & 3\,421\,224 & 1\,243\,062 & 33 \\
+    \texttt{mut\_e\_noleaseguard} & \texttt{LeaseGuard} (races) & \texttt{TerminalSuccessMeansConsistentShare} & 412\,892 & 141\,797 & 20 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Mutation checks. Each configuration equals the base configuration
+    in parentheses except for one guard. With local-first locking the ring
+    refuses forever, so \texttt{AllSagasFinish} fails.
+    Trace: number of states of the counterexample.}
+  \label{tab:provision-mutations}
+\end{table}
+\endgroup
+
+\section{TLC results}
+\label{sec:provision-tlc-online}
+
+The runs use TLC2 Version 2.19 (08 August 2024), Eclipse Adoptium OpenJDK~21 on Linux with 8 cores, 7 workers and \texttt{-Xmx6g -XX:+UseParallelGC}, on 17--18 November 2026. The model is \texttt{attachments/SaeProvision.tla}; the configurations and the raw logs are in \texttt{attachments/tlc/}. To reproduce, place \texttt{tla2tools.jar} beside the model and run from \texttt{attachments/}:
+\begin{lstlisting}[numbers=none]
+java -Xmx6g -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC \
+  -workers 7 -seed 1 -metadir /tmp/tlc-<cfg> \
+  -config tlc/<cfg>.cfg SaeProvision.tla
+\end{lstlisting}
+The excerpts omit parser output and state contents and wrap long lines; times are Europe/Prague local time.
+
+\subsection{SaeProvision}
+\begin{lstlisting}[numbers=none,caption={SaeProvision.cfg: run of 17 November 2026},label={lst:tlc-saeprovision}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:04:29)
+Progress(50) at 2026-11-17 21:04:31: 107,897 states generated, 40,498 distinct states found, 0
+  states left on queue.
+Model checking completed. No error has been found.
+107897 states generated, 40498 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 50.
+Finished in 1 s at (2026-11-17 21:04:31)
+\end{lstlisting}
+
+\subsection{SaeProvision\_fan}
+\begin{lstlisting}[numbers=none,caption={SaeProvision\_fan.cfg: run of 17 November 2026},label={lst:tlc-saeprovision-fan}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:04:31)
+Progress(20) at 2026-11-17 21:04:35: 149,294 states generated (149,294 s/min), 59,378 distinct
+  states found (59,378 ds/min), 16,796 states left on queue.
+Progress(40) at 2026-11-17 21:05:45: 4,658,480 states generated (4,509,186 s/min), 1,599,006
+  distinct states found (1,539,628 ds/min), 106,626 states left on queue.
+Progress(85) at 2026-11-17 21:06:36: 8,232,298 states generated, 2,774,222 distinct states
+  found, 0 states left on queue.
+Model checking completed. No error has been found.
+8232298 states generated, 2774222 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 85.
+Finished in 02min 23s at (2026-11-17 21:06:54)
+\end{lstlisting}
+
+\subsection{SaeProvision\_chain}
+\begin{lstlisting}[numbers=none,caption={SaeProvision\_chain.cfg: run of 17 November 2026},label={lst:tlc-saeprovision-chain}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:06:55)
+Progress(16) at 2026-11-17 21:06:58: 101,467 states generated (101,467 s/min), 36,626 distinct
+  states found (36,626 ds/min), 11,098 states left on queue.
+Progress(33) at 2026-11-17 21:08:04: 3,279,868 states generated (3,178,401 s/min), 982,482
+  distinct states found (945,856 ds/min), 79,335 states left on queue.
+Progress(48) at 2026-11-17 21:09:16: 6,370,566 states generated (3,090,698 s/min), 1,822,264
+  distinct states found (839,782 ds/min), 29,164 states left on queue.
+Progress(77) at 2026-11-17 21:09:30: 7,105,644 states generated, 2,019,848 distinct states
+  found, 0 states left on queue.
+Model checking completed. No error has been found.
+7105644 states generated, 2019848 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 77.
+Finished in 02min 48s at (2026-11-17 21:09:43)
+\end{lstlisting}
+
+\subsection{SaeProvision\_ring}
+\begin{lstlisting}[numbers=none,caption={SaeProvision\_ring.cfg: run of 17 November 2026},label={lst:tlc-saeprovision-ring}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:09:44)
+Progress(13) at 2026-11-17 21:09:48: 117,983 states generated (117,983 s/min), 34,833 distinct
+  states found (34,833 ds/min), 12,629 states left on queue.
+Progress(37) at 2026-11-17 21:32:14: 19,784,167 states generated (3,577,100 s/min), 5,296,971
+  distinct states found (959,702 ds/min), 430,356 states left on queue.
+Progress(50) at 2026-11-17 21:38:14: 39,588,619 states generated (3,391,914 s/min), 10,729,934
+  distinct states found (947,529 ds/min), 372,250 states left on queue.
+Progress(94) at 2026-11-17 21:47:08: 53,997,438 states generated, 14,871,648 distinct states
+  found, 0 states left on queue.
+Model checking completed. No error has been found.
+53997438 states generated, 14871648 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 94.
+Finished in 39min 03s at (2026-11-17 21:48:48)
+\end{lstlisting}
+
+\subsection{SaeProvision\_races}
+\begin{lstlisting}[numbers=none,caption={SaeProvision\_races.cfg: run of 17 November 2026},label={lst:tlc-saeprovision-races}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:48:49)
+Progress(23) at 2026-11-17 21:48:52: 463,860 states generated (463,860 s/min), 175,577 distinct
+  states found (175,577 ds/min), 41,318 states left on queue.
+Progress(47) at 2026-11-17 21:49:52: 17,527,999 states generated (17,064,139 s/min), 6,317,216
+  distinct states found (6,141,639 ds/min), 472,020 states left on queue.
+Progress(59) at 2026-11-17 21:50:52: 33,471,612 states generated (15,943,613 s/min), 12,091,217
+  distinct states found (5,774,001 ds/min), 463,086 states left on queue.
+Progress(79) at 2026-11-17 21:51:52: 48,110,896 states generated (14,639,284 s/min), 17,484,417
+  distinct states found (5,393,200 ds/min), 93,267 states left on queue.
+Model checking completed. No error has been found.
+49489601 states generated, 18018362 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 115.
+Finished in 03min 10s at (2026-11-17 21:51:59)
+\end{lstlisting}
+
+
+\subsection{SaeProvision\_racesfull}
+\begin{lstlisting}[numbers=none,caption={SaeProvision\_racesfull.cfg: run of 17--18 November 2026},label={lst:tlc-saeprovision-racesfull}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:55:23)
+Progress(18) at 2026-11-17 21:55:26: 611,240 states generated (611,240 s/min), 209,489 distinct
+  states found (209,489 ds/min), 69,863 states left on queue.
+Progress(54) at 2026-11-17 22:31:09: 494,158,656 states generated (15,040,631 s/min),
+  150,276,269 distinct states found (4,526,555 ds/min), 10,057,124 states left on queue.
+Progress(66) at 2026-11-18 09:06:11: 875,847,816 states generated (10,205,368 s/min),
+  268,455,994 distinct states found (3,171,133 ds/min), 9,095,154 states left on queue.
+Progress(95) at 2026-11-18 11:43:15: 1,223,632,684 states generated (12,527,843 s/min),
+  379,414,925 distinct states found (4,205,000 ds/min), 591,718 states left on queue.
+Model checking completed. No error has been found.
+1231761887 states generated, 382137292 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 127.
+Finished in 13h 48min at (2026-11-18 11:44:05)
+\end{lstlisting}
+
+\subsection{mut\_a\_localfirst}
+\begin{lstlisting}[numbers=none,caption={mut\_a\_localfirst.cfg: run of 17 November 2026},label={lst:tlc-mut-a-localfirst}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:54:00)
+Progress(11) at 2026-11-17 21:54:03: 47,593 states generated (47,593 s/min), 14,581 distinct
+  states found (14,581 ds/min), 6,110 states left on queue.
+Error: Temporal properties were violated.
+Error: The following behavior constitutes a counter-example:
+State 1: <Initial predicate>
+State 2: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 3: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 4: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 5: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 6: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 7: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 8: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 9: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 10: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 11: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 12: <Crash line 568, col 3 to line 577, col 30 of module SaeProvision>
+State 13: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 14: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 15: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 16: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 17: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 18: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 19: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 20: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 21: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 22: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 23: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 24: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 25: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 26: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 27: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 28: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 29: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 30: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 31: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 32: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 33: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 34: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 35: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+Back to state 20: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+4128088 states generated, 1115753 distinct states found, 209501 states left on queue.
+Finished in 01min 04s at (2026-11-17 21:55:04)
+\end{lstlisting}
+
+\subsection{mut\_b\_nofence}
+\begin{lstlisting}[numbers=none,caption={mut\_b\_nofence.cfg: run of 17 November 2026},label={lst:tlc-mut-b-nofence}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:55:05)
+Error: Invariant OriginMarkedAfterPeer is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+State 2: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 3: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 4: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 5: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 6: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 7: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 8: <LostReply line 508, col 3 to line 532, col 30 of module SaeProvision>
+State 9: <Crash line 568, col 3 to line 577, col 30 of module SaeProvision>
+State 10: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 11: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 12: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 13: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 14: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 15: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 16: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 17: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 18: <Next line 612, col 6 to line 612, col 31 of module SaeProvision>
+State 19: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 20: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+13752 states generated, 6093 distinct states found, 1257 states left on queue.
+The depth of the complete state graph search is 20.
+Finished in 00s at (2026-11-17 21:55:06)
+\end{lstlisting}
+
+\subsection{mut\_d\_noseen}
+\begin{lstlisting}[numbers=none,caption={mut\_d\_noseen.cfg: run of 17 November 2026},label={lst:tlc-mut-d-noseen}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:55:06)
+Progress(23) at 2026-11-17 21:55:09: 535,761 states generated (535,761 s/min), 201,430 distinct
+  states found (201,430 ds/min), 46,325 states left on queue.
+Error: Invariant OperatorDeleteOnlyConfirmedShare is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+State 2: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 3: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 4: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 5: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 6: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 7: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 8: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 9: <Stall line 537, col 3 to line 543, col 36 of module SaeProvision>
+State 10: <Expire line 580, col 3 to line 582, col 43 of module SaeProvision>
+State 11: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 12: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 13: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 14: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 15: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 16: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 17: <LostReply line 508, col 3 to line 532, col 30 of module SaeProvision>
+State 18: <Expire line 580, col 3 to line 582, col 43 of module SaeProvision>
+State 19: <Next line 612, col 6 to line 612, col 31 of module SaeProvision>
+State 20: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 21: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 22: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 23: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 24: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 25: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 26: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 27: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 28: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 29: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 30: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 31: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 32: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 33: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+3421224 states generated, 1243062 distinct states found, 186039 states left on queue.
+The depth of the complete state graph search is 33.
+Finished in 13s at (2026-11-17 21:55:19)
+\end{lstlisting}
+
+\subsection{mut\_e\_noleaseguard}
+\begin{lstlisting}[numbers=none,caption={mut\_e\_noleaseguard.cfg: run of 17 November 2026},label={lst:tlc-mut-e-noleaseguard}]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Starting... (2026-11-17 21:55:20)
+Error: Invariant TerminalSuccessMeansConsistentShare is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+State 2: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 3: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 4: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 5: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 6: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 7: <Stall line 537, col 3 to line 543, col 36 of module SaeProvision>
+State 8: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 9: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 10: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 11: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 12: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 13: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 14: <Expire line 580, col 3 to line 582, col 43 of module SaeProvision>
+State 15: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 16: <Expire line 580, col 3 to line 582, col 43 of module SaeProvision>
+State 17: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 18: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 19: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+State 20: <SagaStep line 491, col 3 to line 491, col 47 of module SaeProvision>
+412892 states generated, 141797 distinct states found, 37504 states left on queue.
+The depth of the complete state graph search is 22.
+Finished in 02s at (2026-11-17 21:55:23)
+\end{lstlisting}
+
+\section{Model source}
+\label{sec:provision-source}
+
+\lstinputlisting[]{attachments/SaeProvision.tla}
+
+\begin{lstlisting}[float, caption={SaeProvision.cfg}, captionpos=t]
+\* Single attempt 1->2 with every fault: replugs, crash, stall, abort, lost RMI reply,
+\* operator deletes.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2}
+  Edges <- SingleEdges
+  MaxSessions = 3
+  MaxCrashes = 1
+  MaxStalls = 1
+  MaxAborts = 1
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={SaeProvision\_fan.cfg}, captionpos=t]
+\* Fan 1->2, 3->1, 3->2: replugs, one stall, one lost RMI reply.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3}
+  Edges <- FanEdges
+  MaxSessions = 2
+  MaxCrashes = 0
+  MaxStalls = 1
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = FALSE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={SaeProvision\_chain.cfg}, captionpos=t]
+\* Chain: fan + 4->2, 3->4; one lost RMI reply, one session each.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3, 4}
+  Edges <- ChainEdges
+  MaxSessions = 1
+  MaxCrashes = 0
+  MaxStalls = 0
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = FALSE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={SaeProvision\_ring.cfg}, captionpos=t]
+\* Ring 1->2->3->4->1, unbounded retry on refusal, one crash.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3, 4}
+  Edges <- RingEdges
+  MaxSessions = 2
+  MaxCrashes = 1
+  MaxStalls = 0
+  MaxAborts = 0
+  MaxLost = 0
+  OperatorDeletes = FALSE
+  RetryOnRefusal = TRUE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={SaeProvision\_races.cfg}, captionpos=t]
+\* Fan with operator deletes, one stall, one lost RMI reply, replugs (safety only).
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3}
+  Edges <- FanEdges
+  MaxSessions = 2
+  MaxCrashes = 0
+  MaxStalls = 1
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+\* PROPERTY AllSagasFinish   (safety-only run)
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={SaeProvision\_racesfull.cfg}, captionpos=t]
+\* Full fan races: operator deletes, crash, stall, lost RMI reply, replugs (safety only).
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3}
+  Edges <- FanEdges
+  MaxSessions = 2
+  MaxCrashes = 1
+  MaxStalls = 1
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+\* PROPERTY AllSagasFinish   (safety-only run)
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={tlc/mut\_a\_localfirst.cfg}, captionpos=t]
+\* Mutation: each operation locks its own SAE first (LockOrder = "local"); ring as
+\* SaeProvision_ring.cfg.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3, 4}
+  Edges <- RingEdges
+  MaxSessions = 2
+  MaxCrashes = 1
+  MaxStalls = 0
+  MaxAborts = 0
+  MaxLost = 0
+  OperatorDeletes = FALSE
+  RetryOnRefusal = TRUE
+  LockOrder = "local"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={tlc/mut\_b\_nofence.cfg}, captionpos=t]
+\* Mutation: the peer write is not fenced by the lock token (FencePeerWrite = FALSE);
+\* single attempt as SaeProvision.cfg.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2}
+  Edges <- SingleEdges
+  MaxSessions = 3
+  MaxCrashes = 1
+  MaxStalls = 1
+  MaxAborts = 1
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = FALSE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+PROPERTY AllSagasFinish
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={tlc/mut\_d\_noseen.cfg}, captionpos=t]
+\* Mutation: the operator delete does not compare the row token with the confirmed one
+\* (DeleteChecksSeen = FALSE); fan as SaeProvision_races.cfg.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3}
+  Edges <- FanEdges
+  MaxSessions = 2
+  MaxCrashes = 0
+  MaxStalls = 1
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = FALSE
+  LeaseGuard = TRUE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+\* PROPERTY AllSagasFinish   (safety-only run)
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+
+\begin{lstlisting}[float, caption={tlc/mut\_e\_noleaseguard.cfg}, captionpos=t]
+\* Mutation: no renewal of both locks after a renewal gap (LeaseGuard = FALSE); fan as
+\* SaeProvision_races.cfg.
+SPECIFICATION Spec
+CONSTANTS
+  Nodes = {1, 2, 3}
+  Edges <- FanEdges
+  MaxSessions = 2
+  MaxCrashes = 0
+  MaxStalls = 1
+  MaxAborts = 0
+  MaxLost = 1
+  OperatorDeletes = TRUE
+  RetryOnRefusal = FALSE
+  LockOrder = "lower"
+  FencePeerWrite = TRUE
+  DeleteTakesLocks = TRUE
+  DeleteChecksSeen = TRUE
+  LeaseGuard = FALSE
+INVARIANT TypeOK
+INVARIANT MutualExclusion
+INVARIANT TerminalSuccessMeansConsistentShare
+INVARIANT OriginMarkedAfterPeer
+INVARIANT MatchingSharesWhenCommitted
+INVARIANT NoMismatchedDelivery
+INVARIANT CompletedShareNotSilentlyLost
+INVARIANT OperatorDeleteOnlyConfirmedShare
+INVARIANT OperatorDeleteOnlyRowsPresentAtLock
+INVARIANT RemoteFirstDelete
+\* PROPERTY AllSagasFinish   (safety-only run)
+CHECK_DEADLOCK TRUE
+\end{lstlisting}
+

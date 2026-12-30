@@ -31,10 +31,6 @@ final class CertGenConfig {
         this.nodes = List.copyOf(nodes);
     }
 
-    static CertGenConfig load() throws IOException {
-        return from(loadFileValues());
-    }
-
     /** Parsed {@code env/certgen.env} (or {@code CERTGEN_ENV}); empty if missing. */
     static Map<String, String> loadFileValues() throws IOException {
         Path envFile = envFilePath();

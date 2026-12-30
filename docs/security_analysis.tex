@@ -106,7 +106,7 @@ The firmware core holds: the TrustZone split, the owner-pinned USER sessions, th
 \item[SAE] \texttt{JAVA\_APPS/modules/sae-node} (node, provisioning session, RMI, QKD client, SQLite, HSM TLS), \texttt{TerminalBridge} (USB framing), and \texttt{CertGenerator} where it creates CAs and node identities.
 \item[USER] \texttt{JAVA\_APPS/modules/user-app}: files on disk, prompts, and network listeners.
 \end{description}
-Vendored trees (wolfSSL, libtropic, HAL/CMSIS, Utimaco jars) are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}). The host-side \code{tropic_model} and \code{se_host} are lab stand-ins and are not targets. Real \code{env/*.env} files, PKCS\#12 files, PEM keys, and \code{pairing-key.hex} are deployment data, not part of the target. We analyse main repository commit \texttt{00721fe} (7 Nov 2026) with firmware repository commit \texttt{87e2989} (6 Nov 2026); all line numbers refer to these commits.
+Vendored trees (wolfSSL, libtropic, HAL/CMSIS, Utimaco jars) are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}). The host-side \code{tropic_model} and \code{se_host} are lab stand-ins and are not targets. Real \code{env/*.env} files, PKCS\#12 files, PEM keys, and \code{pairing-key.hex} are deployment data, not part of the target. We analyse the main repository commit \texttt{3c7d65c} (19 Dec 2026) and firmware repository commit \texttt{00b0a1e} (11 Dec 2026), each with its working tree; all line numbers refer to these trees.
 
 \subsection{Deployment assumptions}
 \begin{enumerate}
@@ -310,7 +310,7 @@ The analysis relies on the following assumptions, which cannot be verified from 
 \begin{itemize}
 \item \textbf{Trusted.} The SE never moves between peers. Two users exchange only a \emph{peer card}, and the assumption is that the card is not substituted in transit and that it is verified, for example by comparing the fingerprint over an independent channel.
 \item \textbf{What the card is.} \code{PEER CARD} (UserApp \code{PeerCommands.card}, lines 77--90) prints a four-line paste block: \code{PEER ADD}, the nickname, the 96-hex \emph{client hash}, and the Tropic plaintext pad length. The client hash is read from the device with \code{CLIENT HASH}, and the pad length with \code{TROPIC PAD LEN} (lines 140--156). The client hash is SHA-384(SPKI of the device certificate $\|$ TROPIC01 ECC public key) (\code{se_tropic_session.c} 26--56). The card carries no certificate and no signature.
-\item \textbf{How it is imported.} \code{PEER ADD} (\code{PeerCommands.add}, lines 105--138) checks only the format: a 1--16 character nickname, exactly 96 hex digits, and a pad length greater than zero. It then sends the entry over owner-authenticated MANAGE. The firmware (\code{se_manage.c} \code{do_peer_add}, 210--231) checks only the lengths and that the pad length is non-zero, then stores the entry. Each \code{PROVISION} uplink lists the stored peers (\code{se_tropic_session.c} 188--211). The SAE creates the record for (own client hash, selected peer hash), with pad length min(own maximum, peer pad length) (\code{InputHandler} 52--59). Neither the SE nor the SAE can tie a hash to a person.
+\item \textbf{How it is imported.} \code{PEER ADD} (\code{PeerCommands.add}, lines 105--138) checks only the format: a 1--16 character nickname, exactly 96 hex digits, and a pad length greater than zero. It then sends the entry over owner-authenticated MANAGE. The firmware (\code{se_manage.c} \code{do_peer_add}, 207--229) checks only the lengths and that the pad length is non-zero, then stores the entry. Each \code{PROVISION} uplink lists the stored peers (\code{se_tropic_session.c} 188--211). The SAE creates the record for (own client hash, selected peer hash), with pad length min(own maximum, peer pad length) (\code{InputHandler} 52--59). Neither the SE nor the SAE can tie a hash to a person.
 \item \textbf{Why unverifiable.} The exchange happens out of band, between users. The only check available is a human comparison of the 96-hex value, for example against the other side's \code{CLIENT INFO}.
 \item \textbf{If violated.} If an attacker who holds any enrolled device substitutes their own client hash, the victim's pads for ``Bob'' are shared with the attacker's device, and the attacker reads every message sent to ``Bob''. A substituted pad length only shortens messages or makes provisioning fail. The impact equals a man-in-the-middle at enrollment. No matrix row covers it, because the attacker needs neither the victim's SE nor the owner key.
 \end{itemize}
@@ -455,7 +455,7 @@ A thief who has the PC, the owner PKCS\#12, and its password can:
 \item run \code{MANAGE}, including \code{CREDS SAE} (\hyperref[f:F-01]{\fid{F-01}}) and \code{PAIRING LOAD} (\hyperref[f:F-09]{\fid{F-09}});
 \item replace the SAE CA, and so act as a SAE towards this device and inject pads they know.
 \end{itemize}
-The same thief \textbf{cannot} run \code{ENCRYPT} or \code{DECRYPT} without the PIN, which is only typed and never stored. \code{pairing-key.hex} (\code{rw-------}) plus SPI access gives L3 as the paired host (\hyperref[f:F-04]{\fid{F-04}}).
+The same thief \textbf{cannot} run \code{ENCRYPT} or \code{DECRYPT} without the PIN, which is only typed and never stored. A stolen \code{pairing-key.hex} is a password-wrapped blob. With the export password and SPI access it gives L3 as the paired host (\hyperref[f:F-04]{\fid{F-04}}).
 \section{Attacker capability matrix}\label{sec:matrix}
 Table~\ref{tab:matrix} lists, for each compromise position, what the attacker can and cannot do against the five protected outcomes: \textbf{R}ead pads (learn keystream), \textbf{I}nject pads (make a device use keystream the attacker knows), \textbf{E}ncrypt/\textbf{D}ecrypt on the victim's SE, \textbf{Del}ete or desynchronise SAE records, and \textbf{DoS}. ``Read pads'' includes learning a pad indirectly, for example by running \code{ENCRYPT} on known plaintext. Positions combine: an attacker holding several rows has the union of their capabilities. Each cell is backed by the code reference or finding shown.
 
@@ -481,7 +481,7 @@ E/D: the USER TLS session requires the owner SPKI. R and I as above. &
 \textbf{SE + owner key} (no PIN) &
 I: \code{CREDS SAE} swaps the PROVISION CA, then the attacker's own SAE fills pads it knows; a new fill erases the existing pads (DoS). \code{PAIRING LOAD}; \code{MANAGE} status. Burn PIN tries. &
 E/D (needs the PIN). R of the \emph{existing} pads. \code{OWNER REPLACE} (needs the reset password). &
-\code{se_manage.c} 252--264, 325--349; \code{se_tropic_cursor.c} 117--139; \hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-09]{\fid{F-09}}\\
+\code{se_manage.c} 249--262, 355--397; \code{se_tropic_cursor.c} 117--139; \hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-09]{\fid{F-09}}\\
 \textbf{SE + owner key + PIN} &
 Everything the owner can do: E/D, and R of all \emph{remaining} pads via \code{ENCRYPT} on known plaintext (this consumes them); I via \hyperref[f:F-01]{F-01}; DoS. &
 R of pads already consumed (their slots are erased after use). Affect other users' devices. &
@@ -491,7 +491,7 @@ Nothing against the device until the SE is reached. With later access to the SE,
 R, I, E/D, Del, DoS without the SE. &
 \code{HsmNodeTls} (no owner trust)\\
 \textbf{Home PC compromised} (malware) &
-Capture the owner PKCS\#12 and its password and \emph{keylog the PIN}, so while the SE is plugged in it has full E/D and R of remaining pads. Read message plaintext on the PC. I via \hyperref[f:F-01]{F-01}. Read \code{pairing-key.hex}. &
+Capture the owner PKCS\#12 and its password and \emph{keylog the PIN}, so while the SE is plugged in it has full E/D and R of remaining pads. Read message plaintext on the PC. I via \hyperref[f:F-01]{F-01}. Read \code{pairing-key.hex} and try the export password offline. &
 Use the SE when it is unplugged. Read consumed pads. Reach SAE records. &
 \hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-09]{\fid{F-09}}; UserApp opens no socket\\
 \textbf{One SAE: root, with HSM access} &
@@ -583,8 +583,8 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \textbf{Evidence.}
 \begin{itemize}
 \item \code{se_manage_apply} accepts \code{SE_MANAGE_CREDS_SAE} only with \code{pin_len == 0}, so no PIN is involved.
-\item \code{do_creds_sae} checks only the length (\code{se_manage.c} lines 252--264).
-\item \code{se_creds_set_sae_ca} overwrites the CA and keeps the device certificate (\code{se_creds.c} lines 212--237). It does not compare with the previous CA, check \code{BasicConstraints}, or ask for confirmation.
+\item \code{do_creds_sae} checks only the length (\code{se_manage.c} lines 249--262).
+\item \code{se_creds_set_sae_ca} overwrites the CA and keeps the device certificate (\code{se_creds.c} lines 211--237). It does not compare with the previous CA, check \code{BasicConstraints}, or ask for confirmation.
 \item The only authentication is the owner SPKI pin on the \code{MANAGE} TLS session.
 \end{itemize}
 \textbf{Attack sequence.}
@@ -608,7 +608,7 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \subsection*{F-02: Forged ciphertext exhausts the decrypt pads \hfill \sev{Medium}}\phantomsection\label{f:F-02}
 \textbf{Context:} any channel that delivers a ciphertext to the user. \textbf{Model:} a network attacker who can send the user a message. The attacker has no key, no PIN, and no access to the device.
 
-\textbf{Evidence.} A ciphertext is the \code{ENCRYPT} reply: \code{n_pads}, then one record per pad with \code{u16 slot}, \code{u16 chunk_len}, and the ciphertext chunk (\code{secure_otp.c} lines 36--39 and 253--258). The slot index is taken from the record and is not authenticated. On \code{DECRYPT}, \code{se_tropic_otp_xor_pad} (\code{se_tropic_otp_xor.c} lines 394--474) accepts any slot of the decrypt half that lies between the cursor and the end of the last fill (lines 435--457). It then moves the cursor to that slot with \code{se_tropic_qkd_cursor_skip_one}, which erases every pad it passes (\code{se_tropic_cursor.c} lines 540--554). \code{se_tropic_otp_xor_open} checks only that \code{n_pads} pads are available from the cursor (lines 360--375). A single record with \code{n_pads}~$=1$ and a slot near the end of the fill therefore burns all remaining decrypt pads. \code{se_tropic_OTP_xor_consume} XORs the chunk with the pad and returns the result (line 184). The ciphertext carries no integrity tag, so the forgery is not detected and the user gets garbage plaintext. UserApp passes the pasted hex to the device unchanged (\code{UserApplication.java} line 226, \code{ChipService.java} lines 34--38).
+\textbf{Evidence.} A ciphertext is the \code{ENCRYPT} reply: \code{n_pads}, then one record per pad with \code{u16 slot}, \code{u16 chunk_len}, and the ciphertext chunk (\code{secure_otp.c} lines 36--39 and 247--248). The slot index is taken from the record and is not authenticated. On \code{DECRYPT}, \code{se_tropic_otp_xor_pad} (\code{se_tropic_otp_xor.c} lines 394--474) accepts any slot of the decrypt half that lies between the cursor and the end of the last fill (lines 435--457). It then moves the cursor to that slot with \code{se_tropic_qkd_cursor_skip_one}, which erases every pad it passes (\code{se_tropic_cursor.c} lines 526--539). \code{se_tropic_otp_xor_open} checks only that \code{n_pads} pads are available from the cursor (lines 360--375). A single record with \code{n_pads}~$=1$ and a slot near the end of the fill therefore burns all remaining decrypt pads. \code{se_tropic_OTP_xor_consume} XORs the chunk with the pad and returns the result (line 184). The ciphertext carries no integrity tag, so the forgery is not detected and the user gets garbage plaintext. UserApp passes the pasted hex to the device unchanged (\code{UserApplication.java} line 226, \code{ChipService.java} lines 34--38).
 
 \textbf{Attack.} The attacker sends the user a crafted ciphertext over the channel the two users exchange ciphertexts on. The user runs \code{DECRYPT} on it in their own owner-pinned session with their own PIN. The attacker needs neither the owner key nor the PIN, only a user who decrypts the message.
 
@@ -631,14 +631,14 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \textbf{Evidence.}
 \begin{itemize}
 \item L3 is Noise\_KK1\_25519\_AESGCM\_SHA256 (\code{libtropic_l3.c} line~86). The session keys come from three X25519 terms through HKDF: $\mathrm{DH}(e_H, E_T)$, $\mathrm{DH}(s_H, E_T)$, and $\mathrm{DH}(e_H, S_T)$ (lines 217--248). No term is post-quantum.
-\item The bus carries the host ephemeral key $E_H$ and the pairing slot index in the handshake request, and the chip ephemeral key $E_T$ in the reply (lines 32--66). The host pairing public key $S_H$ is never sent in a handshake. The chip key $S_T$ is read from the chip's certificate store, and the certificate chain is not verified (\code{se_tropic.c} lines 158--161).
-\item \code{PAIRING} writes the new $S_H$ with \code{lt_pairing_key_write} inside a session opened with the published SH0 key (\code{se_tropic.c} lines 436--442; \code{libtropic_user_config.h}), and then invalidates slot~0 (line~460).
+\item The bus carries the host ephemeral key $E_H$ and the pairing slot index in the handshake request, and the chip ephemeral key $E_T$ in the reply (lines 32--66). The host pairing public key $S_H$ is never sent in a handshake. The chip key $S_T$ is read from the chip's certificate store, and the certificate chain is not verified (\code{se_tropic.c} lines 133--138).
+\item \code{PAIRING} writes the new $S_H$ with \code{lt_pairing_key_write} inside a session opened with the published SH0 key (\code{se_tropic.c} lines 413--417; \code{libtropic_user_config.h}), and then invalidates slot~0 (line~431).
 \end{itemize}
 
 \textbf{What a model-B attacker gets.}
 \begin{itemize}
 \item \textbf{From recorded sessions after \code{PAIRING}: nothing beyond model~A.} Breaking $E_H$ gives the first and third terms, but the second needs $s_H$ or $S_H$, which the bus does not carry. This follows from the key schedule.
-\item \textbf{From a recording of \code{PAIRING}: full L3 access.} The SH0 private key is public, so the attacker computes all three terms for that session, decrypts it, and reads $S_H$ from the \code{lt_pairing_key_write} payload. Breaking $S_H$ gives $s_H$. From then on the attacker decrypts every recorded session of this device and opens their own L3 sessions as the MCU. $s_H$ is also reachable without model~B, from page~22 (\hyperref[f:F-11]{\fid{F-11}}) or from \code{pairing-key.hex} on the home PC (\hyperref[ta:TA-8]{TA-8}).
+\item \textbf{From a recording of \code{PAIRING}: full L3 access.} The SH0 private key is public, so the attacker computes all three terms for that session, decrypts it, and reads $S_H$ from the \code{lt_pairing_key_write} payload. Breaking $S_H$ gives $s_H$. From then on the attacker decrypts every recorded session of this device and opens their own L3 sessions as the MCU. $s_H$ is also reachable without model~B, from page~22 (\hyperref[f:F-11]{\fid{F-11}}) or from \code{pairing-key.hex} plus the export password on the home PC (\hyperref[ta:TA-8]{TA-8}).
 \end{itemize}
 
 \textbf{Impact of an L3 session.}
@@ -646,7 +646,7 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \item \textbf{Pads, PIN, and device secrets stay confidential.} Pad blobs are AES-256-GCM under keys derived from the ML-KEM shared secret, \code{fill_id}, and the slot (\code{se_tropic_aead.c} lines 176--195). The ML-KEM seed is wrapped under a KEK derived from the PIN result and \code{secure_dwk} (\code{se_tropic_mlkem.c} lines 25--36). The PIN state is sealed under an MCU key (\code{se_tropic_pin.c} line~287). The M\&D inputs are HMACs over the PIN and an MCU-only pepper (lines 14--24 and 63--101), so neither recorded nor fresh traffic reveals the PIN or lets the attacker compute a valid M\&D input.
 \item \textbf{No pad reuse.} A rewritten cursor mcounter or R-MEM slot fails the cross-check with the MCU NV cursor or the read-back, and the device returns \code{DEVICE_TAMPERED} (\hyperref[c:C-7]{C-7}). The MCU NV cursor is authoritative and out of the attacker's reach.
 \item \textbf{The PIN budget can be reset.} The re-arm value $u$ is the same for every successful PIN check and crosses the bus inside L3 (\code{se_tropic_pin.c} lines 203--224 and 335--341). The sealed PIN state is bound only to its slot (\code{se_tropic_aead.c} lines 269--300), so an older copy is accepted again. An attacker who recorded one successful PIN entry, with a tap on the bus while the owner uses the device, can therefore re-arm the M\&D slots and restore the PIN state after every wrong guess. The guesses still run through the MCU inside an owner-pinned \code{ENCRYPT} or \code{DECRYPT} session, so they also need the owner key, and each costs one TLS handshake. The bound becomes the PIN's entropy instead of 7 tries. This follows from the M\&D call sequence; we have not run it against a chip.
-\item \textbf{Denial of service.} Erasing R-MEM slots or the PIN state, burning M\&D slots, or rewriting the cursor counter leaves the device \code{DEVICE_TAMPERED} or without a PIN state until it is provisioned or enrolled again. Erasing the ECC key changes the client hash (\code{se_tropic.c} lines 370--376). Invalidating every pairing slot disables L3 for good. Model~A already has DoS by destroying the board or burning the PIN budget over USB.
+\item \textbf{Denial of service.} Erasing R-MEM slots or the PIN state, burning M\&D slots, or rewriting the cursor counter leaves the device \code{DEVICE_TAMPERED} or without a PIN state until it is provisioned or enrolled again. Erasing the ECC key changes the client hash (\code{se_tropic.c} lines 330--334). Invalidating every pairing slot disables L3 for good. Model~A already has DoS by destroying the board or burning the PIN budget over USB.
 \item \textbf{Bus MITM without $s_H$} cannot inject L3 commands, because they are AES-GCM protected. It can drop or corrupt frames or cut the TROPIC01 power line, which is DoS. The L2 requests that need no session (\code{Get_Info}, \code{Startup}, \code{Sleep}, \code{Get_Log}; \code{lt_l2_api_structs.h}) are open to model~A as well.
 \item \textbf{ECDSA with the TROPIC01 ECC key} adds nothing: model~B derives the P-256 private key from the public key anyway, and the uplink binding does not rely on the signature as a post-quantum identity.
 \end{itemize}
@@ -658,7 +658,7 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \subsection*{F-05: \texttt{OWNER SET} retry path installs the SAE CA without owner authentication \hfill \sev{Low}}\phantomsection\label{f:F-05}
 \textbf{Context:} SE after a failed enrollment. \textbf{Model:} A, physical USB.
 
-\textbf{Evidence.} \code{se_auth_begin_owner} refuses only when \code{se_nv_has_owner()} \emph{and} \code{se_nv_has_device_sk()} are both true (\code{se_auth.c} lines 42--45). \code{run_owner_set} skips \code{se_owner_set} when an owner exists, but still runs \code{se_device_id_ensure} and \code{se_creds_set_sae_ca} with the CA from the \emph{unsigned} blob (lines 70--91).
+\textbf{Evidence.} \code{se_auth_begin_owner} refuses only when \code{se_nv_has_owner()} \emph{and} \code{se_nv_has_device_seed()} are both true (\code{se_auth.c} lines 50--53). \code{run_owner_set} skips \code{se_owner_set} when an owner exists, but still runs \code{se_device_id_ensure} and \code{se_creds_set_sae_ca} with the CA from the \emph{unsigned} blob (lines 78--99).
 
 \textbf{Attack sequence.}
 \begin{enumerate}
@@ -706,13 +706,13 @@ Each finding is a residual risk. It gives its context, the attacker model, the e
 \textbf{Accepted:} pinning by design. The SE trusts exactly one owner key, which is stronger than CA validation and needs no clock, CRL, or network on the device.
 
 \subsection*{F-09: \texttt{PAIRING LOAD} is weaker than \texttt{PAIRING} \hfill \sev{Low}}\phantomsection\label{f:F-09}
-\textbf{Evidence.} \code{do_pairing_load} requires only an empty NV pairing record and a valid format (\code{se_manage.c} lines 325--349). It then loads a caller-supplied X25519 key and slot. By contrast, \code{PAIRING} generates the key on the device and burns SH0.
+\textbf{Evidence.} \code{do_pairing_load} requires an empty NV pairing record, the export password, and a blob that unwraps to a well-formed key. It then loads that pairing key. By contrast, \code{PAIRING} generates the key on the device and burns SH0. The \code{PAIRING} reply is only \code{PAIRING ok}. The key leaves the token only as a \code{PAIRING EXPORT} blob.
 
-\textbf{Sequence.} With the owner key and \code{pairing-key.hex}, on an SE whose NV pairing record is empty, an attacker restores the old pairing and speaks L3 again. Combined with SPI access, this exposes R-MEM ciphertext. Pads still need \code{secure_dwk}, \code{fill_id}, and the PIN.
+\textbf{Sequence.} With the owner key, \code{pairing-key.hex}, and the export password, on an SE whose NV pairing record is empty, an attacker restores the pairing and speaks L3 again. Combined with SPI access, this exposes R-MEM ciphertext. Pads still need \code{secure_dwk}, \code{fill_id}, and the PIN.
 
 \textbf{Scores.} \code{CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{2.7}. CVSS:4.0 $=$ \textbf{1.0}. STRIDE: E.
 
-\textbf{Accepted:} the command needs the owner key, \code{pairing-key.hex} from the owner's PC, and an empty NV pairing record at the same time, so it restores only a pairing the owner already holds. Even then, pads still need \code{secure_dwk}, \code{fill_id}, and the PIN.
+\textbf{Accepted:} the command needs the owner key, the export blob, the export password, and an empty NV pairing record at the same time, so it restores only a pairing the owner already holds. A password chosen by a person does not have 256 bits of entropy, so an attacker who copies the blob can guess the password offline. PBKDF2 slows that guessing; it does not add entropy. Even then, pads still need \code{secure_dwk}, \code{fill_id}, and the PIN.
 
 \subsection*{F-10: Unauthenticated USB console discloses state \hfill \sev{Low}}\phantomsection\label{f:F-10}
 \textbf{Evidence.} The SE-L1 commands (\code{PEER LIST}, \code{CLIENT HASH}/\code{CSR}, \code{TROPIC PUB}, \code{KEM PUB}, \code{OTP STATUS}) answer any host. Together they reveal enrollment state, peer nicknames and hashes, and the remaining pad budget.
@@ -831,7 +831,7 @@ Enrollment check & Confirm \code{OWNER SET} ``ok'' and the CSR & Closes the \hyp
 \begin{itemize}
 \item Full-disk encryption.
 \item \code{user.p12} password-protected and readable only by the user.
-\item \code{pairing-key.hex} with mode \code{rw-------}.
+\item \code{pairing-key.hex} readable only by the user, and only while a reflash backup is needed. The owner must create it with \code{PAIRING EXPORT} before a reflash. After a successful \code{PAIRING LOAD} the UserApp deletes it.
 \item No cloud sync of \code{certs/}.
 \item No \code{client_ca.p12} on the PC.
 \end{itemize}
@@ -844,7 +844,7 @@ Enrollment check & Confirm \code{OWNER SET} ``ok'' and the CSR & Closes the \hyp
 \item The \code{OWNER SET} retry after a failed enrollment (\hyperref[f:F-05]{\fid{F-05}}), closed by the enrollment check.
 \item The re-provision handover: a pinned non-party can delete a share and read any pair's metadata (\hyperref[f:F-07]{\fid{F-07}}, \hyperref[f:F-14]{\fid{F-14}}).
 \item Owner identity by SPKI pin only, without chain, expiry, or revocation checks on the SE (\hyperref[f:F-08]{\fid{F-08}}).
-\item \code{PAIRING LOAD} with the owner key and \code{pairing-key.hex} on an empty NV pairing record (\hyperref[f:F-09]{\fid{F-09}}).
+\item \code{PAIRING LOAD} with the owner key, the export blob, and the export password on an empty NV pairing record (\hyperref[f:F-09]{\fid{F-09}}). A human password is weaker than a 256-bit key.
 \item Read-only USB console commands are unauthenticated (\hyperref[f:F-10]{\fid{F-10}}).
 \item The owner-pin, \code{se_nv_has_owner()}, and time-floor decisions are single branches without duplicated checks (\S\ref{sec:sca}).
 \item The GTZC and MPCBB configuration is not locked, and MPCBB1 relies on its reset default (Table~\ref{tab:map}).
@@ -864,7 +864,7 @@ Enrollment check & Confirm \code{OWNER SET} ``ok'' and the CSR & Closes the \hyp
 \item \textbf{A compromised pinned peer SAE} stays inside the trust set for the records it is a party to (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}), plus the accepted handover capabilities (\hyperref[f:F-07]{\fid{F-07}}, \hyperref[f:F-14]{\fid{F-14}}).
 \item \textbf{Pin configuration.} The SAE directory (\code{SAE_NODES_FILE}) is a trust anchor. Write access to it on a node is equivalent to choosing its peers. Every site needs an identical copy, distributed out of band; the node refuses a group- or other-writable file.
 \item \textbf{Manual revocation} leaves a window between a loss and its revocation.
-\item \textbf{Model~B on TROPIC01 L3.} The SPI bus runs over devkit traces that cannot be changed. Possession, the seal, and \code{PAIRING} in custody are its only controls (\hyperref[f:F-04]{\fid{F-04}}, \hyperref[m:M-3]{M-3}). An attacker who defeats them, or who takes \code{pairing-key.hex} from the home PC, gains L3 access to TROPIC01, but not pads, the PIN, or device secrets.
+\item \textbf{Model~B on TROPIC01 L3.} The SPI bus runs over devkit traces that cannot be changed. Possession, the seal, and \code{PAIRING} in custody are its only controls (\hyperref[f:F-04]{\fid{F-04}}, \hyperref[m:M-3]{M-3}). An attacker who defeats them, or who takes \code{pairing-key.hex} and the export password from the home PC, gains L3 access to TROPIC01, but not pads, the PIN, or device secrets.
 \end{itemize}
 
 \section{Conclusion}
@@ -879,15 +879,15 @@ Enrollment check & Confirm \code{OWNER SET} ``ok'' and the CSR & Closes the \hyp
 \section{Evidence index}
 \begin{longtable}{L{1.2cm}L{7.6cm}L{6.8cm}}
 \toprule ID & File & Function / lines\\ \midrule\endhead
-\hyperref[f:F-01]{F-01} & \code{stm32u535-trustzone-usb/Secure/Core/Src/se_manage.c}, \code{se_creds.c} & \code{do_creds_sae} 252--264; \code{se_manage_apply} 573; \code{se_creds_set_sae_ca} 212--237\\
-\hyperref[f:F-02]{F-02} & \code{.../Secure/Core/Src/se_tropic_otp_xor.c}, \code{se_tropic_cursor.c}, \code{secure_otp.c} & \code{se_tropic_otp_xor_pad} 394--474; \code{se_tropic_otp_xor_open} 360--375; XOR 184; \code{se_tropic_qkd_cursor_skip_one} 540--554; record header 253--258\\
+\hyperref[f:F-01]{F-01} & \code{stm32u535-trustzone-usb/Secure/Core/Src/se_manage.c}, \code{se_creds.c} & \code{do_creds_sae} 249--262; \code{se_manage_apply} 582; \code{se_creds_set_sae_ca} 211--237\\
+\hyperref[f:F-02]{F-02} & \code{.../Secure/Core/Src/se_tropic_otp_xor.c}, \code{se_tropic_cursor.c}, \code{secure_otp.c} & \code{se_tropic_otp_xor_pad} 394--474; \code{se_tropic_otp_xor_open} 360--375; XOR 184; \code{se_tropic_qkd_cursor_skip_one} 526--539; record header 36--39, 247--248\\
 \hyperref[f:F-03]{F-03} & \code{.../node/Node.java} & \code{loadQkdClient} (CLASSICAL)\\
-\hyperref[f:F-04]{F-04} & \code{stm32u535-trustzone-usb/libtropic/src/libtropic_l3.c}, \code{.../Secure/Core/Src/se_tropic.c}, \code{se_tropic_pin.c}, \code{se_tropic_aead.c}, \code{se_tropic_mlkem.c}; \code{docs/HARDWARE.md} & Noise KK1 86, request 32--66, key schedule 217--248; session start 158--161; \code{PAIRING} 436--460; ECC key 370--376; pepper 14--24, 63--101; re-arm 203--224, 335--341; sealed PIN state 287; pad key 176--195; sealed blobs 269--300; KEK 25--36; SPI pins 127--132\\
-\hyperref[f:F-05]{F-05} & \code{stm32u535-trustzone-usb/Secure/Core/Src/se_auth.c} & \code{se_auth_begin_owner} 33--52; \code{run_owner_set} 54--101\\
+\hyperref[f:F-04]{F-04} & \code{stm32u535-trustzone-usb/libtropic/src/libtropic_l3.c}, \code{.../Secure/Core/Src/se_tropic.c}, \code{se_tropic_pin.c}, \code{se_tropic_aead.c}, \code{se_tropic_mlkem.c}; \code{docs/HARDWARE.md} & Noise KK1 86, request 32--66, key schedule 217--248; session start 103--147; \code{PAIRING} 365--446; ECC key 322--343; pepper 14--24, 63--101; re-arm 203--224, 335--341; sealed PIN state 287; pad key 176--195; sealed blobs 269--300; KEK 25--36; SPI pins 127--132\\
+\hyperref[f:F-05]{F-05} & \code{stm32u535-trustzone-usb/Secure/Core/Src/se_auth.c} & \code{se_auth_begin_owner} 41--60; \code{run_owner_set} 62--109\\
 \hyperref[f:F-06]{F-06} & \code{.../interNodeCommunication/RmiPeerPinning.java} & pin check after the TLS handshake (148--191)\\
 \hyperref[f:F-07]{F-07} & \code{.../interNodeCommunication/NodeCommandsService.java} & \code{lockPair} 71; \code{deleteRecord} 140--153 (log 144)\\
 \hyperref[f:F-08]{F-08} & \code{.../Secure/Core/Src/se_tls_client.c}, \code{se_tls_user.c} & \code{tls_accept_peer_leaf} 303; \code{tls_start} 347--374; \code{se_tls_user_pin_peer}\\
-\hyperref[f:F-09]{F-09} & \code{.../Secure/Core/Src/se_manage.c} & \code{do_pairing_load} 325--349\\
+\hyperref[f:F-09]{F-09} & \code{.../Secure/Core/Src/se_manage.c} & \code{do_pairing_load} 355--397\\
 \hyperref[f:F-10]{F-10} & \code{.../NonSecure/Core/Src/tls_usb_io.c}; \code{docs/ACCESS_POINTS.md} SE-L1 & console handlers\\
 \hyperref[f:F-11]{F-11} & \code{.../Secure/STM32U535CCTX_FLASH.ld}, \code{se_nv.c} & \code{FLASH_NV} (page 22)\\
 \hyperref[f:F-12]{F-12} & \code{.../Secure/Core/Inc/libtropic_user_config.h} & SH0 selection\\
@@ -928,7 +928,7 @@ Sessions are wiped on close and abort & \code{tls_wipe_ssl}, \code{se_tls_abort}
 Secure SRAM and SRAM4 are zeroed before any C code runs; tamper events erase SRAM2 and reset & \code{Reset_Handler}, \code{se_tamper_init}, \code{TAMP_IRQHandler} (\hyperref[c:C-8]{C-8})\\
 Cursor re-read and verify-after-write; advance-then-erase; no rewind; skipped pads are burned & \code{se_tropic_OTP_xor_consume}, \code{qkd_cursor_verify}, and the decrypt skip path (\hyperref[c:C-7]{C-7})\\
 The DRBG is seeded from the TRNG and fails closed & \code{se_stm32_rand_seed}\\
-The pairing private key appears only in the MANAGE TLS reply & \code{pairing_ok_msg}\\
+The pairing private key stays in MCU NV; \code{PAIRING} replies only \code{PAIRING ok}, and the key leaves only as a password-wrapped \code{PAIRING EXPORT} blob & \code{pairing_ok_msg}\\
 The uplink is bound to the TLS exporter and the mTLS leaf & \code{SeSessionBinding.verify}\\
 The USB and RMI truststores are separate & \code{HsmNodeTls}; \code{CertGenConfig} rejects identical CA names\\
 RMI requires mTLS with \code{PURE_PQC} & \code{PqcTlsRmiServerSocketFactory(true)}\\
@@ -937,7 +937,7 @@ RMI replies are allow-list filtered & \code{RmiSerialFilter.REPLIES}, installed 
 Pad material is HSM-wrapped at rest & \code{SharedKeyMaterialStore}, \code{HsmAesGcm}\\
 The SQLite file is owner-only & \code{DB.java} sets \code{0600} on POSIX file systems\\
 \code{HSM_PIN} is prompted only on a real terminal & \code{EnvSecrets.scan} (\hyperref[c:C-5]{C-5})\\
-UserApp opens no socket & No \code{ServerSocket}, \code{LocateRegistry}, \code{HttpServer}, \code{DatagramSocket}, \code{URL}, or \code{HttpClient}; \texttt{pairing-key.hex} is written \texttt{rw-------} (\texttt{ChipInit.java:592})\\
+UserApp opens no socket & No \code{ServerSocket}, \code{LocateRegistry}, \code{HttpServer}, \code{DatagramSocket}, \code{URL}, or \code{HttpClient}; \texttt{pairing-key.hex} is written \texttt{rw-------} (\texttt{ChipInit.java:701--704})\\
 \bottomrule
 \end{longtable}
 \end{document}

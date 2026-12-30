@@ -98,8 +98,8 @@ class HsmSimulatorTest {
     @Test
     void aesGcmRoundTripUsesHsmKey() throws Exception {
         HsmAesGcm hsm = new HsmAesGcm(AES_ALIAS);
-        hsm.provisionSharedKey(false);
-        hsm.provisionSharedKey(false); // idempotent
+        hsm.provisionSharedKey();
+        hsm.provisionSharedKey(); // idempotent
         byte[] plain = "one-time-pad chunk".getBytes(StandardCharsets.UTF_8);
         HsmAesGcm.SealedBlob a = hsm.encrypt(plain);
         HsmAesGcm.SealedBlob b = hsm.encrypt(plain);
@@ -114,7 +114,7 @@ class HsmSimulatorTest {
     @Test
     void aesGcmDetectsTamperingAndUnknownAlias() throws Exception {
         HsmAesGcm hsm = new HsmAesGcm(AES_ALIAS);
-        hsm.provisionSharedKey(false);
+        hsm.provisionSharedKey();
         HsmAesGcm.SealedBlob sealed = hsm.encrypt(new byte[]{1, 2, 3, 4});
         byte[] ct = sealed.ciphertext().clone();
         ct[0] ^= 1;
@@ -138,8 +138,8 @@ class HsmSimulatorTest {
         String otherAlias = "it-sim-aes-other";
         HsmAesGcm primary = new HsmAesGcm(AES_ALIAS);
         HsmAesGcm other = new HsmAesGcm(otherAlias);
-        primary.provisionSharedKey(false);
-        other.provisionSharedKey(false);
+        primary.provisionSharedKey();
+        other.provisionSharedKey();
         byte[] plain = "bound-to-the-other-key".getBytes(StandardCharsets.UTF_8);
         HsmAesGcm.SealedBlob underOther = other.encrypt(plain);
         assertEquals(otherAlias, underOther.hsmKeyAlias());

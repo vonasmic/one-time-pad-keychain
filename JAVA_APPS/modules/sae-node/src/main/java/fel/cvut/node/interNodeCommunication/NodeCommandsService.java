@@ -64,6 +64,7 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
 
     @Override
     public String ping(Address from) throws RemoteException {
+        requireCaller();
         return "pong from " + selfRef;
     }
 
@@ -133,9 +134,7 @@ public class NodeCommandsService implements fel.cvut.node.NodeCommands {
             KeyContainer keyContainer = qkdClient.getKeyWithKeyIds(kmeSaeIdOf.apply(caller), clientRecord.getPayload());
             List<KeyItem> keys = KeyItems.extractKeys(keyContainer);
             keyMaterial = KeyItems.extractKeyMaterial(keys);
-        } catch (Qkd014ClientException ex) {
-            throw new RemoteException("Target record insert failed while resolving key IDs.", ex);
-        } catch (RuntimeException ex) {
+        } catch (Qkd014ClientException | RuntimeException ex) {
             throw new RemoteException("Target record insert failed while resolving key IDs.", ex);
         }
         try {

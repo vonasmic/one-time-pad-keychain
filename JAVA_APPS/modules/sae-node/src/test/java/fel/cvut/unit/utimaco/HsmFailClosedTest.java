@@ -8,7 +8,6 @@ import fel.cvut.node.pairlock.PairLockRegistry;
 import fel.cvut.node.recordManager.ClientRecord;
 import fel.cvut.node.recordManager.SharedKeyMaterialStore;
 import fel.cvut.tls.HsmNodeTls;
-import fel.cvut.tls.SoftwareTls;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -19,7 +18,6 @@ import java.io.IOException;
 
 import static fel.cvut.harness.SaeFixtures.HASH_1;
 import static fel.cvut.harness.SaeFixtures.HASH_2;
-import static fel.cvut.harness.SaeFixtures.ORIGIN_SAE;
 import static fel.cvut.harness.SaeFixtures.PEER_SAE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

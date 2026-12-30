@@ -97,7 +97,7 @@ public final class QkdPadMaterialFetcher {
 
         KmeStatus status = qkdClient.getStatus(slaveSaeId);
         int stored = storedCount(status);
-        logStatus(slaveSaeId, status, stored, 0, targetBytes, targetPads, plainMax, pack);
+        logStatus(0, targetPads, plainMax);
 
         while (SeBytes.decodedBase64ByteLength(keyMaterial) < targetBytes) {
             int poolBits = status.keySizeBits();
@@ -142,7 +142,7 @@ public final class QkdPadMaterialFetcher {
                 waitDeadline = next;
                 status = qkdClient.getStatus(slaveSaeId);
                 stored = storedCount(status);
-                logStatus(slaveSaeId, status, stored, haveBytes, targetBytes, targetPads, plainMax, pack);
+                logStatus(haveBytes, targetPads, plainMax);
                 continue;
             }
 
@@ -161,7 +161,7 @@ public final class QkdPadMaterialFetcher {
                 }
                 status = qkdClient.getStatus(slaveSaeId);
                 stored = storedCount(status);
-                logStatus(slaveSaeId, status, stored, haveBytes, targetBytes, targetPads, plainMax, pack);
+                logStatus(haveBytes, targetPads, plainMax);
                 Instant next = waitOrAcceptPartial(waitDeadline, slaveSaeId, ex.getMessage(),
                         keyMaterial, plainMax, targetBytes, targetPads);
                 if (next == null) {
@@ -248,16 +248,7 @@ public final class QkdPadMaterialFetcher {
         return giveUp;
     }
 
-    private void logStatus(
-            String slaveSaeId,
-            KmeStatus status,
-            int stored,
-            int haveBytes,
-            int targetBytes,
-            int targetPads,
-            int plainMax,
-            boolean pack
-    ) {
+    private void logStatus(int haveBytes, int targetPads, int plainMax) {
         int havePads = plainMax > 0 ? haveBytes / plainMax : 0;
         if (havePads <= 0) {
             log.accept("Fetching keys from quantum network (0 of " + targetPads + " pads)…");
@@ -306,6 +297,7 @@ public final class QkdPadMaterialFetcher {
     }
 
     private static boolean keyTooLarge(Qkd014ClientException ex) {
+        // QuKayDee answers HTTP 500 when the requested key size is too large for its column.
         if (ex.getHttpStatusCode() == 500) {
             return true;
         }

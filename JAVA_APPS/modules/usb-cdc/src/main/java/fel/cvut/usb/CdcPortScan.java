@@ -17,7 +17,6 @@ import java.util.List;
  */
 final class CdcPortScan {
 
-    /** STMicroelectronics. */
     static final int STM_VID = 0x0483;
     /** Firmware {@code USBD_PID} ({@code 22288}). */
     static final int KEYCHAIN_PID = 0x5710;
@@ -53,10 +52,7 @@ final class CdcPortScan {
         return out;
     }
 
-    /**
-     * One path to open, or {@code null} when none or several candidates are present.
-     * A unique {@code 0483:5710} wins over other {@code ttyACM} nodes.
-     */
+    /** Prefers the first {@code 0483:5710} device by path; otherwise returns a unique {@code ttyACM} or {@code null}. */
     static String choose(List<Seen> ports) {
         List<String> ids = matching(ports);
         if (!ids.isEmpty()) {
@@ -72,7 +68,7 @@ final class CdcPortScan {
     static String waitMessage(List<Seen> ports) {
         List<String> ids = matching(ports);
         if (ids.size() > 1) {
-            return "[usb] Several keychain CDC devices, waiting for one: " + ids;
+            return "[usb] Several keychain CDC devices, using the first by path: " + ids;
         }
         List<String> acm = acmPaths(ports);
         if (ids.isEmpty() && acm.size() > 1) {

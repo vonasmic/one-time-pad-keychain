@@ -34,22 +34,6 @@ public class ClientRecord implements Serializable {
         return clientHeader;
     }
 
-    public ClientData getClientData() {
-        return clientData;
-    }
-
-    public String getClientHash1() {
-        return clientHeader.clientHash1();
-    }
-
-    public String getClientHash2() {
-        return clientHeader.clientHash2();
-    }
-
-    public String getSecondSaeId() {
-        return clientHeader.saeId();
-    }
-
     public List<String> getPayload() {
         return clientData.payload();
     }

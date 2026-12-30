@@ -15,7 +15,8 @@ reset password + owner SPKI + optional SAE CA). Later identity changes go over
 ## MANAGE
 
 Owner-pinned TLS (no device client cert). One unsigned command per session:
-KEM INIT, KEYGEN, PEER ADD/REMOVE, CREDS, OWNER REPLACE, PAIRING.
+KEM INIT, KEYGEN, PEER ADD/REMOVE, CREDS, OWNER REPLACE, PAIRING,
+PAIRING EXPORT, PAIRING LOAD.
 
 Mutating Tropic ops (KEYGEN, KEM INIT, pairing, peer changes) go only
 through MANAGE. USB keeps read-only dumps: PING, INFO, PUB, KEM PUB, OTP STATUS,
@@ -27,8 +28,12 @@ are not on USB.
 
 Chip enrollment is one UserApp sequence (`ChipInit.enroll`): OWNER SET → MANAGE
 KEYGEN → MANAGE KEM INIT → CLIENT CSR (LAB signs and INSERT SIGNED CSR; PROD dumps
-CSR only) → optional PAIRING. After an external CA signs, the operator runs
-INSERT SIGNED CSR. `OwnerAuth` is the USB/TLS chip port.
+CSR only) → optional PAIRING. PAIRING leaves the private key in the token.
+Before a reflash the owner must run PAIRING EXPORT; without that export,
+L3 pairing is lost. The token returns a password-wrapped blob. After an MCU
+erase, INIT PROD can reuse that blob: OWNER SET, PAIRING LOAD, TROPIC RESET,
+then KEYGEN, a new PIN, and CSR. Standalone PAIRING LOAD restores L3 only.
+After an external CA signs, the operator runs INSERT SIGNED CSR. `OwnerAuth` is the USB/TLS chip port.
 
 The Java **owner-manage wire codec** (`fel.cvut.se.SeManage`) is the encode/decode
 locality for OWNER SET and MANAGE frames. USB/TLS session stays in UserApp.

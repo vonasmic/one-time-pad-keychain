@@ -15,7 +15,6 @@ import fel.cvut.se.SeKemFill;
 
 import javax.sql.DataSource;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -26,6 +25,8 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
@@ -190,6 +191,18 @@ public final class ProvisionCluster implements AutoCloseable {
     public ProvisionSession session(
             SaeNode local, ProvisionSession.Operator operator,
             UnaryOperator<ProvisionSession.RemoteRecords> wrapRemote, List<RmiManager.SaeNode> saeNodes) {
+        return session(local, operator, wrapRemote, saeNodes, local.sync());
+    }
+
+    public ProvisionSession session(SaeNode local, ProvisionSession.Operator operator,
+                                    ProvisionSession.Exchange exchange) {
+        return session(local, operator, UnaryOperator.identity(), List.of(), exchange);
+    }
+
+    private ProvisionSession session(
+            SaeNode local, ProvisionSession.Operator operator,
+            UnaryOperator<ProvisionSession.RemoteRecords> wrapRemote, List<RmiManager.SaeNode> saeNodes,
+            ProvisionSession.Exchange exchange) {
         ProvisionSession.Records records = new ProvisionSession.Records() {
             @Override
             public Optional<AtomicRecordStateMap.RecordMetadata> get(String clientHash1, String clientHash2) {
@@ -202,7 +215,7 @@ public final class ProvisionCluster implements AutoCloseable {
             }
         };
         return new ProvisionSession(
-                local.id(), records, local.sync(), operator, wrapRemote.apply(local.remote()),
+                local.id(), records, exchange, operator, wrapRemote.apply(local.remote()),
                 local.locks::acquire, kemFill, saeNodes);
     }
 
@@ -222,6 +235,8 @@ public final class ProvisionCluster implements AutoCloseable {
             delivery.afterDeviceAck();
             return true;
         } catch (Exception ex) {
+            Logger.getLogger(ProvisionCluster.class.getName())
+                    .log(Level.INFO, "Delivery after device acknowledgement failed", ex);
             return false;
         }
     }

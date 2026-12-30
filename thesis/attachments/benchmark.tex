@@ -1,0 +1,466 @@
+\chapter{Benchmark}
+\label{sec:benchmark}\label{app:benchmark}
+
+\paragraph{Measurement scope.} Token latency in this benchmark is a measurement of the ML-DSA-65 firmware. Host-resource results are from the laboratory run on 22 October 2026 with simulated tokens. PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The static footprint tables are from the ML-DSA-65 CubeIDE Release build described below. The Secure arena peak is the previously recorded \texttt{se\_mem\_peak} value. The Secure stack watermark is not part of this measurement.
+
+This section reports the performance benchmark of the one-time pad token. It covers the latency of the token operations as seen by the host over USB, the flash and RAM footprint of the token firmware, and the CPU and memory usage of the two host applications (SAE node and UserApp).
+
+Token latencies come from the 30 December 2026 run against the real token (\code{JAVA_APPS/bench-results/20261230-124321.csv}). The host resource usage comes from a lab run with simulated tokens (\code{JAVA_APPS/bench-results/resources-sim-20261022-170130/}). PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The firmware footprint comes from the linker scripts and the CubeIDE Release ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
+
+%% ===================================================================
+\section{Test setup}
+\subsection{Host machine}
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{p{0.32\textwidth}p{0.6\textwidth}}
+\toprule
+Parameter & Value \\
+\midrule
+Laptop / host OS & Lenovo 83JL, Windows 11 Home (build 26200) \\
+CPU / architecture & AMD Ryzen AI 7 350 w/ Radeon 860M, x86-64 \\
+Cores / threads & 8 cores, 16 threads \\
+RAM & 15\,631\,MiB visible to WSL2 \\
+OS & Ubuntu 24.04.1 LTS on WSL2, kernel 6.18.33.2-microsoft-standard-WSL2 \\
+Java / toolchain & OpenJDK 21.0.12.1, Apache Maven 3.8.7 \\
+HSM (SAE) & Utimaco HSM simulator (CryptoServer simulator, Quantum Protect PQMI firmware) \\
+QKD (SAE) & QuKayDee ETSI GS QKD 014 KME (remote, mTLS) \\
+\bottomrule
+\end{tabular}
+\caption{Host machine for the benchmark tool, the SAE nodes and the UserApps.}
+\label{tab:hw-host}
+\end{table}
+\subsection{Token hardware and firmware}
+
+\begin{table}[htb]
+\centering\small
+\begin{tabular}{p{0.32\textwidth}p{0.6\textwidth}}
+\toprule
+Parameter & Value \\
+\midrule
+MCU & STMicroelectronics STM32U535CCT6 (LQFP48), Arm TrustZone with a secure and a non-secure firmware image \\
+CPU / architecture & Arm Cortex-M33 (Armv8-M Mainline), 1 core \\
+Clock & 160\,MHz SYSCLK (PLL from HSI16, voltage range~1); TROPIC01 SPI at 20\,MHz \\
+Flash & 256\,KiB (secure 192\,KiB incl.\ three 8\,KiB data pages and one 8\,KiB NSC page, non-secure 64\,KiB); usage in Section~\ref{ch:fw-res} \\
+RAM & 272\,KiB SRAM mapped by the linker scripts (secure 224\,KiB, non-secure 32\,KiB, SRAM4 16\,KiB); usage in Section~\ref{ch:fw-res} \\
+Secure element & Tropic Square TROPIC01; libtropic v4.1.0 \\
+TLS & wolfSSL 5.9.4, TLS~1.3, TLS13-AES256-GCM-SHA384, ML-KEM-768, ML-DSA-65 \\
+Firmware & firmware repository commit \texttt{ccd94c1} (30 Dec 2026), main repository commit \texttt{3c7d65c} (19 Dec 2026); Release configuration, \texttt{-Os} \\
+Toolchain & GNU Tools for STM32 14.3.rel1 (arm-none-eabi-gcc 14.3.1), STM32CubeIDE 1.19.0 \\
+Host interface & USB full-speed CDC ACM. \\
+One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pads in the decrypt half, 254 in the encrypt half \\
+\bottomrule
+\end{tabular}
+\caption{Token hardware and ML-DSA-65 firmware.}
+\label{tab:hw-se}
+\end{table}
+\FloatBarrier
+\subsection{Lab topology}
+\label{sec:topology}
+
+\begin{itemize}
+\item \textbf{Token benchmark:} one real token is connected over USB to the host. The benchmark tool runs on the host inside WSL2 and acts as the UserApp (owner operations, encrypt) and as the SAE (provisioning). The SAE identity is an ephemeral certificate signed by the SAE root CA; no HSM or QKD is involved in the token latency figures.
+\item \textbf{Host resource measurement:} two simulated tokens (TROPIC01 model with the host build of the firmware, connected through pseudo-terminals), two SAE nodes with the Utimaco HSM simulator (on the Windows side of the same machine, reached over the WSL virtual network), the remote QuKayDee KME, and two UserApps, one per token. All Java applications run on the same host.
+\end{itemize}
+
+%% ===================================================================
+\section{Methodology}
+
+\subsection{Measured operations}
+
+\begin{itemize}
+\item \textbf{INIT LAB:} from enrollment start to device-certificate installation, without prompts. Local lab CA signing is included.
+\item \textbf{OWNER REPLACE:} reset before each enrollment, timed separately.
+\item \textbf{PROVISION:} handshake through final acknowledgment of a full 507-pad fill. The benchmark supplies random pads; it does not measure KME or HSM latency.
+\item \textbf{Handshake:} ENCRYPT arming through TLS establishment, closed before the PIN or a pad-consuming request.
+\item \textbf{Encrypt/decrypt:} the benchmark's complete encrypt request and reply for 9216 bytes of printable ASCII (23 pads), including arming, handshake and PIN. The reported figure is also used for decrypt, because both use the same per-pad path.
+\end{itemize}
+
+\subsection{Procedure and statistics}
+
+\begin{itemize}
+\item The operations run in the order INIT LAB (with OWNER REPLACE) $\rightarrow$ PROVISION $\rightarrow$ handshake $\rightarrow$ encrypt/decrypt, on the same token, in one run.
+\item Each operation runs 1 warm-up iteration followed by $n = 10$ measured iterations. Warm-up iterations are not counted.
+\item The latency is the wall-clock time measured by the host from the first request byte to the final reply, including USB transfer and host processing.
+\item Reported statistics: minimum, maximum, mean, median, sample standard deviation, and the coefficient of variation (CV = stddev/mean). A 95th percentile is not reported: with $n = 10$ it equals the maximum.
+\item Per-iteration timeouts: 120\,s (600\,s for PROVISION). A failed iteration is counted and stops the run for the pad-consuming operations; the reported run has no failed iterations.
+\item The encrypt stage reuses one serial link for the warm-up and all iterations, like the UserApp. Its 11 requests use 253 of the 254 encrypt-half pads written by the preceding PROVISION.
+\end{itemize}
+
+\subsection{Host resource measurement}
+
+\begin{itemize}
+\item CPU, RSS, peak RSS (VmHWM), and JVM heap of each Java process are sampled every 1\,s. CPU is given in \% of \emph{one} core of the 16-thread host and covers only the Java process (simulators, HSM, and KME are excluded).
+\item Each JVM additionally records Java Flight Recorder data; the heap used after GC is taken from it.
+\item The applications run inside the Maven JVM, so RSS and heap include Maven.
+\item Phases are cut from the sample series by timestamps logged by the driver. Phases with operations include short pauses, so the mean CPU is lower than during a single operation; the maximum is the busiest 1\,s sample.
+\end{itemize}
+
+%% ===================================================================
+\section{Results: token latency}
+
+Run \texttt{20261230-124321.csv}, 30 December 2026, real token, ML-DSA-65 firmware commit \texttt{ccd94c1} (160\,MHz SYSCLK, 20\,MHz TROPIC01 SPI). Each operation is 1 warm-up + 10 iterations, the refill writes 507 pads, and the message is 9216\,B. All five operations complete with 0 failed iterations.
+
+\subsection{Summary}
+
+\begin{table}[htbp]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Operation & $n$ & failed & min [s] & max [s] & mean [s] & median [s] & stddev [s] & CV [\%] \\
+\midrule
+INIT LAB                          & 10 & 0 &  16.71 &  16.87 &  16.80 &  16.82 & 0.06 & 0.36 \\
+OWNER REPLACE                     & 10 & 0 &  30.30 &  30.40 &  30.39 &  30.40 & 0.03 & 0.10 \\
+PROVISION (507 pads)              & 10 & 0 & 100.73 & 102.76 & 101.18 & 100.93 & 0.62 & 0.61 \\
+Handshake (ENCRYPT session)       & 10 & 0 &   2.00 &   2.71 &   2.24 &   2.15 & 0.24 & 10.73 \\
+Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  18.15 &  18.81 &  18.43 &  18.39 & 0.26 & 1.42 \\
+\bottomrule
+\end{tabular}}
+\caption{Token operation latency, real ML-DSA-65 token (warm-up excluded, sample stddev). Source: summary block of \texttt{20261230-124321.csv}, converted from ms; CV computed from it.}
+\label{tab:bench-summary}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar, width=0.85\textwidth, height=6cm,
+  xmin=0, xmax=120,
+  xlabel={mean latency [s]},
+  symbolic y coords={Handshake,Encrypt/decrypt,INIT LAB,OWNER REPLACE,PROVISION},
+  ytick=data, y tick label style={font=\small},
+  bar width=9pt, enlarge y limits=0.15,
+  nodes near coords, nodes near coords align={horizontal},
+  every node near coord/.append style={font=\footnotesize, xshift=6pt},
+  point meta=explicit symbolic,
+]
+% Means and sample stddev from 20261230-124321.csv (ms / 1000)
+\addplot+[error bars/.cd, x dir=both, x explicit] coordinates {
+  (2.244,Handshake) +- (0.241,0) [2.24]
+  (18.433,Encrypt/decrypt) +- (0.262,0) [18.43]
+  (16.804,INIT LAB) +- (0.060,0) [16.80]
+  (30.389,OWNER REPLACE) +- (0.032,0) [30.39]
+  (101.184,PROVISION) +- (0.619,0) [101.18]
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean latency per operation with $\pm 1$ sample stddev (real ML-DSA-65 token, $n = 10$). Source: \texttt{20261230-124321.csv}.}
+\label{fig:means}
+\end{figure}
+
+\subsection{Per-iteration latency}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{rrrrrr}
+\toprule
+Iteration & INIT LAB & OWNER REPLACE & PROVISION & Handshake & Encrypt/decrypt \\
+\midrule
+1  & 16.83 & 30.40 & 100.93 & 2.02 & 18.45 \\
+2  & 16.84 & 30.40 & 100.79 & 2.36 & 18.81 \\
+3  & 16.87 & 30.40 & 100.75 & 2.15 & 18.79 \\
+4  & 16.73 & 30.40 & 101.62 & 2.01 & 18.21 \\
+5  & 16.72 & 30.40 & 101.13 & 2.14 & 18.18 \\
+6  & 16.85 & 30.40 & 100.73 & 2.71 & 18.23 \\
+7  & 16.80 & 30.40 & 100.93 & 2.50 & 18.15 \\
+8  & 16.71 & 30.40 & 102.76 & 2.00 & 18.34 \\
+9  & 16.81 & 30.30 & 100.90 & 2.14 & 18.75 \\
+10 & 16.87 & 30.40 & 101.30 & 2.41 & 18.44 \\
+\bottomrule
+\end{tabular}
+\caption{Per-iteration latency in s (warm-up excluded). Source: per-iteration rows of \texttt{20261230-124321.csv}, converted from ms.}
+\label{tab:iter}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.9\textwidth, height=6.5cm,
+  xlabel={iteration}, ylabel={deviation from the median [\%]},
+  xmin=0.5, xmax=10.5, xtick={1,...,10},
+  ymin=-10, ymax=30, grid=major,
+  legend pos=north west, legend style={font=\footnotesize},
+]
+% (latency - median) / median * 100, from 20261230-124321.csv
+\addplot+[mark=*] coordinates {(1,0.05)(2,0.15)(3,0.33)(4,-0.50)(5,-0.57)(6,0.16)(7,-0.10)(8,-0.64)(9,-0.05)(10,0.28)};
+\addlegendentry{INIT LAB}
+\addplot+[mark=square*] coordinates {(1,-0.00)(2,0.00)(3,0.00)(4,-0.01)(5,0.00)(6,0.01)(7,-0.01)(8,0.01)(9,-0.33)(10,-0.01)};
+\addlegendentry{OWNER REPLACE}
+\addplot+[mark=triangle*] coordinates {(1,-0.00)(2,-0.14)(3,-0.18)(4,0.68)(5,0.20)(6,-0.20)(7,0.00)(8,1.81)(9,-0.03)(10,0.37)};
+\addlegendentry{PROVISION}
+\addplot+[mark=diamond*] coordinates {(1,-6.04)(2,9.80)(3,0.09)(4,-6.43)(5,-0.09)(6,26.36)(7,16.68)(8,-6.61)(9,-0.46)(10,12.21)};
+\addlegendentry{Handshake}
+\addplot+[mark=pentagon*] coordinates {(1,0.33)(2,2.28)(3,2.20)(4,-0.98)(5,-1.13)(6,-0.87)(7,-1.30)(8,-0.28)(9,1.96)(10,0.28)};
+\addlegendentry{Encrypt/decrypt}
+\end{axis}
+\end{tikzpicture}
+\caption{Run-to-run variation: deviation of each iteration from the median of its operation. Source: \texttt{20261230-124321.csv}.}
+\label{fig:iter}
+\end{figure}
+
+\subsection{Derived values}
+
+The following values are computed from the means in Table~\ref{tab:bench-summary}; they are not measured separately.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{p{0.62\textwidth}r}
+\toprule
+Derived value & Value \\
+\midrule
+PROVISION mean / 507 pads (handshake, wipe and writes included) & 0.200\,s per pad \\
+PROVISION pad plaintext ($507 \times 415$\,B = 210\,405\,B) / mean & 2\,079\,B/s \\
+Encrypt/decrypt mean / 23 pads (handshake included) & 0.801\,s per pad \\
+(Encrypt/decrypt mean $-$ handshake mean) / 23 pads & 0.704\,s per pad \\
+9216\,B / encrypt/decrypt mean & 500\,B/s \\
+Handshake share of the encrypt/decrypt mean & 12.2\,\% \\
+OWNER REPLACE mean + INIT LAB mean (reset and new enrollment) & 47.19\,s \\
+\bottomrule
+\end{tabular}
+\caption{Values derived from Table~\ref{tab:bench-summary}.}
+\label{tab:derived}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=0.85\textwidth, height=3.6cm,
+  xmin=0, xmax=22, xlabel={mean latency [s]},
+  symbolic y coords={Encrypt/decrypt 9216\,B},
+  ytick=data, bar width=14pt, enlarge y limits=0.6,
+  legend style={at={(0.5,-0.55)}, anchor=north, legend columns=2, font=\footnotesize},
+]
+\addplot coordinates {(2.24,Encrypt/decrypt 9216\,B)};
+\addlegendentry{TLS handshake (measured separately)}
+\addplot coordinates {(16.19,Encrypt/decrypt 9216\,B)};
+\addlegendentry{request and 23 pad records (derived)}
+\end{axis}
+\end{tikzpicture}
+\caption{Split of the encrypt/decrypt mean (18.43\,s) into the handshake mean and the remainder.}
+\label{fig:split}
+\end{figure}
+
+\subsection{Handshake timings}
+The ENCRYPT handshake takes 2.24\,s on average (median 2.15\,s). The authentication paths differ (Section~\ref{sec:impl-se-tls}): a PROVISION session verifies the SAE certificate chain, and an ENCRYPT or DECRYPT session accepts the peer certificate without that verification.
+
+\section{Results: firmware flash and RAM usage}
+\label{ch:fw-res}
+
+The figures are static sizes of the ML-DSA-65 Secure and NonSecure images from the STM32CubeIDE 1.19.0 Release build of 30 December 2026 (GNU Tools for STM32 14.3.1, \texttt{-Os}, firmware commit \texttt{ccd94c1}). We read the ELF sections and linker region usage. Main Secure RAM includes alignment and the reserved 16\,KiB stack and 512-byte heap. NonSecure \texttt{.bss} includes its 512-byte heap and 1\,KiB stack, so those reservations are subtracted in the data-plus-BSS column and are not counted twice. SRAM4 uses 12\,176\,B and NonSecure RAM uses 21\,744\,B of data plus BSS.
+
+\subsection{Flash}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Region & size [KiB] & used [B] & used [\%] \\
+\midrule
+Secure code (code, read-only data, initialized data) & 160 & 161\,604 & 98.6 \\
+NSC region (non-secure callable) & 8 & 1\,738 & 21.2 \\
+Secure data pages (credentials, NV record) & 24 & runtime data & -- \\
+Non-secure application & 64 & 25\,920 & 39.6 \\
+\midrule
+Firmware images (secure + non-secure) & 256 & 189\,262 & 72.2 \\
+Firmware images + reserved data pages & 256 & 213\,838 & 81.6 \\
+\bottomrule
+\end{tabular}
+\caption{ML-DSA-65 static flash usage. Used is the occupied span of each linker region (load image); 1\,KiB = 1024\,B.}
+\label{tab:flash}
+\end{table}
+
+\subsection{RAM}
+
+\begin{table}[htbp]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Region & size [KiB] & data + bss [B] & [\%] & + heap/stack [B] & [\%] \\
+\midrule
+Secure RAM (SRAM1 + low half of SRAM2) & 224 & 193\,536 & 84.4 & 210\,432 & 91.7 \\
+Secure SRAM4 & 16 & 12\,176 & 74.3 & 12\,176 & 74.3 \\
+Non-secure RAM (high half of SRAM2) & 32 & 21\,744 & 66.4 & 23\,280 & 71.0 \\
+\midrule
+Total SRAM & 272 & 227\,456 & 81.7 & 245\,888 & 88.3 \\
+\bottomrule
+\end{tabular}}
+\caption{ML-DSA-65 static RAM usage. Reserved heap/stack per linker script: secure 0.5\,KiB heap + 16\,KiB stack, non-secure 0.5\,KiB heap + 1\,KiB stack.}
+\label{tab:ram}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lr}
+\toprule
+Quantity & Value \\
+\midrule
+Total SRAM mapped by the linker scripts & 272\,KiB \\
+Static RAM (data + bss, all regions) & 222.1\,KiB \\
+\quad of which the secure dynamic memory pool & 108\,KiB \\
+Static RAM incl.\ reserved heap and stack & 240.1\,KiB \\
+ML-DSA-65 Secure arena peak (\texttt{se\_mem\_peak}) & 83\,800\,B (81.8\,KiB) \\
+\bottomrule
+\end{tabular}
+\caption{ML-DSA-65 static RAM and the Secure arena peak.}
+\label{tab:ram-peak}
+\end{table}
+
+The static Secure RAM figure includes the full reserved allocator pool (Section~\ref{sec:impl-memory}). The arena peak of 83\,800 bytes (81.8\,KiB, 75.8\,\% of the 108\,KiB pool) is the most memory held in this pool at once during the earlier ML-DSA-65 token run, as recorded by the peak counter of the Secure arena allocator (block headers included). It covers only the dynamic allocations of the Secure world, not the static data, the stacks, the non-secure image or the total RAM usage of the device. Secure flash for code is the tightest resource (98.6\,\% of its 160\,KiB region); the non-secure image uses 40\,\% of its region.
+
+%% ===================================================================
+\section{Results: host resource usage}
+
+The measurement runs on the host from Table~\ref{tab:hw-host} with simulated tokens (Section~\ref{sec:topology}). The sequence is:
+
+\begin{enumerate}
+\item UserApps: idle at the menu, INIT LAB on both fresh simulated tokens, PEER CARD / PEER ADD in both directions;
+\item SAE nodes: startup, idle at the operator prompt, PROVISION of token 1 by node 1 (new keys generated, QKD key fetch, 237\,KiB downlink from Table~\ref{tab:provision-wire}), then token 2 by node 2 (stored keys), both ending with ``Share successful.'';
+\item UserApps: encrypt on token 1 and decrypt on token 2 of 32, 1024, 4096 and 9216\,B messages, three times each, with every decrypted plaintext equal to the original.
+\end{enumerate}
+
+The simulated token uses 446\,B of plaintext per pad, so a 9216\,B message uses 21 pads there. RSS mostly shows what the JVM reserved and touched (committed heap 248\,MiB, metaspace, code cache, thread stacks and Maven); the memory the application needs is the JFR heap used after GC.
+
+\subsection{SAE node}
+
+\begin{table}[htbp]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrr}
+\toprule
+Node & Phase & \multicolumn{2}{c}{CPU [\% of 1 core]} & \multicolumn{2}{c}{RSS [MiB]} & VmHWM & heap \\
+ & & mean & max & mean & max & [MiB] & max [MiB] \\
+\midrule
+1 & startup (Maven, HSM, RMI, USB TLS) & 294.0 & 375.2 & 199.3 & 257.2 & 257.2 & 32.5 \\
+1 & idle at the operator prompt & 0.8 & 2.5 & 289.9 & 291.8 & 292.6 & 45.2 \\
+1 & PROVISION (new keys, QKD, downlink) & 6.0 & 23.8 & 307.8 & 311.1 & 311.1 & 69.2 \\
+1 & RMI peer during node 2 PROVISION & 1.7 & 13.6 & 311.5 & 311.6 & 311.6 & 34.9 \\
+1 & idle after & 0.6 & 1.6 & 311.4 & 311.4 & 311.4 & 34.9 \\
+\midrule
+2 & startup (Maven, HSM, RMI, USB TLS) & 278.3 & 360.2 & 209.0 & 275.3 & 275.3 & 46.0 \\
+2 & idle at the operator prompt & 1.0 & 1.7 & 298.1 & 298.2 & 298.2 & 38.0 \\
+2 & RMI peer during node 1 PROVISION & 3.9 & 37.0 & 313.6 & 322.8 & 322.8 & 60.0 \\
+2 & PROVISION (stored keys, downlink) & 8.4 & 11.8 & 327.6 & 328.0 & 328.0 & 60.0 \\
+2 & idle after & 0.9 & 1.7 & 327.8 & 327.8 & 327.8 & 37.2 \\
+\bottomrule
+\end{tabular}}
+\caption{SAE node per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv}, \texttt{node1-procmon.csv}, \texttt{node2-procmon.csv}. Node 1 idle: the 12.6\,min wait at the operator prompt before the key generation is confirmed. PROVISION maxima are from Table~\ref{tab:res-seal}.}
+\label{tab:res-sae}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{crr}
+\toprule
+Run & Origin [\% of 1 core] & Peer [\% of 1 core] \\
+\midrule
+1 & --- & 11.8 \\
+2 & 9.9 & 7.9 \\
+3 & 2.9 & 2.0 \\
+4 & 3.0 & 2.0 \\
+5 & 3.0 & 6.0 \\
+6 & 9.9 & 5.0 \\
+7 & 23.8 & 3.8 \\
+8 & 4.0 & 8.9 \\
+9 & 3.0 & 3.0 \\
+10 & 2.0 & 1.0 \\
+\midrule
+mean & 6.8 & 5.1 \\
+max & 23.8 & 11.8 \\
+\bottomrule
+\end{tabular}
+\caption{PROVISION CPU over ten runs (1\,s samples, \% of one core). Origin run 1 is omitted from the mean.}
+\label{tab:res-seal}
+\end{table}
+
+\subsection{UserApp}
+
+Encrypt and decrypt are one phase per message size. Where two values are given (``a--b''), they are the lower and the upper value of the encrypt run (UserApp of token 1) and the decrypt run (UserApp of token 2), three operations each.
+
+\begin{table}[htbp]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+Phase & \multicolumn{2}{c}{CPU [\% of 1 core]} & \multicolumn{2}{c}{RSS [MiB]} & VmHWM & heap \\
+ & mean & max & mean & max & [MiB] & max [MiB] \\
+\midrule
+idle at the menu & 0.8 & 1.6--1.7 & 205.8--214.9 & 205.9--215.0 & 260.7--273.4 & 46.2--48.4 \\
+INIT LAB & 6.1--8.5 & 20.3--29.7 & 201.0--221.8 & 207.7--229.4 & 249.4--275.2 & 53.6 \\
+PEER CARD/ADD/LIST & 1.6--1.7 & 5.0--6.7 & 210.4--230.2 & 210.9--230.9 & 249.4--275.2 & 55.6 \\
+encrypt/decrypt 32\,B & 5.1--5.2 & 24.0--24.1 & 213.4--228.9 & 216.8--231.4 & 260.7--273.4 & 56.4--58.2 \\
+encrypt/decrypt 1024\,B & 1.9--3.1 & 5.8--6.0 & 220.0--233.3 & 222.7--235.1 & 260.7--273.4 & 60.2--62.4 \\
+encrypt/decrypt 4096\,B & 1.9--7.6 & 5.0--30.5 & 250.4--253.4 & 250.5--266.6 & 260.7--287.0 & 24.8--61.8 \\
+encrypt/decrypt 9216\,B & 1.9--2.5 & 4.2--5.1 & 250.7--275.3 & 250.8--279.1 & 260.7--287.0 & 28.8--63.8 \\
+\bottomrule
+\end{tabular}}
+\caption{UserApp per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv} and the \texttt{ua*-procmon.csv} files.}
+\label{tab:res-user}
+\end{table}
+
+\subsection{Heap used after GC}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+JVM (recording) & duration [s] & GCs & \multicolumn{2}{c}{heap after GC [MiB]} & RSS max [MiB] \\
+ & & & mean & max & \\
+\midrule
+SAE node 1 & 957 & 10 & 20.0 & 28.9 & 311.6 \\
+SAE node 2 & 981 & 10 & 20.6 & 29.2 & 328.0 \\
+UserApp 1, INIT LAB + PEER & 103 & 4 & 15.5 & 17.8 & 211.0 \\
+UserApp 2, INIT LAB + PEER & 104 & 4 & 15.1 & 17.6 & 274.7 \\
+UserApp 1, encrypt 32/1024/4096\,B & 880 & 4 & 18.6 & 23.8 & 245.3 \\
+UserApp 1, encrypt 4096/9216\,B & 159 & 5 & 16.6 & 22.3 & 279.2 \\
+UserApp 2, decrypt 32--9216\,B & 1045 & 5 & 16.7 & 20.8 & 250.8 \\
+\bottomrule
+\end{tabular}
+\caption{JFR heap after GC and resident set size per recording. Source: \texttt{jfr-summary-<name>.txt}.}
+\label{tab:res-jfr}
+\end{table}
+
+The applications need about 20--29\,MiB of live heap (SAE node) and 15--24\,MiB (UserApp); the process footprint, including the Maven JVM, is about 0.3\,GiB for the node and 0.2--0.28\,GiB for the UserApp.
+
+%% ===================================================================
+\section{Interpretation}
+
+\subsection{Bottlenecks}
+
+\begin{itemize}
+\item \textbf{The token is the bottleneck, not the host.} During encrypt/decrypt, the UserApp averages 2--8\,\% of one core, and during PROVISION, the SAE node averages 6--8\,\%. PROVISION peaks at 23.8\,\% of one core on the origin and 11.8\,\% on the peer. The host mostly waits for the device.
+\item \textbf{PROVISION} is the most expensive operation: 101.18\,s for 507 pads, 0.200\,s per pad including the handshake, the TROPIC01 wipe, and the R-MEM writes, resulting in an effective rate of 2\,079\,B/s of pad plaintext.
+\item \textbf{Encrypt/decrypt} of 9216\,B takes 18.43\,s. The handshake accounts for 2.24\,s (12.2\,\%); the remaining 16.19\,s scale with the 23 pads used, i.e.\ about 0.70\,s per pad. A pad in a request costs about 3.5 times as much as a pad in PROVISION (0.200\,s).
+\item \textbf{Owner reset and enrollment} take 47.19\,s together, of which OWNER REPLACE (wipe of all 512 R-MEM slots, the credentials, and NV) is 30.39\,s and INIT LAB is 16.80\,s.
+\item \textbf{TLS handshake:} 2.24\,s for an ENCRYPT session.
+\end{itemize}
+
+\subsection{Scaling}
+
+The encrypt/decrypt latency approximately follows.
+\[
+t(L) \approx t_\text{handshake} + \left\lceil L / 415\,\text{B} \right\rceil \cdot 0.70\,\text{s},
+\]
+with $t_\text{handshake} = 2.24$\,s, derived from the 9216\,B measurement only. A short message (one pad) is therefore dominated by the handshake (about 2.9\,s estimated); the throughput approaches 415\,B / 0.70\,s $\approx$ 590\,B/s for long messages. PROVISION time is measured only for the full fill of 507 pads. Its 0.200\,s per pad includes the handshake, the wipe and the writes.
+
+\subsection{Stability}
+
+OWNER REPLACE, INIT LAB, and PROVISION are stable (CV 0.10\,\%, 0.36\,\%, and 0.61\,\%). Encrypt/decrypt varies by 1.42\,\%. The handshake varies the most (CV 10.73\,\%), from 2.00\,s to 2.71\,s.
+
+\subsection{Resources}
+
+The ML-DSA-65 firmware images leave 27.8\,\% of flash free (18.4\,\% with reserved data pages counted as used) and 11.7\,\% of SRAM unallocated (static data, heap, and stack counted). Secure code flash uses 98.6\,\% of its region; Secure RAM with the reserved heap and stack uses 91.7\,\%; SRAM4 uses 74.3\,\%. The 108\,KiB arena and 16\,KiB Secure stack remain fixed. The Secure stack watermark is not reported. On the host, both applications are idle at about 1\,\% of one core and need a few tens of MiB of live heap.
+
+%% ===================================================================
+\section{Limitations}
+
+\begin{itemize}
+\item One run with $n = 10$ iterations per operation on one token; no data across devices, temperatures, or USB hosts. The 95\,\% confidence interval half-width of the mean is at most 0.44\,s (PROVISION).
+\item Latencies are end-to-end host wall-clock times; the split between USB transfer, MCU computation, and TROPIC01 access is not measured.
+\item Encrypt/decrypt is measured for one message size (9216\,B); the per-pad cost and the scaling formula are derived, not measured for other sizes. Decrypt is not timed separately. PROVISION is not split into a separate handshake time.
+\item The host is shared with other work (JFR machine CPU load averaged 14--17\,\% over the recordings) and runs inside WSL2, which can affect host latencies and CPU figures.
+\item Host resource usage is measured only with simulated tokens; RSS and heap include the Maven JVM.
+\item Flash and RAM figures are static sizes from the build. The Secure arena peak is not a per-operation split, and not the total RAM usage or the stack watermark of the device.
+\end{itemize}

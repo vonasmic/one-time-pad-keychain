@@ -63,7 +63,7 @@ public final class LabSwitchApp {
         System.out.println("[lab] " + lab.path() + " → owner=" + state.mode());
         state.nodes().forEach((id, n) -> System.out.println(
                 "[lab] " + id + " serial=" + n.serialPort()));
-        if (state.holdsTerminal()) {
+        if (state.holdsSae()) {
             System.out.println("[lab] SAE owns USB on both clients"
                     + " (node-1/2 restart with the serial port; userapp-1/2 stop)");
         } else {

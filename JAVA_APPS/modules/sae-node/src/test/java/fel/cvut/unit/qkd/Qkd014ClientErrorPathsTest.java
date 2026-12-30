@@ -44,7 +44,7 @@ class Qkd014ClientErrorPathsTest {
         assertThrows(IllegalArgumentException.class, () -> new Qkd014Client("127.0.0.1:443", ssl, null));
         IllegalArgumentException scheme = assertThrows(IllegalArgumentException.class,
                 () -> new Qkd014Client("ftp://kme.example", ssl, null));
-        assertTrue(scheme.getMessage().contains("http or https"));
+        assertTrue(scheme.getMessage().contains("https"));
         assertThrows(IllegalArgumentException.class, () -> new Qkd014Client("http:///nohost", ssl, null));
         assertThrows(NullPointerException.class, () -> new Qkd014Client("https://kme.example", null, null));
     }
@@ -60,7 +60,7 @@ class Qkd014ClientErrorPathsTest {
             rawQuery.set(exchange.getRequestURI().getRawQuery());
             respond(exchange, 200, "{\"keys\":[]}");
         });
-        Qkd014Client client = new Qkd014Client(baseUrl() + "/", ssl(), null);
+        Qkd014Client client = Qkd014Client.allowingPlainHttpForTests(baseUrl() + "/", ssl(), null);
 
         KeyContainer keys = client.getKey("sae 2", 3, 32);
 
@@ -241,7 +241,7 @@ class Qkd014ClientErrorPathsTest {
         try (ServerSocket probe = new ServerSocket(0)) {
             port = probe.getLocalPort();
         }
-        Qkd014Client client = new Qkd014Client("http://127.0.0.1:" + port, ssl(), null);
+        Qkd014Client client = Qkd014Client.allowingPlainHttpForTests("http://127.0.0.1:" + port, ssl(), null);
         Qkd014ClientException ex = assertThrows(Qkd014ClientException.class, () -> client.getStatus("sae-1"));
         assertTrue(ex.getMessage().startsWith("QKD server unreachable at http://127.0.0.1:" + port),
                 ex.getMessage());
@@ -270,7 +270,7 @@ class Qkd014ClientErrorPathsTest {
     }
 
     private Qkd014Client client() throws Exception {
-        return new Qkd014Client(baseUrl(), ssl(), SoftwareTls.TlsProfile.CLASSICAL);
+        return Qkd014Client.allowingPlainHttpForTests(baseUrl(), ssl(), SoftwareTls.TlsProfile.CLASSICAL);
     }
 
     private static SSLContext ssl() throws Exception {

@@ -1,0 +1,222 @@
+[
+  {
+    "name": "SaeProvision",
+    "exit_code": 0,
+    "elapsed_seconds": 8.533,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "SaeProvision_fan",
+    "exit_code": 0,
+    "elapsed_seconds": 131.173,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision_fan",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision_fan.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "SaeProvision_chain",
+    "exit_code": 0,
+    "elapsed_seconds": 85.274,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision_chain",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision_chain.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "SaeProvision_ring",
+    "exit_code": 0,
+    "elapsed_seconds": 272.358,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision_ring",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision_ring.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "SaeProvision_races",
+    "exit_code": 0,
+    "elapsed_seconds": 170.815,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision_races",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision_races.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "mut_a_localfirst",
+    "exit_code": 13,
+    "elapsed_seconds": 67.203,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-mut_a_localfirst",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/mut_a_localfirst.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "mut_b_nofence",
+    "exit_code": 12,
+    "elapsed_seconds": 5.041,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-mut_b_nofence",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/mut_b_nofence.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "mut_d_noseen",
+    "exit_code": 12,
+    "elapsed_seconds": 26.858,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-mut_d_noseen",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/mut_d_noseen.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "mut_e_noleaseguard",
+    "exit_code": 12,
+    "elapsed_seconds": 10.804,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-mut_e_noleaseguard",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/mut_e_noleaseguard.cfg",
+      "SaeProvision.tla"
+    ]
+  },
+  {
+    "name": "SaeProvision_racesfull",
+    "exit_code": 0,
+    "elapsed_seconds": 3122.565,
+    "command": [
+      "java",
+      "-Xmx6g",
+      "-XX:+UseParallelGC",
+      "-cp",
+      "/mnt/c/Users/misav/thesis-tla2tools.jar",
+      "tlc2.TLC",
+      "-workers",
+      "7",
+      "-seed",
+      "1",
+      "-metadir",
+      "/tmp/thesis-impl-20261110-SaeProvision_racesfull",
+      "-config",
+      "/home/vonasmic/diplomka/one-time-pad-keychain/One_time_pad_hardwarov\u00fd_token_vyu\u017e\u00edvaj\u00edc\u00ed_QKD_k_obnov\u011b_kl\u00ed\u010dov\u00e9ho_materi\u00e1lu__Copy_/attachments/tlc/SaeProvision_racesfull.cfg",
+      "SaeProvision.tla"
+    ]
+  }
+]

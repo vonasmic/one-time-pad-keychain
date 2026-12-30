@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
 
+import static fel.cvut.userapp.UserAppTestSupport.filled;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -55,7 +56,7 @@ class OwnerAuthUsbTest {
     void ownerSetUnexpectedBeginFails() throws Exception {
         when(usb.transact("OWNER SET")).thenReturn("");
         ChipInit.OwnerSetResult r = auth.ownerSet(PW, SPKI, SAE_CA);
-        assertEquals(new ChipInit.OwnerSetResult.Failed("failed"), r);
+        assertEquals(new ChipInit.OwnerSetResult.Failed("no reply from device to OWNER SET"), r);
         verify(usb, never()).writeRaw(any());
     }
 
@@ -91,7 +92,7 @@ class OwnerAuthUsbTest {
         assertThrows(IOException.class, auth::tropicPub);
         when(usb.transact("TROPIC PUB")).thenReturn("not-hex!");
         IOException notHex = assertThrows(IOException.class, auth::tropicPub);
-        assertEquals("failed", notHex.getMessage());
+        assertEquals("device reply is not hex", notHex.getMessage());
     }
 
     @Test
@@ -108,10 +109,10 @@ class OwnerAuthUsbTest {
     @Test
     void clientCsrPubFailsOnDeviceErrorEmptyOrTruncation() throws Exception {
         when(usb.readConsole(anyLong(), anyLong())).thenReturn("failed\n");
-        assertEquals("failed", assertThrows(IOException.class, auth::clientCsrPub).getMessage());
+        assertEquals("CLIENT CSR: device reported a failure", assertThrows(IOException.class, auth::clientCsrPub).getMessage());
 
         when(usb.readConsole(anyLong(), anyLong())).thenReturn("");
-        assertEquals("failed", assertThrows(IOException.class, auth::clientCsrPub).getMessage());
+        assertEquals("CLIENT CSR: no reply from device", assertThrows(IOException.class, auth::clientCsrPub).getMessage());
 
         String shortHex = SeBytes.toHex(Arrays.copyOf(filled(16, (byte) 1), 16));
         when(usb.readConsole(anyLong(), anyLong())).thenReturn(shortHex, (String) null);
@@ -120,9 +121,4 @@ class OwnerAuthUsbTest {
     }
 
 
-    private static byte[] filled(int n, byte v) {
-        byte[] b = new byte[n];
-        Arrays.fill(b, v);
-        return b;
-    }
 }

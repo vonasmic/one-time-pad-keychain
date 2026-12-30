@@ -1,5 +1,6 @@
 package fel.cvut.utimaco;
 
+import CryptoServerAPI.CryptoServerException;
 import CryptoServerCXI.CryptoServerCXI;
 import com.utimaco.cs2.mdl.any.CxiKeyAttributes;
 import com.utimaco.cs2.mdl.pqmi.MLDSA_KeyGen;
@@ -33,6 +34,7 @@ public final class Pqmi implements AutoCloseable {
             com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_FLAG | com.utimaco.cs2.mdl.pqmi.Pqmi.ML_DSA_KT_65;
     private static final int ADM_MID = 0x087;
     private static final int ADM_LIST_MODULES = 5;
+    private static final int E_DB_RECORD_NOT_FOUND = 0xB0880004;
 
     private final String device;
     private final int timeoutMs;
@@ -114,7 +116,7 @@ public final class Pqmi implements AutoCloseable {
 
     public byte[] sign(byte[] message) throws Exception {
         if (message.length > 250 * 1024) {
-            throw new IllegalArgumentException("message too large for PQMI eval");
+            throw new IllegalArgumentException("message too large for PQMI signing");
         }
         KeyRef ref = identityKeyRef;
         if (ref == null) {
@@ -246,13 +248,16 @@ public final class Pqmi implements AutoCloseable {
         }
     }
 
-    private static boolean signingKeyExists(int pqmiMid, CryptoServerCXI cxi, KeyRef ref) {
+    private static boolean signingKeyExists(int pqmiMid, CryptoServerCXI cxi, KeyRef ref) throws Exception {
         try {
             byte[] handle = loadSigningHandle(pqmiMid, cxi, ref);
             Arrays.fill(handle, (byte) 0);
             return true;
-        } catch (Exception e) {
-            return false;
+        } catch (CryptoServerException e) {
+            if (e.ErrorCode == E_DB_RECORD_NOT_FOUND) {
+                return false;
+            }
+            throw e;
         }
     }
 

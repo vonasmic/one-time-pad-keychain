@@ -75,7 +75,7 @@ class RmiSerialFilterTest {
     }
 
     @Test
-    void enforcesDepthAndArrayLimits() {
+    void enforcesDepthAndArrayLimits() throws Exception {
         List<Object> deep = new ArrayList<>();
         List<Object> cursor = deep;
         for (int i = 0; i < 12; i++) {
@@ -85,6 +85,10 @@ class RmiSerialFilterTest {
         }
         assertRejected(deep);
         assertRejected(List.copyOf(Collections.nCopies(20_000, "k")));
+        assertEquals(10_000, ((byte[]) replyRoundTrip(new byte[10_000])).length);
+        InvalidClassException oversized = assertThrows(InvalidClassException.class,
+                () -> replyRoundTrip(new byte[10_001]));
+        assertEquals("filter status: REJECTED", oversized.getMessage());
     }
 
     @Test

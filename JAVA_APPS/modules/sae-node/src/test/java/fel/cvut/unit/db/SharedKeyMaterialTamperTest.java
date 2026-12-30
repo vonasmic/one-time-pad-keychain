@@ -16,10 +16,12 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.Tag;
 
+import javax.crypto.AEADBadTagException;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -28,6 +30,7 @@ import static fel.cvut.harness.SaeFixtures.HASH_2;
 import static fel.cvut.harness.SaeFixtures.ORIGIN_SAE;
 import static fel.cvut.harness.SaeFixtures.PEER_SAE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,7 +62,8 @@ class SharedKeyMaterialTamperTest {
         persistRecord();
         tamperBytes("ciphertext");
         IOException thrown = assertThrows(IOException.class, () -> store.readPayload(HASH_1, HASH_2));
-        assertTrue(thrown.getMessage().contains("Failed to read") || thrown.getCause() != null);
+        assertEquals("Failed to read encrypted shared key material", thrown.getMessage());
+        assertInstanceOf(AEADBadTagException.class, thrown.getCause());
     }
 
     @Test
@@ -72,7 +76,7 @@ class SharedKeyMaterialTamperTest {
     @Test
     void sqlCheckRejectsNon128TagBits() throws Exception {
         persistRecord();
-        assertThrows(Exception.class, () -> {
+        SQLException rejected = assertThrows(SQLException.class, () -> {
             try (Connection connection = SQLITE.origin().getConnection();
                  PreparedStatement statement = connection.prepareStatement(
                          "UPDATE shared_key_material SET gcm_tag_bits = 96 WHERE client_hash1 = ? AND client_hash2 = ?")) {
@@ -81,6 +85,7 @@ class SharedKeyMaterialTamperTest {
                 statement.executeUpdate();
             }
         });
+        assertTrue(rejected.getMessage().contains("CHECK constraint failed"), rejected.getMessage());
         assertEquals(payload, store.readPayload(HASH_1, HASH_2).orElseThrow());
     }
 

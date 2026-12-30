@@ -4,6 +4,7 @@ import fel.cvut.harness.JceAesGcm;
 import fel.cvut.harness.MockKme;
 import fel.cvut.harness.SaeFixtures;
 import fel.cvut.harness.SaeSqliteExtension;
+import fel.cvut.harness.TestPki;
 import fel.cvut.node.Address;
 import fel.cvut.node.NodeCommands;
 import fel.cvut.node.NodeRef;
@@ -22,15 +23,6 @@ import fel.cvut.node.recordManager.ClientRecord;
 import fel.cvut.node.recordManager.SharedKeyMaterialStore;
 import fel.cvut.qkd.Qkd014Client;
 import fel.cvut.tls.SoftwareTls;
-import org.bouncycastle.asn1.x500.X500Name;
-import org.bouncycastle.asn1.x509.BasicConstraints;
-import org.bouncycastle.asn1.x509.Extension;
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
-import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -41,17 +33,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.net.ssl.SSLContext;
 import java.io.IOException;
-import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.rmi.RemoteException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.PrivateKey;
-import java.security.cert.X509Certificate;
-import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -61,7 +46,7 @@ import static fel.cvut.harness.SaeFixtures.ORIGIN_SAE;
 import static fel.cvut.harness.SaeFixtures.PEER_SAE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
@@ -88,26 +73,8 @@ class RmiTlsTwoNodeTest {
     @BeforeAll
     static void pki(@TempDir Path dir) throws Exception {
         SoftwareTls.installSoftware();
-        KeyPair rootKeys = mlDsa();
-        X500Name rootName = new X500Name("CN=rmi-it-root");
-        JcaX509v3CertificateBuilder rb = new JcaX509v3CertificateBuilder(rootName, BigInteger.ONE, new Date(),
-                new Date(System.currentTimeMillis() + 86_400_000L), rootName, rootKeys.getPublic());
-        rb.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
-        X509Certificate root = sign(rb, rootKeys.getPrivate());
-        KeyPair nodeKeys = mlDsa();
-        X509Certificate leaf = sign(new JcaX509v3CertificateBuilder(root, BigInteger.TWO, new Date(),
-                new Date(System.currentTimeMillis() + 86_400_000L), new X500Name("CN=sae-node"),
-                nodeKeys.getPublic()), rootKeys.getPrivate());
-        Path rootPem = dir.resolve("root-ca.pem");
-        Path leafPem = dir.resolve("node.pem");
-        Path keyPem = dir.resolve("node-key.pem");
-        write(rootPem, root);
-        write(leafPem, leaf);
-        write(keyPem, nodeKeys.getPrivate());
         // RmiManager keeps one JVM-wide TLS context, so both in-process nodes share one identity.
-        tls = SoftwareTls.createContextFromPem(leafPem, keyPem, rootPem);
-        // F-01/F-02: that shared leaf is "self" to the pinning layer; name it as the origin SAE so
-        // calls made with it are authorised as the origin.
+        tls = new TestPki(dir, "CN=rmi-it-root", true).leaf("sae-node").context();
     }
 
     @AfterEach
@@ -127,7 +94,7 @@ class RmiTlsTwoNodeTest {
 
         NodeCommands remote = new RmiManager(new Address("127.0.0.1", 1)).connect(peerAddress);
         assertTrue(remote.ping(null).startsWith("pong"));
-        assertEquals(null, remote.getRecordMetadata(HASH_2, HASH_1));
+        assertNull(remote.getRecordMetadata(HASH_2, HASH_1));
         String token = PairLockRegistry.newToken();
         assertTrue(remote.lockPair(HASH_2, HASH_1, token));
         assertEquals(ORIGIN_SAE, SaeFixtures.registry(SQLITE.peer()).lease(PairKey.of(HASH_1, HASH_2))
@@ -149,7 +116,7 @@ class RmiTlsTwoNodeTest {
             AtomicRecordStateMap peerMap = SaeFixtures.stateMap(PEER_SAE, SQLITE.peer());
             peerRmi = pinned(peerAddress);
             peerRmi.start(new NodeCommandsService(new NodeRef(peerAddress, PEER_SAE), peerMap,
-                    new Qkd014Client(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL),
+                    Qkd014Client.allowingPlainHttpForTests(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL),
                     peerStore, id -> id), tls);
 
             RmiManager originRmi = spy(new RmiManager(new Address("127.0.0.1", 1)));
@@ -158,7 +125,7 @@ class RmiTlsTwoNodeTest {
             AtomicRecordStateMap originMap = SaeFixtures.stateMap(ORIGIN_SAE, SQLITE.origin());
             PairLocks locks = new PairLocks(ORIGIN_SAE, originMap.registry(), originRmi::connectBySaeId);
             PeerRecordSync sync = new PeerRecordSync(SaeFixtures.originRef(), originMap, originRmi,
-                    new Qkd014Client(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL));
+                    Qkd014Client.allowingPlainHttpForTests(kme.baseUrl(), plain, SoftwareTls.TlsProfile.CLASSICAL));
 
             ClientRecord record = SaeFixtures.record(HASH_1, HASH_2, PEER_SAE, List.of());
             String token;
@@ -244,24 +211,6 @@ class RmiTlsTwoNodeTest {
             return true;
         } catch (IOException e) {
             return false;
-        }
-    }
-
-    private static KeyPair mlDsa() throws Exception {
-        KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", BouncyCastleProvider.PROVIDER_NAME);
-        kpg.initialize(MLDSAParameterSpec.ml_dsa_65);
-        return kpg.generateKeyPair();
-    }
-
-    private static X509Certificate sign(JcaX509v3CertificateBuilder b, PrivateKey key) throws Exception {
-        return new JcaX509CertificateConverter().setProvider(BouncyCastleProvider.PROVIDER_NAME).getCertificate(
-                b.build(new JcaContentSignerBuilder(key.getAlgorithm())
-                        .setProvider(BouncyCastleProvider.PROVIDER_NAME).build(key)));
-    }
-
-    private static void write(Path path, Object o) throws IOException {
-        try (JcaPEMWriter w = new JcaPEMWriter(Files.newBufferedWriter(path))) {
-            w.writeObject(o);
         }
     }
 }

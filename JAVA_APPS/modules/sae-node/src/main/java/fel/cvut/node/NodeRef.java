@@ -35,19 +35,17 @@ public class NodeRef implements Serializable {
         return "NodeRef[addr=" + address + ", id=" + nodeId + "]";
     }
     
+    /** Equality uses {@code address} only. */
     @Override
     public boolean equals(Object obj) {
         if (this == obj) return true;
         if (obj == null || getClass() != obj.getClass()) return false;
         NodeRef other = (NodeRef) obj;
-        if (address == null && other.address == null) return true;
-        if (address == null || other.address == null) return false;
         return address.compareTo(other.address) == 0;
     }
     
     @Override
     public int hashCode() {
-        if (address == null) return 0;
         return address.hostname.hashCode() * 31 + address.port;
     }
 }

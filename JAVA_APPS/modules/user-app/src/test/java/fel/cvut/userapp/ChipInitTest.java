@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Scanner;
 
+import static fel.cvut.userapp.UserAppTestSupport.filled;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,13 +33,22 @@ class ChipInitTest {
     private static final byte[] ECC = filled(SeConstants.ECC_PUB_LEN, (byte) 0x33);
     private static final byte[] CERT = {0x30, 0x03, 0x02, 0x01, 0x00};
     private static final byte[] PAIRING_PRIV = filled(SeConstants.PAIRING_KEY_LEN, (byte) 0xAB);
-    private static final byte[] PAIRING_PUB = filled(SeConstants.PAIRING_KEY_LEN, (byte) 0xCD);
 
     @Test
     void ownerPasswordRequiresMatchingConfirmation() {
         assertEquals("strongpw1", ChipInit.readOwnerPassword(new Scanner("strongpw1\nstrongpw1\n")));
         assertNull(ChipInit.readOwnerPassword(new Scanner("strongpw1\nstrongpw2\n")));
         assertNull(ChipInit.readOwnerPassword(new Scanner("short\n")));
+    }
+
+    @Test
+    void reusePairingAcceptsYesOrNo() {
+        assertEquals(Boolean.TRUE, ChipInit.readReusePairing(new Scanner("y\n")));
+        assertEquals(Boolean.TRUE, ChipInit.readReusePairing(new Scanner("YES\n")));
+        assertEquals(Boolean.FALSE, ChipInit.readReusePairing(new Scanner("n\n")));
+        assertEquals(Boolean.FALSE, ChipInit.readReusePairing(new Scanner("no\n")));
+        assertEquals(Boolean.TRUE, ChipInit.readReusePairing(new Scanner("maybe\ny\n")));
+        assertNull(ChipInit.readReusePairing(new Scanner("")));
     }
 
     @Test
@@ -84,16 +94,21 @@ class ChipInitTest {
     }
 
     @Test
-    void pairingKeyFileRoundTrip(@TempDir Path dir) throws Exception {
+    void pairingBlobFileRoundTrip(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("client").resolve("pairing-key.hex");
-        ChipInit.writePairingKeyHex(file, 2, PAIRING_PRIV, PAIRING_PUB);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(file, blob);
         assertTrue(Files.isRegularFile(file));
         assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
-        SeManage.PairingKey key = ChipInit.readPairingKeyHex(file);
-        assertEquals(2, key.slot());
-        assertArrayEquals(PAIRING_PRIV, key.priv());
-        assertArrayEquals(PAIRING_PUB, key.pub());
+        assertArrayEquals(blob, ChipInit.readPairingBlobHex(file));
         assertEquals(file, ChipInit.pairingKeyPath(dir.resolve("client").resolve("client-cert.pem")));
+    }
+
+    @Test
+    void exportPasswordRequiresMatchingConfirmation() {
+        assertEquals("exportpw", ChipInit.readExportPassword(new Scanner("exportpw\nexportpw\n")));
+        assertNull(ChipInit.readExportPassword(new Scanner("exportpw\notherpw1\n")));
+        assertNull(ChipInit.readExportPassword(new Scanner("short\n")));
     }
 
     @Test
@@ -102,7 +117,7 @@ class ChipInitTest {
         chip.csrPub = new byte[SeConstants.MLDSA_PUB_LEN];
         ChipInit.EnrollResult r = ChipInit.enroll(chip, new FakeCerts(), ChipInit.Profile.LAB, labRequest());
         assertFalse(r.ok());
-        assertTrue(r.message().contains("all zeros"));
+        assertTrue(r.message().contains("all-zero public key"));
     }
 
     @Test
@@ -147,10 +162,13 @@ class ChipInitTest {
     void prodMissingCertWarnsAndSkipsPairing() throws Exception {
         FakeChip chip = new FakeChip();
         FakeCerts certs = new FakeCerts();
-        certs.existingDevice = null;
-        ChipInit.EnrollResult r = ChipInit.enroll(
-                chip, certs, ChipInit.Profile.PROD, prodRequest("n"));
+        ChipInit.EnrollResult[] result = new ChipInit.EnrollResult[1];
+        String output = UserAppTestSupport.captureOutput(() ->
+                result[0] = ChipInit.enroll(chip, certs, ChipInit.Profile.PROD, prodRequest("n")));
+        ChipInit.EnrollResult r = result[0];
         assertTrue(r.ok());
+        assertTrue(output.contains("INIT PROD: CSR written; run INSERT SIGNED CSR after the authority signs it."), output);
+        assertArrayEquals(CSR, certs.lastCsr);
         assertEquals(List.of(SeManage.CMD_KEYGEN, SeManage.CMD_KEM_INIT), chip.manageCmds);
         assertNull(certs.lastPem);
     }
@@ -159,7 +177,6 @@ class ChipInitTest {
     void prodDoesNotInstallExistingCert() throws Exception {
         FakeChip chip = new FakeChip();
         FakeCerts certs = new FakeCerts();
-        certs.existingDevice = CERT;
         ChipInit.EnrollResult r = ChipInit.enroll(
                 chip, certs, ChipInit.Profile.PROD, prodRequest("2"));
         assertTrue(r.ok());
@@ -168,26 +185,155 @@ class ChipInitTest {
                 SeManage.CMD_KEM_INIT,
                 SeManage.CMD_PAIRING), chip.manageCmds);
         assertNull(certs.lastPem);
-        assertEquals(2, certs.lastPairingSlot);
-        assertArrayEquals(PAIRING_PRIV, certs.lastPairingPriv);
-        assertArrayEquals(PAIRING_PUB, certs.lastPairingPub);
-        assertEquals(Path.of("client", "pairing-key.hex"), certs.lastPairingPath);
+        assertNull(certs.lastPairingPath);
         assertFalse(r.message().contains(SeBytes.toHex(PAIRING_PRIV)));
-        assertTrue(r.message().contains("pairing-key.hex"));
+        assertTrue(r.message().contains("pairing key stays in the token"));
     }
 
     @Test
-    void prodBarePairingOkStopsWithoutSaving() throws Exception {
+    void prodPairingWarnsToExportBeforeReflash() throws Exception {
         FakeChip chip = new FakeChip();
-        chip.pairing = new SeManage.Reply(SeManage.OK, "PAIRING ok");
         FakeCerts certs = new FakeCerts();
-        ChipInit.EnrollResult r = ChipInit.enroll(
-                chip, certs, ChipInit.Profile.PROD, prodRequest("2"));
+        ChipInit.EnrollResult[] result = new ChipInit.EnrollResult[1];
+        String output = UserAppTestSupport.captureOutput(() ->
+                result[0] = ChipInit.enroll(chip, certs, ChipInit.Profile.PROD, prodRequest("2")));
+        assertTrue(result[0].ok());
+        assertTrue(output.contains("PAIRING EXPORT"), output);
+        assertTrue(output.contains("must run PAIRING EXPORT"), output);
+        assertTrue(output.contains("L3 pairing is lost"), output);
+        assertTrue(output.contains("just before the reflash"), output);
+        assertNull(certs.lastPairingPath);
+    }
+
+    @Test
+    void pairingExportWritesBlobAndLoadDeletesIt(@TempDir Path dir) throws Exception {
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        FakeChip chip = new FakeChip();
+        chip.exportHex = SeBytes.toHex(blob);
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        ChipInit.EnrollResult exported = ChipInit.exportPairing(
+                new Scanner("exportpw\nexportpw\n"), chip, ChipInit.FILE_CERTS, cert);
+        assertTrue(exported.ok(), exported.message());
+        assertArrayEquals(blob, ChipInit.readPairingBlobHex(key));
+        assertEquals(List.of(SeManage.CMD_PAIRING_EXPORT), chip.manageCmds);
+
+        ChipInit.EnrollResult loaded = ChipInit.loadPairing(
+                new Scanner("exportpw\n"), chip, ChipInit.FILE_CERTS, cert);
+        assertTrue(loaded.ok(), loaded.message());
+        assertFalse(Files.isRegularFile(key));
+        assertEquals(List.of(SeManage.CMD_PAIRING_EXPORT, SeManage.CMD_PAIRING_LOAD), chip.manageCmds);
+    }
+
+    @Test
+    void prodRestoreReusesPairingAndDeletesBlobOnFullSuccess(@TempDir Path dir) throws Exception {
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        ChipInit.EnrollResult r = ChipInit.enrollRestore(
+                chip, ChipInit.FILE_CERTS, ChipInit.Profile.PROD, prodRestoreRequest(cert),
+                "exportpw".getBytes(StandardCharsets.US_ASCII), blob);
+        assertTrue(r.ok(), r.message());
+        assertEquals(List.of(
+                SeManage.CMD_PAIRING_LOAD,
+                SeManage.CMD_TROPIC_RESET,
+                SeManage.CMD_KEYGEN,
+                SeManage.CMD_KEM_INIT), chip.manageCmds);
+        assertEquals(1, chip.ownerSets);
+        assertFalse(Files.isRegularFile(key));
+        assertTrue(r.message().contains("existing pairing reused"));
+    }
+
+    @Test
+    void prodRestoreContinuesWhenPairingAlreadyPresent(@TempDir Path dir) throws Exception {
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        chip.load = new SeManage.Reply(SeManage.ERR, "pairing present");
+        ChipInit.EnrollResult r = ChipInit.enrollRestore(
+                chip, ChipInit.FILE_CERTS, ChipInit.Profile.PROD, prodRestoreRequest(cert),
+                "exportpw".getBytes(StandardCharsets.US_ASCII), blob);
+        assertTrue(r.ok(), r.message());
+        assertEquals(List.of(
+                SeManage.CMD_PAIRING_LOAD,
+                SeManage.CMD_TROPIC_RESET,
+                SeManage.CMD_KEYGEN,
+                SeManage.CMD_KEM_INIT), chip.manageCmds);
+        assertFalse(Files.isRegularFile(key));
+    }
+
+    @Test
+    void prodRestoreKeepsFileWhenLoadFails(@TempDir Path dir) throws Exception {
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        chip.load = new SeManage.Reply(SeManage.ERR, "PAIRING LOAD failed");
+        ChipInit.EnrollResult r = ChipInit.enrollRestore(
+                chip, ChipInit.FILE_CERTS, ChipInit.Profile.PROD, prodRestoreRequest(cert),
+                "exportpw".getBytes(StandardCharsets.US_ASCII), blob);
         assertFalse(r.ok());
-        assertEquals("PAIRING", r.stoppedAt());
-        assertTrue(r.message().contains("was not in the reply"));
-        assertNull(certs.lastPairingPriv);
-        assertFalse(r.message().contains(SeBytes.toHex(PAIRING_PRIV)));
+        assertEquals("PAIRING LOAD", r.stoppedAt());
+        assertEquals(List.of(SeManage.CMD_PAIRING_LOAD), chip.manageCmds);
+        assertTrue(Files.isRegularFile(key));
+    }
+
+    @Test
+    void prodRestoreKeepsFileWhenKemInitFails(@TempDir Path dir) throws Exception {
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        chip.kem = new SeManage.Reply(SeManage.SLOT_OCC, "slot occupied");
+        ChipInit.EnrollResult r = ChipInit.enrollRestore(
+                chip, ChipInit.FILE_CERTS, ChipInit.Profile.PROD, prodRestoreRequest(cert),
+                "exportpw".getBytes(StandardCharsets.US_ASCII), blob);
+        assertFalse(r.ok());
+        assertEquals("KEM INIT", r.stoppedAt());
+        assertEquals(List.of(
+                SeManage.CMD_PAIRING_LOAD,
+                SeManage.CMD_TROPIC_RESET,
+                SeManage.CMD_KEYGEN,
+                SeManage.CMD_KEM_INIT), chip.manageCmds);
+        assertTrue(Files.isRegularFile(key));
+    }
+
+    @Test
+    void prodRestoreRefusesWhenKemAlreadyProvisioned(@TempDir Path dir) throws Exception {
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        chip.kemPub = filled(SeConstants.MLKEM_PK_LEN, (byte) 0x44);
+        ChipInit.EnrollResult r = ChipInit.enrollRestore(
+                chip, ChipInit.FILE_CERTS, ChipInit.Profile.PROD, prodRestoreRequest(cert),
+                "exportpw".getBytes(StandardCharsets.US_ASCII), blob);
+        assertFalse(r.ok());
+        assertEquals("INIT", r.stoppedAt());
+        assertTrue(chip.manageCmds.isEmpty());
+        assertEquals(0, chip.ownerSets);
+        assertTrue(Files.isRegularFile(key));
+    }
+
+    @Test
+    void pairingLoadKeepsFileWhenPasswordFails(@TempDir Path dir) throws Exception {
+        byte[] blob = filled(SeConstants.PAIRING_WRAP_BLOB_LEN, (byte) 0x5A);
+        Path cert = dir.resolve("client").resolve("client-cert.pem");
+        Path key = ChipInit.pairingKeyPath(cert);
+        ChipInit.writePairingBlobHex(key, blob);
+        FakeChip chip = new FakeChip();
+        chip.load = new SeManage.Reply(SeManage.ERR, "PAIRING LOAD failed");
+        ChipInit.EnrollResult loaded = ChipInit.loadPairing(
+                new Scanner("wrongpw1\n"), chip, ChipInit.FILE_CERTS, cert);
+        assertFalse(loaded.ok());
+        assertTrue(Files.isRegularFile(key));
     }
 
     @Test
@@ -293,13 +439,15 @@ class ChipInitTest {
                 "device", SPKI, SAE_CA);
     }
 
-    private static byte[] filled(int n, byte v) {
-        byte[] b = new byte[n];
-        for (int i = 0; i < n; i++) {
-            b[i] = v;
-        }
-        return b;
+    private static ChipInit.EnrollRequest prodRestoreRequest(Path deviceCert) {
+        return new ChipInit.EnrollRequest(
+                PW, "12345678", Optional.empty(),
+                deviceCert,
+                Path.of("ca", "client_ca.p12"),
+                null,
+                "device", SPKI, SAE_CA);
     }
+
 
     private static final class FakeChip implements ChipInit.ChipPort {
         ChipInit.OwnerSetResult owner = new ChipInit.OwnerSetResult.Ok();
@@ -315,6 +463,8 @@ class ChipInitTest {
         SeManage.Reply kem = new SeManage.Reply(SeManage.OK, "KEM INIT ok");
         SeManage.Reply creds = new SeManage.Reply(SeManage.OK, "INSERT SIGNED CSR ok");
         SeManage.Reply pairing;
+        SeManage.Reply load;
+        String exportHex;
 
         @Override
         public ChipInit.OwnerSetResult ownerSet(byte[] password, byte[] spki, byte[] saeCa) {
@@ -349,9 +499,21 @@ class ChipInitTest {
                 if (pairing != null) {
                     return pairing;
                 }
-                int slot = (body != null && body.length == 1) ? (body[0] & 0xFF) : 1;
-                return new SeManage.Reply(SeManage.OK,
-                        SeManage.formatPairingOkMsg(new SeManage.PairingKey(slot, PAIRING_PRIV, PAIRING_PUB)));
+                return new SeManage.Reply(SeManage.OK, "PAIRING ok");
+            }
+            if (cmd == SeManage.CMD_PAIRING_EXPORT) {
+                return new SeManage.Reply(SeManage.OK, exportHex == null ? "" : exportHex);
+            }
+            if (cmd == SeManage.CMD_PAIRING_LOAD) {
+                if (load != null) {
+                    return load;
+                }
+                return new SeManage.Reply(SeManage.OK, "PAIRING LOAD ok");
+            }
+            if (cmd == SeManage.CMD_TROPIC_RESET) {
+                eccPub = null;
+                kemPub = null;
+                return new SeManage.Reply(SeManage.OK, "TROPIC RESET ok");
             }
             return new SeManage.Reply(SeManage.BAD_CMD, "bad command");
         }
@@ -370,13 +532,10 @@ class ChipInitTest {
 
     private static final class FakeCerts implements ChipInit.Certs {
         boolean caExists = true;
-        byte[] existingDevice = CERT;
         byte[] lastCsr;
         byte[] lastPem;
         Path lastPairingPath;
-        Integer lastPairingSlot;
-        byte[] lastPairingPriv;
-        byte[] lastPairingPub;
+        byte[] lastPairingBlob;
 
         @Override
         public byte[] signLab(Path clientCaP12, String clientCaP12Password, byte[] csrPub, String deviceCn) {
@@ -389,21 +548,25 @@ class ChipInitTest {
         }
 
         @Override
-        public Optional<byte[]> loadDerIfPresent(Path path) {
-            return Optional.ofNullable(existingDevice);
-        }
-
-        @Override
         public void writeCsrHex(Path path, byte[] pub) {
             lastCsr = pub;
         }
 
         @Override
-        public void writePairingKeyHex(Path path, int slot, byte[] priv, byte[] pub) {
+        public void writePairingBlobHex(Path path, byte[] blob) {
             lastPairingPath = path;
-            lastPairingSlot = slot;
-            lastPairingPriv = priv;
-            lastPairingPub = pub;
+            lastPairingBlob = blob;
+        }
+
+        @Override
+        public byte[] readPairingBlobHex(Path path) {
+            return lastPairingBlob;
+        }
+
+        @Override
+        public void deletePairingBlob(Path path) {
+            lastPairingPath = null;
+            lastPairingBlob = null;
         }
 
         @Override

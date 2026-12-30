@@ -44,12 +44,31 @@ public class Qkd014Client {
             SoftwareTls.TlsProfile tlsProfile,
             Duration connectTimeout
     ) {
+        this(baseUrl, sslContext, tlsProfile, connectTimeout, false);
+    }
+
+    /** Tests only: allows plain HTTP for a local mock KME. */
+    public static Qkd014Client allowingPlainHttpForTests(
+            String baseUrl,
+            SSLContext sslContext,
+            SoftwareTls.TlsProfile tlsProfile
+    ) {
+        return new Qkd014Client(baseUrl, sslContext, tlsProfile, DEFAULT_CONNECT_TIMEOUT, true);
+    }
+
+    private Qkd014Client(
+            String baseUrl,
+            SSLContext sslContext,
+            SoftwareTls.TlsProfile tlsProfile,
+            Duration connectTimeout,
+            boolean allowPlainHttp
+    ) {
         SoftwareTls.TlsProfile effectiveProfile = tlsProfile == null
                 ? SoftwareTls.TlsProfile.CLASSICAL
                 : tlsProfile;
         Duration effectiveTimeout = connectTimeout == null ? DEFAULT_CONNECT_TIMEOUT : connectTimeout;
 
-        this.baseUri = URI.create(normalizeBaseUrl(baseUrl));
+        this.baseUri = URI.create(normalizeBaseUrl(baseUrl, allowPlainHttp));
         this.objectMapper = new ObjectMapper();
         this.httpClient = HttpClient.newBuilder()
                 .sslContext(Objects.requireNonNull(sslContext, "sslContext must not be null"))
@@ -101,21 +120,6 @@ public class Qkd014Client {
         );
     }
 
-    public KeyContainer getKey(String slaveSaeId, KeyRequest keyRequest) throws Qkd014ClientException {
-        validateSaeId(slaveSaeId, "slaveSaeId");
-        if (keyRequest == null || keyRequest.isSimpleGetEligible()) {
-            Integer number = keyRequest == null ? null : keyRequest.number;
-            Integer size = keyRequest == null ? null : keyRequest.size;
-            return getKey(slaveSaeId, number, size);
-        }
-
-        return sendPost(
-                "/api/v1/keys/" + encodePathSegment(slaveSaeId) + "/enc_keys",
-                keyRequest,
-                KeyContainer.class
-        );
-    }
-
     /**
      * ETSI 014 "Get key with key IDs" — must be called by the <em>slave</em> SAE (mTLS client cert),
      * with {@code masterSaeId} set to the master that requested the keys via {@link #getKey}.
@@ -130,8 +134,7 @@ public class Qkd014Client {
         int maxPerRequest = getStatus(masterSaeId).maxKeysPerRequest();
         if (keyIds.size() <= maxPerRequest) {
             KeyContainer batch = fetchDecKeys(masterSaeId, keyIds);
-            List<KeyItem> reconciled = KeyItems.reconcileDecKeysToRequest(keyIds, keysOf(batch));
-            List<KeyItem> ordered = KeyItems.reconcileDecKeysToRequest(keyIds, reconciled);
+            List<KeyItem> ordered = KeyItems.reconcileDecKeysToRequest(keyIds, keysOf(batch));
             batch.keys = new ArrayList<>(ordered);
             return batch;
         }
@@ -300,9 +303,9 @@ public class Qkd014Client {
                 if (!first) {
                     sb.append("&");
                 }
-                sb.append(encodeQueryParam(entry.getKey()))
+                sb.append(encodePathSegment(entry.getKey()))
                         .append("=")
-                        .append(encodeQueryParam(entry.getValue()));
+                        .append(encodePathSegment(entry.getValue()));
                 first = false;
             }
         }
@@ -326,7 +329,7 @@ public class Qkd014Client {
         }
     }
 
-    private static String normalizeBaseUrl(String baseUrl) {
+    private static String normalizeBaseUrl(String baseUrl, boolean allowPlainHttp) {
         Objects.requireNonNull(baseUrl, "baseUrl must not be null");
         String trimmed = baseUrl.trim();
         if (trimmed.isEmpty()) {
@@ -337,11 +340,12 @@ public class Qkd014Client {
         String scheme = parsed.getScheme();
         if (scheme == null || scheme.isBlank()) {
             throw new IllegalArgumentException(
-                    "baseUrl must include URL scheme (http:// or https://), got: " + trimmed
+                    "baseUrl must include URL scheme (https://), got: " + trimmed
             );
         }
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-            throw new IllegalArgumentException("baseUrl scheme must be http or https, got: " + scheme);
+        boolean plainHttpAllowed = allowPlainHttp && "http".equalsIgnoreCase(scheme);
+        if (!"https".equalsIgnoreCase(scheme) && !plainHttpAllowed) {
+            throw new IllegalArgumentException("baseUrl scheme must be https, got: " + scheme);
         }
         if (parsed.getHost() == null || parsed.getHost().isBlank()) {
             throw new IllegalArgumentException("baseUrl must include a hostname, got: " + trimmed);
@@ -354,10 +358,6 @@ public class Qkd014Client {
     }
 
     private static String encodePathSegment(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
-    }
-
-    private static String encodeQueryParam(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }
