@@ -3,13 +3,13 @@
 \begin{figure}[h!]
     \centering
     \makebox[\textwidth][c]{%
-    \includegraphics[width=1.2\textwidth]{img/diplomka_schema.drawio.pdf}
+    \includegraphics[width=\textwidth]{img/diplomka_schema.drawio.pdf}
     }
     \caption{Scheme}
     \label{fig:scheme}
 \end{figure}
 
-Figure \ref{fig:scheme} shows the overall scheme of the designed system. The work focuses primarily on the \ac{SE} and \ac{SAE} parts and provides UserApp for consuming the shared keys. It, however, does not deal with the subsequent transport of the messages, nor with the process of their quantum distribution itself.
+Figure \ref{fig:scheme} shows the overall scheme of the designed system. The work focuses primarily on the token and kiosk parts and provides UserApp for consuming the shared keys. It, however, does not deal with the subsequent transport of the messages, nor with the process of their quantum distribution itself.
 
 \section{Use case}
 \begin{figure}[h!]
@@ -24,7 +24,7 @@ Figure~\ref{fig:usecase} shows the lifecycle of a pair of tokens. Each user has 
 The encrypted messages need to be transmitted over an authenticated channel since forged encrypted messages would deplete the used pads and make decrypting the actual messages impossible.
 
 \section{UserApp}
-UserApp runs on the home computer. Enrollment sets the owner, the token generates its device key, and a device certificate is installed. The user sets a PIN. Two users exchange a peer card (Table~\ref{tab:peer-card}) and each stores the other. No kiosk is required for this.
+UserApp runs on the home computer. Enrollment sets the owner, the token generates its token key, and a token certificate is installed. The user sets a PIN. Two users exchange a peer card (Table~\ref{tab:peer-card}) and each stores the other. No kiosk is required for this.
 
 Encrypting and decrypting requires a message and returns the result. The key material stays on the token. When it is used up, the user takes the token to a kiosk.
 
@@ -37,13 +37,13 @@ The following measures are recommended:
     \item \textbf{Ciphertext.} The ciphertext has no integrity tag. The user sends it over a channel that already authenticates the other party.
 \end{itemize}
 
-\section{SAE}
-The SAE is the Java kiosk node, a service on a dedicated host. Its identity is an ML-DSA-65 key held in the Utimaco CryptoServer, and post-quantum signatures are performed by the Quantum Protect firmware on that HSM. Pads taken from the key source are stored in a local SQLite database, sealed with AES-256-GCM under a key that remains in the HSM.
+\section{Kiosk}
+The kiosk is a Java service on a dedicated host. Its identity is an ML-DSA-65 key held in the Utimaco CryptoServer, and post-quantum signatures are performed by the Quantum Protect firmware on that HSM. Pads taken from the key source are stored in a local SQLite database, sealed with AES-256-GCM under a key that remains in the HSM.
 
 \begin{figure}[h!]
     \centering
     \includegraphics[width=\textwidth]{img/SAE_diagram.drawio.pdf}
-    \caption{The quantum kiosk: the SAE node, its operator console, the USB token, the HSM, the key source, and the peer kiosk.}
+    \caption{The quantum kiosk: the kiosk software, its operator console, the USB token, the HSM, the key source, and the peer kiosk.}
     \label{fig:sae}
 \end{figure}
 
@@ -52,47 +52,47 @@ The SAE is the Java kiosk node, a service on a dedicated host. Its identity is a
 Keys from \ac{QKD} are taken from a \ac{KME} over HTTPS according to ETSI GS QKD 014 \autocite{ETSI_QKD_014}. Production uses a private Ethernet cable or segment with \textbf{classical mutual TLS}.
 
 \subsection{Communication with the token}
-The \ac{SAE} communicates with the \ac{SE} over a USB port. Communication uses \textbf{mutual TLS~1.3 with ML-KEM-768 and ML-DSA-65}. Section~\ref{sec:impl-provision} explains the flow.
+The kiosk communicates with the token over a USB port. Communication uses \textbf{mutual TLS~1.3 with ML-KEM-768 and ML-DSA-65}. Section~\ref{sec:impl-provision} explains the flow.
 
 \subsection{Communication with the peer kiosk}
-The SAE communicates with peer kiosks over \ac{RMI}. Communication uses \textbf{mutual TLS 1.3 with ML-KEM-768 and ML-DSA-65}. The trust store of that context holds only the SAE root \ac{CA}. Each peer is also pinned by the SHA-384 hash of its \ac{SPKI}.
+The kiosk communicates with peer kiosks over \ac{RMI}. Communication uses \textbf{mutual TLS 1.3 with ML-KEM-768 and ML-DSA-65}. The trust store of that context holds only the kiosk root \ac{CA}. Each peer is also pinned by the SHA-384 hash of its \ac{SPKI}.
 
 \begin{figure}[h!]
     \centering
     \includegraphics[width=\textwidth]{img/trust_pki.drawio.pdf}
-    \caption{Trust anchors: the SAE CA, the client CA, and the KME PKI.}
+    \caption{Trust anchors: the kiosk CA, the client CA, and the KME PKI.}
     \label{fig:pki}
 \end{figure}
 
-Figure~\ref{fig:pki} shows the trust anchors: the SAE CA for kiosks, the client CA for tokens, and the KME PKI for the key source.
+Figure~\ref{fig:pki} shows the trust anchors: the kiosk CA for kiosks, the client CA for tokens, and the KME PKI for the key source.
 
-The operator selects the peer kiosk and the peer device. The kiosk agrees on a new share with that peer, or delivers a share the peer is already holding, and writes the pads to the token on the USB port. The pads are not shown on the console. Section~\ref{sec:impl-provision} explains the flow.
+The operator selects the peer kiosk and the peer token. The kiosk agrees on a new share with that peer, or delivers a share the peer is already holding, and writes the pads to the token on the USB port. The pads are not shown on the console. Section~\ref{sec:impl-provision} explains the flow.
 
 \subsection{Security of the kiosk}
 \label{sec:kiosk-security}
-Chapter~\ref{chap:security} states what the software enforces. However, the SAE still handles pad plaintext in memory before it seals the pads for the token and for the database. The kiosk should therefore be located in a protected room, inaccessible to unauthorized persons.
+Chapter~\ref{chap:security} states what the software enforces. However, the kiosk still handles pad plaintext in memory before it seals the pads for the token and for the database. The kiosk should therefore be located in a protected room, inaccessible to unauthorized persons.
 The following measures are recommended:
 \begin{itemize}
     \item \textbf{Location.} The host and the HSM stand in a dedicated cabinet. The HSM is reachable only on the site network.
     \item \textbf{Access.} Entry to the room requires more than one factor. Physical work on the host is done by two authorized people together.
     \item \textbf{Audit.} Entries and handling of the hardware are logged.
     \item \textbf{Link integrity.} The cable toward the KME stays in a closed duct. Unused ports on the host are closed, and the firewall allows only the registry port and the RMI object port from other kiosks, plus the path to this site's KME.
-    \item \textbf{Host.} The computer runs no service other than the SAE. It is sealed in a tamper-evident enclosure. Secure Boot and a TPM ensure that only the approved operating system starts, and the disk is fully encrypted. The SAE runs as an unprivileged user with swap, core dumps, and debugging disabled. Administration is local only.
+    \item \textbf{Host.} The computer runs no service other than the kiosk. It is sealed in a tamper-evident enclosure. Secure Boot and a TPM ensure that only the approved operating system starts, and the disk is fully encrypted. The kiosk runs as an unprivileged user with swap, core dumps, and debugging disabled. Administration is local only.
 \end{itemize}
 
 \subsection{Selection of the kiosk platform}
-The kiosk consists of two devices: the computer that runs the SAE and the HSM.
+The kiosk consists of two devices: the computer that runs the kiosk and the HSM.
 
 \subsubsection{Host}
-The SAE is a Java service and runs on a dedicated computer in the kiosk room. That computer has a network path to the HSM, the KME, and the other kiosks, as well as a USB port for the token. Its placement and hardening are the measures in Section~\ref{sec:kiosk-security}.
+The kiosk is a Java service and runs on a dedicated computer in the kiosk room. That computer has a network path to the HSM, the KME, and the other kiosks, as well as a USB port for the token. Its placement and hardening are the measures in Section~\ref{sec:kiosk-security}.
 
 \subsubsection{HSM}
 This work uses a Utimaco CryptoServer because Utimaco provides a post-quantum simulator. In the laboratory, that simulator stands in for the appliance. Another HSM can be used if the provided code is adapted to its interface.
 
-\section{\ac{SE}}
-The \ac{SE} is a hardware device held in the user's hands. The selected hardware, justified below, is the TROPIC01 TS1302 development kit. The STM32U535 communicates via USB with the computer it is plugged into and via SPI with TROPIC01.
+\section{Token}
+The token is a hardware token held in the user's hands. The selected hardware, justified below, is the TROPIC01 TS1302 development kit. The STM32U535 communicates via USB with the computer it is plugged into and via SPI with TROPIC01.
 
-The non-secure image handles USB. The secure image is the TLS client and the only code that talks to TROPIC01. Sealed pads and the PIN record are stored on TROPIC01. The Secure MCU compares the PIN, decrypts a pad with AES-256-GCM, and applies the XOR. At the kiosk, the token uses mutual TLS with the SAE. At home, it accepts the enrolled owner, and both encryption and decryption require the PIN.
+The non-secure image handles USB. The secure image is the TLS client and the only code that talks to TROPIC01. Sealed pads and the PIN record are stored on TROPIC01. The Secure MCU compares the PIN, decrypts a pad with AES-256-GCM, and applies the XOR. At the kiosk, the token uses mutual TLS with the kiosk. At home, it accepts the enrolled owner, and both encryption and decryption require the PIN.
 
 \subsection{Security of the token}
 Chapter~\ref{chap:security} states what the software enforces. However, the token stays with the user, so loss, theft, and a hostile device on the USB port are outside the firmware. The user should therefore keep the token and inspect what it is connected to.
@@ -106,7 +106,7 @@ The following measures are recommended:
 
 \subsection{Selection of hardware}
 \subsubsection{TROPIC01}
-TROPIC01 \autocite{tropicsquare_tropic01} from the company Tropic Square was chosen as the hardware basis for the proposed SE. The device offers a robust set of security countermeasures. The main reason for its selection is that it is the \textbf{first} secure chip with an \textbf{open architecture} and an emphasis on \textbf{design transparency}, which allows for a publicly verifiable design and independent security audits. This approach reduces dependence on the \ac{STO} principle and increases trust in the implemented security measures.
+TROPIC01 \autocite{tropicsquare_tropic01} from the company Tropic Square was chosen as the hardware basis for the proposed token. The device offers a robust set of security countermeasures. The main reason for its selection is that it is the \textbf{first} secure chip with an \textbf{open architecture} and an emphasis on \textbf{design transparency}, which allows for a publicly verifiable design and independent security audits. This approach reduces dependence on the \ac{STO} principle and increases trust in the implemented security measures.
 
 \paragraph{Security countermeasures of the chip \autocite[]{TROPIC01_datasheet}}
 \begin{itemize}
@@ -199,7 +199,7 @@ Although both ST33J2M0 and SEALSQ QS7001 offer better memory capacity, we chose 
 The STM32U535 microcontroller from STMicroelectronics was chosen as the host microcontroller, which ensures communication with the kiosk and with the home computer over USB and with the TROPIC01 chip over SPI.
 
 \paragraph{Technical specification and reason for the choice}
-The STM32U5 series represents a modern generation of ultra-low-power microcontrollers built on the Arm Cortex-M33 core. Although the U535 model has, compared to higher variants (for example U575 or U585), a reduced set of peripherals and smaller memory, it is sufficient for the purposes of our device.
+The STM32U5 series represents a modern generation of ultra-low-power microcontrollers built on the Arm Cortex-M33 core. Although the U535 model has, compared to higher variants (for example U575 or U585), a reduced set of peripherals and smaller memory, it is sufficient for the purposes of our token.
 
 \paragraph{Architecture and security}
 The microcontroller natively supports Arm TrustZone, which allows hardware isolation of critical code from the rest of the application and increases the overall robustness of the system.

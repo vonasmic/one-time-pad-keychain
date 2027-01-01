@@ -4,22 +4,22 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=18;" value="&lt;b&gt;SAE A and what it connects to&lt;/b&gt;" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=18;" value="&lt;b&gt;Kiosk A and what it connects to&lt;/b&gt;" vertex="1">
           <mxGeometry height="40" width="290" x="110" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="siteB" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#f3eaf7;" value="Other site: SAE B (same software, uses KME B)" vertex="1">
+        <mxCell id="siteB" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#f3eaf7;" value="Other site: Kiosk B (same software, uses KME B)" vertex="1">
           <mxGeometry height="300" width="380" x="1040" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-258" parent="siteB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;SAE B&lt;br&gt;node process&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-258" parent="siteB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Kiosk B&lt;br&gt;kiosk process&lt;/font&gt;" vertex="1">
           <mxGeometry height="90" width="200" x="20" y="55" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-259" parent="siteB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Counterpart keychain&lt;br&gt;provisioned at SAE B&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-259" parent="siteB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Counterpart token&lt;br&gt;provisioned at kiosk B&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="200" x="20" y="195" as="geometry" />
         </mxCell>
         <mxCell id="uvQYUA6P2yuay3lXrDvk-266" edge="1" parent="siteB" source="uvQYUA6P2yuay3lXrDvk-258" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="uvQYUA6P2yuay3lXrDvk-259" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-266-l" connectable="0" parent="uvQYUA6P2yuay3lXrDvk-266" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;USB, same as at SAE A&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-266-l" connectable="0" parent="uvQYUA6P2yuay3lXrDvk-266" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;USB, same as at kiosk A&lt;/font&gt;" vertex="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="70" as="offset" />
           </mxGeometry>
@@ -27,10 +27,10 @@
         <mxCell id="uvQYUA6P2yuay3lXrDvk-257" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#f0f8ff;flipH=1;" value="Internet: QuKayDee KME service (cloud)" vertex="1">
           <mxGeometry height="315" width="400" x="560" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="kmeB" parent="uvQYUA6P2yuay3lXrDvk-257" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;KME B&lt;br&gt;serves SAE B&lt;/font&gt;" vertex="1">
+        <mxCell id="kmeB" parent="uvQYUA6P2yuay3lXrDvk-257" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;KME B&lt;br&gt;serves kiosk B&lt;/font&gt;" vertex="1">
           <mxGeometry height="90" width="170" x="210" y="55" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-260" parent="uvQYUA6P2yuay3lXrDvk-257" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;KME A&lt;br&gt;serves SAE A&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-260" parent="uvQYUA6P2yuay3lXrDvk-257" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;KME A&lt;br&gt;serves kiosk A&lt;/font&gt;" vertex="1">
           <mxGeometry height="90" width="170" x="30" y="50" as="geometry" />
         </mxCell>
         <mxCell id="uvQYUA6P2yuay3lXrDvk-261" parent="uvQYUA6P2yuay3lXrDvk-257" style="ellipse;shape=cloud;whiteSpace=wrap;html=1;" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;QKD link between the KMEs&lt;br&gt;&lt;/font&gt;" vertex="1">
@@ -52,13 +52,13 @@
             <mxPoint y="-20" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="hsmsite" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#fdf0ef;" value="SAE A site network: HSM" vertex="1">
+        <mxCell id="hsmsite" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#fdf0ef;" value="Kiosk A site network: HSM" vertex="1">
           <mxGeometry height="260" width="340" x="90" y="320" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-262" parent="hsmsite" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;&lt;b&gt;Utimaco HSM&lt;/b&gt;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;signs for the node,&lt;br&gt;holds the KME client key,&lt;br&gt;seals stored key material&lt;/font&gt;&lt;/div&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-262" parent="hsmsite" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;&lt;b&gt;Utimaco HSM&lt;/b&gt;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;signs for the kiosk,&lt;br&gt;holds the KME client key,&lt;br&gt;seals stored key material&lt;/font&gt;&lt;/div&gt;" vertex="1">
           <mxGeometry height="195" width="280" x="30" y="45" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-241" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#e6e6e6;" value="Keychain device (plugged into the SAE A computer by USB)" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-241" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#e6e6e6;" value="Token (plugged into the kiosk A computer by USB)" vertex="1">
           <mxGeometry height="150" width="600" x="90" y="720" as="geometry" />
         </mxCell>
         <mxCell id="uvQYUA6P2yuay3lXrDvk-242" parent="uvQYUA6P2yuay3lXrDvk-241" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;&lt;b&gt;TROPIC01&lt;br&gt;&lt;/b&gt;secure chip&lt;br&gt;stores the pads&lt;/font&gt;" vertex="1">
@@ -75,16 +75,16 @@
             <mxPoint as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-249" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#f3eaf7;" value="SAE A computer: one Java node process" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-249" parent="1" style="swimlane;startSize=30;rounded=1;fontStyle=1;fontSize=14;collapsible=0;whiteSpace=wrap;html=1;fillColor=#f3eaf7;" value="Kiosk A computer: one Java kiosk process" vertex="1">
           <mxGeometry height="500" width="600" x="730" y="393" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-250" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Operator console&lt;br&gt;the terminal the node runs in&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-250" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Operator console&lt;br&gt;the terminal the kiosk runs in&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="250" x="30" y="47" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-253" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=0;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b&gt;Node&lt;/b&gt;&lt;br&gt;provisioning logic, pair locks&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-253" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=0;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b&gt;Kiosk&lt;/b&gt;&lt;br&gt;provisioning logic, pair locks&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="250" x="30" y="200" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-252" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Peer SAE link&lt;br&gt;RMI server and client&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-252" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Peer kiosk link&lt;br&gt;RMI server and client&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="250" x="333" y="232" as="geometry" />
         </mxCell>
         <mxCell id="uvQYUA6P2yuay3lXrDvk-263" parent="uvQYUA6P2yuay3lXrDvk-249" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#D5E8D4;strokeColor=#82b366;" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;SQLite database&lt;br&gt;library inside this process,&lt;br&gt;&lt;br&gt;&lt;/font&gt;" vertex="1">
@@ -117,7 +117,7 @@
             <mxPoint x="7" y="-26" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-251" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Device provisioning&lt;br&gt;TLS server on the USB serial port&lt;/font&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-251" parent="uvQYUA6P2yuay3lXrDvk-249" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;Token provisioning&lt;br&gt;TLS server on the USB serial port&lt;/font&gt;" vertex="1">
           <mxGeometry height="80" width="250" x="240" y="372" as="geometry" />
         </mxCell>
         <mxCell id="uvQYUA6P2yuay3lXrDvk-255" edge="1" parent="uvQYUA6P2yuay3lXrDvk-249" source="uvQYUA6P2yuay3lXrDvk-251" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;startArrow=classic;" value="">
@@ -128,7 +128,7 @@
         <mxCell id="uvQYUA6P2yuay3lXrDvk-267" edge="1" parent="1" source="uvQYUA6P2yuay3lXrDvk-243" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;startArrow=classic;" target="uvQYUA6P2yuay3lXrDvk-251" value="">
           <mxGeometry relative="1" x="-0.141" as="geometry" />
         </mxCell>
-        <mxCell id="uvQYUA6P2yuay3lXrDvk-267-l" connectable="0" parent="uvQYUA6P2yuay3lXrDvk-267" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;USB cable, serial port (CDC)&lt;br&gt;post-quantum TLS 1.3, &lt;br&gt;&lt;/font&gt;&lt;span style=&quot;background-color: light-dark(rgb(255, 255, 255), rgb(18, 18, 18)); color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;keychain is the TLS client&lt;/span&gt;" vertex="1">
+        <mxCell id="uvQYUA6P2yuay3lXrDvk-267-l" connectable="0" parent="uvQYUA6P2yuay3lXrDvk-267" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;USB cable, serial port (CDC)&lt;br&gt;post-quantum TLS 1.3, &lt;br&gt;&lt;/font&gt;&lt;span style=&quot;background-color: light-dark(rgb(255, 255, 255), rgb(18, 18, 18)); color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;token is the TLS client&lt;/span&gt;" vertex="1">
           <mxGeometry relative="1" x="-0.141" as="geometry">
             <mxPoint x="27" as="offset" />
           </mxGeometry>
@@ -168,7 +168,7 @@
             <mxPoint x="-10" y="-270" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;b&gt;How to read&lt;/b&gt;: boxes are grouped by where each part runs. Everything inside &quot;SAE A computer&quot; is one process; the database is a file. Links to the KME, other SAEs and to the keychain all use mutual TLS;&amp;nbsp;&lt;div&gt;TLS to SAEs and Keychain uses PQC while TLS to KME uses only Classical algorithms.&lt;/div&gt;&lt;div&gt;SAE B is set up the same way as SAE A.&lt;/div&gt;" vertex="1">
+        <mxCell id="note" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;b&gt;How to read&lt;/b&gt;: boxes are grouped by where each part runs. Everything inside &quot;Kiosk A computer&quot; is one process; the database is a file. Links to the KME, other kiosks and to the token all use mutual TLS;&amp;nbsp;&lt;div&gt;TLS to kiosks and token uses PQC while TLS to KME uses only Classical algorithms.&lt;/div&gt;&lt;div&gt;Kiosk B is set up the same way as kiosk A.&lt;/div&gt;" vertex="1">
           <mxGeometry height="60" width="1460" x="60" y="960" as="geometry" />
         </mxCell>
       </root>

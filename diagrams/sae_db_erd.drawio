@@ -4,19 +4,19 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=18;" value="&lt;b&gt;SAE node database (SQLite): entity–relationship diagram&lt;/b&gt;" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=18;" value="&lt;b&gt;Kiosk database (SQLite): entity–relationship diagram&lt;/b&gt;" vertex="1">
           <mxGeometry height="40" width="900" x="60" y="20" as="geometry" />
         </mxCell>
         <mxCell id="key" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;b&gt;Solid line&lt;/b&gt; = real foreign key in the schema. &lt;b&gt;Dashed line&lt;/b&gt; = logical reference only (no foreign key; the target is outside this database). PK = primary key, FK = foreign key. Line ends: two bars = exactly one, circle and bar = zero or one, crow&#39;s foot = many. All columns are NOT NULL unless marked &quot;nullable&quot;." vertex="1">
           <mxGeometry height="45" width="1880" x="60" y="65" as="geometry" />
         </mxCell>
-        <mxCell id="crs" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;" value="client_record_state&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;one row per device pair: a share this SAE holds&lt;/span&gt;" vertex="1">
+        <mxCell id="crs" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;" value="client_record_state&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;one row per token pair: a share this kiosk holds&lt;/span&gt;" vertex="1">
           <mxGeometry height="254" width="560" x="160" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="crs.h1" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; client_hash1 : TEXT &amp;nbsp;— identity hash of the device provisioned here" vertex="1">
+        <mxCell id="crs.h1" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; client_hash1 : TEXT &amp;nbsp;— identity hash of the token provisioned here" vertex="1">
           <mxGeometry height="28" width="560" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="crs.h2" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; client_hash2 : TEXT &amp;nbsp;— identity hash of the counterpart device" vertex="1">
+        <mxCell id="crs.h2" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; client_hash2 : TEXT &amp;nbsp;— identity hash of the counterpart token" vertex="1">
           <mxGeometry height="28" width="560" y="58" as="geometry" />
         </mxCell>
         <mxCell id="crs.doc" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="date_of_creation : TEXT &amp;nbsp;— ISO-8601 time; old rows are removed" vertex="1">
@@ -25,19 +25,19 @@
         <mxCell id="crs.ra" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="record_availability : TEXT &amp;nbsp;CHECK = &#39;KEYS_AVAILABLE&#39;" vertex="1">
           <mxGeometry height="28" width="560" y="114" as="geometry" />
         </mxCell>
-        <mxCell id="crs.sae" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="sae_id : TEXT &amp;nbsp;— the counterpart SAE" vertex="1">
+        <mxCell id="crs.sae" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="sae_id : TEXT &amp;nbsp;— the counterpart kiosk" vertex="1">
           <mxGeometry height="28" width="560" y="142" as="geometry" />
         </mxCell>
-        <mxCell id="crs.iss" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="issuing_sae_id : TEXT &amp;nbsp;— the SAE whose operation wrote the share" vertex="1">
+        <mxCell id="crs.iss" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="issuing_sae_id : TEXT &amp;nbsp;— the kiosk whose operation wrote the share" vertex="1">
           <mxGeometry height="28" width="560" y="170" as="geometry" />
         </mxCell>
-        <mxCell id="crs.tok" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="lease_token : TEXT &amp;nbsp;— token of that operation" vertex="1">
+        <mxCell id="crs.tok" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="lease_token : TEXT &amp;nbsp;— lease token of that operation" vertex="1">
           <mxGeometry height="28" width="560" y="198" as="geometry" />
         </mxCell>
         <mxCell id="crs.pad" parent="crs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="pad_plain_len : INTEGER &amp;nbsp;DEFAULT 0, CHECK 0..65535" vertex="1">
           <mxGeometry height="28" width="560" y="226" as="geometry" />
         </mxCell>
-        <mxCell id="skm" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#D5E8D4;strokeColor=#82b366;" value="shared_key_material&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;sealed key material of a share; only at the SAE that did not issue it&lt;/span&gt;" vertex="1">
+        <mxCell id="skm" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#D5E8D4;strokeColor=#82b366;" value="shared_key_material&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;sealed key material of a share; only at the kiosk that did not issue it&lt;/span&gt;" vertex="1">
           <mxGeometry height="198" width="560" x="900" y="170" as="geometry" />
         </mxCell>
         <mxCell id="skm.h1" parent="skm" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK, FK&lt;/b&gt; client_hash1 : TEXT" vertex="1">
@@ -74,7 +74,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="lpeer-l" connectable="0" parent="lpeer" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;same share:&lt;br&gt;hashes swapped, same lease_token;&lt;br&gt;usable only when both tokens match&lt;/font&gt;" vertex="1">
+        <mxCell id="lpeer-l" connectable="0" parent="lpeer" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=12;labelBackgroundColor=#ffffff;" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;same share:&lt;br&gt;hashes swapped, same lease_token;&lt;br&gt;usable only when both lease tokens match&lt;/font&gt;" vertex="1">
           <mxGeometry relative="1" x="0.2331" as="geometry">
             <mxPoint x="10" y="-95" as="offset" />
           </mxGeometry>
@@ -92,13 +92,13 @@
             <mxPoint x="10" y="-53" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="foot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;font style=&quot;font-size: 18px;&quot;&gt;&lt;b&gt;Storage&lt;/b&gt;: one SQLite file per SAE node (DB_URL), created by a single schema migration (V1). WAL mode, foreign keys enforced, write transactions take the write lock at the start. A row in client_record_state is written only while the provisioning operation holds the pair lock on both SAEs, so KEYS_AVAILABLE is the only stored state. Index: application_log_logged_at_idx on application_log (logged_at).&lt;/font&gt;" vertex="1">
+        <mxCell id="foot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;font style=&quot;font-size: 18px;&quot;&gt;&lt;b&gt;Storage&lt;/b&gt;: one SQLite file per kiosk (DB_URL), created by a single schema migration (V1). WAL mode, foreign keys enforced, write transactions take the write lock at the start. A row in client_record_state is written only while the provisioning operation holds the pair lock on both kiosks, so KEYS_AVAILABLE is the only stored state. Index: application_log_logged_at_idx on application_log (logged_at).&lt;/font&gt;" vertex="1">
           <mxGeometry height="90" width="1880" x="50" y="810" as="geometry" />
         </mxCell>
-        <mxCell id="L_LeZH64OvVjvggQGVzd-13" parent="1" style="swimlane;whiteSpace=wrap;html=1;fillColor=light-dark(#FFCC99,#FFFFFF);shadow=1;" value="DB schema on SAE" vertex="1">
+        <mxCell id="L_LeZH64OvVjvggQGVzd-13" parent="1" style="swimlane;whiteSpace=wrap;html=1;fillColor=light-dark(#FFCC99,#FFFFFF);shadow=1;" value="DB schema on kiosk" vertex="1">
           <mxGeometry height="300" width="1820" x="150" y="140" as="geometry" />
         </mxCell>
-        <mxCell id="log" parent="L_LeZH64OvVjvggQGVzd-13" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#666666;" value="application_log&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;node log records&lt;/span&gt;" vertex="1">
+        <mxCell id="log" parent="L_LeZH64OvVjvggQGVzd-13" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#666666;" value="application_log&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;kiosk log records&lt;/span&gt;" vertex="1">
           <mxGeometry height="226" width="400" x="1400" y="44" as="geometry" />
         </mxCell>
         <mxCell id="log.id" parent="log" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; id : INTEGER &amp;nbsp;AUTOINCREMENT" vertex="1">
@@ -128,10 +128,10 @@
             <mxPoint x="750" y="110" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="L_LeZH64OvVjvggQGVzd-14" parent="1" style="swimlane;whiteSpace=wrap;html=1;fillColor=light-dark(#FCE6E6,#FFFFFF);shadow=1;" value="Counterpart SAE logical conection" vertex="1">
+        <mxCell id="L_LeZH64OvVjvggQGVzd-14" parent="1" style="swimlane;whiteSpace=wrap;html=1;fillColor=light-dark(#FCE6E6,#FFFFFF);shadow=1;" value="Counterpart kiosk logical conection" vertex="1">
           <mxGeometry height="226" width="690" x="140" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="peer" parent="L_LeZH64OvVjvggQGVzd-14" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;" value="client_record_state at the counterpart SAE&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;same table in the other SAE&#39;s own database&lt;/span&gt;" vertex="1">
+        <mxCell id="peer" parent="L_LeZH64OvVjvggQGVzd-14" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;rounded=1;fontSize=14;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;" value="client_record_state at the counterpart kiosk&lt;br&gt;&lt;span style=&quot;font-weight:normal;font-size:12px&quot;&gt;same table in the other kiosk's own database&lt;/span&gt;" vertex="1">
           <mxGeometry height="114" width="560" x="70" y="60" as="geometry" />
         </mxCell>
         <mxCell id="peer.h1" parent="peer" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;fontColor=#555555;" value="client_hash1 = this row&#39;s client_hash2" vertex="1">
@@ -140,7 +140,7 @@
         <mxCell id="peer.h2" parent="peer" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;fontColor=#555555;" value="client_hash2 = this row&#39;s client_hash1" vertex="1">
           <mxGeometry height="28" width="560" y="58" as="geometry" />
         </mxCell>
-        <mxCell id="peer.tok" parent="peer" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;fontColor=#555555;" value="lease_token = the same token" vertex="1">
+        <mxCell id="peer.tok" parent="peer" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=12;html=1;whiteSpace=wrap;fontColor=#555555;" value="lease_token = the same lease token" vertex="1">
           <mxGeometry height="28" width="560" y="86" as="geometry" />
         </mxCell>
         <mxCell id="L_LeZH64OvVjvggQGVzd-23" parent="1" style="swimlane;whiteSpace=wrap;html=1;fillColor=light-dark(#FCE6E6,#FFFFFF);shadow=1;" value="HSM logical conetion" vertex="1">
