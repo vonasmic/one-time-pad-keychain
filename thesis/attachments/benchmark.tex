@@ -3,7 +3,7 @@
 
 \paragraph{Measurement scope.} Token latency in this benchmark is a measurement of the ML-DSA-65 firmware. Host-resource results are from the laboratory run on 22 October 2026 with simulated tokens. PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The static footprint tables are from the ML-DSA-65 CubeIDE Release build described below. The Secure arena peak is the previously recorded \texttt{se\_mem\_peak} value. The Secure stack watermark is not part of this measurement.
 
-This section reports the performance benchmark of the one-time pad token. It covers the latency of the token operations as seen by the host over USB, the flash and RAM footprint of the token firmware, and the CPU and memory usage of the two host applications (SAE node and UserApp).
+This section reports the performance benchmark of the one-time pad token. It covers the latency of the token operations as seen by the host over USB, the flash and RAM footprint of the token firmware, and the CPU and memory usage of the two host applications (kiosk software and UserApp).
 
 Token latencies come from the 30 December 2026 run against the real token (\code{JAVA_APPS/bench-results/20261230-124321.csv}). The host resource usage comes from a lab run with simulated tokens (\code{JAVA_APPS/bench-results/resources-sim-20261022-170130/}). PROVISION CPU peaks are in Table~\ref{tab:res-seal}. The firmware footprint comes from the linker scripts and the CubeIDE Release ELF images of the firmware project. All times are given in seconds; the raw CSV files store milliseconds.
 
@@ -22,11 +22,11 @@ Cores / threads & 8 cores, 16 threads \\
 RAM & 15\,631\,MiB visible to WSL2 \\
 OS & Ubuntu 24.04.1 LTS on WSL2, kernel 6.18.33.2-microsoft-standard-WSL2 \\
 Java / toolchain & OpenJDK 21.0.12.1, Apache Maven 3.8.7 \\
-HSM (SAE) & Utimaco HSM simulator (CryptoServer simulator, Quantum Protect PQMI firmware) \\
-QKD (SAE) & QuKayDee ETSI GS QKD 014 KME (remote, mTLS) \\
+HSM (kiosk) & Utimaco HSM simulator (CryptoServer simulator, Quantum Protect PQMI firmware) \\
+QKD (kiosk) & QuKayDee ETSI GS QKD 014 KME (remote, mTLS) \\
 \bottomrule
 \end{tabular}
-\caption{Host machine for the benchmark tool, the SAE nodes and the UserApps.}
+\caption{Host machine for the benchmark tool, the kiosks and the UserApps.}
 \label{tab:hw-host}
 \end{table}
 \subsection{Token hardware and firmware}
@@ -58,8 +58,8 @@ One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pad
 \label{sec:topology}
 
 \begin{itemize}
-\item \textbf{Token benchmark:} one real token is connected over USB to the host. The benchmark tool runs on the host inside WSL2 and acts as the UserApp (owner operations, encrypt) and as the SAE (provisioning). The SAE identity is an ephemeral certificate signed by the SAE root CA; no HSM or QKD is involved in the token latency figures.
-\item \textbf{Host resource measurement:} two simulated tokens (TROPIC01 model with the host build of the firmware, connected through pseudo-terminals), two SAE nodes with the Utimaco HSM simulator (on the Windows side of the same machine, reached over the WSL virtual network), the remote QuKayDee KME, and two UserApps, one per token. All Java applications run on the same host.
+\item \textbf{Token benchmark:} one real token is connected over USB to the host. The benchmark tool runs on the host inside WSL2 and acts as the UserApp (owner operations, encrypt) and as the kiosk (provisioning). The kiosk identity is an ephemeral certificate signed by the kiosk root CA; no HSM or QKD is involved in the token latency figures.
+\item \textbf{Host resource measurement:} two simulated tokens (TROPIC01 model with the host build of the firmware, connected through pseudo-terminals), two kiosks with the Utimaco HSM simulator (on the Windows side of the same machine, reached over the WSL virtual network), the remote QuKayDee KME, and two UserApps, one per token. All Java applications run on the same host.
 \end{itemize}
 
 %% ===================================================================
@@ -68,7 +68,7 @@ One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pad
 \subsection{Measured operations}
 
 \begin{itemize}
-\item \textbf{INIT LAB:} from enrollment start to device-certificate installation, without prompts. Local lab CA signing is included.
+\item \textbf{INIT LAB:} from enrollment start to token-certificate installation, without prompts. Local lab CA signing is included.
 \item \textbf{OWNER REPLACE:} reset before each enrollment, timed separately.
 \item \textbf{PROVISION:} handshake through final acknowledgment of a full 507-pad fill. The benchmark supplies random pads; it does not measure KME or HSM latency.
 \item \textbf{Handshake:} ENCRYPT arming through TLS establishment, closed before the PIN or a pad-consuming request.
@@ -243,7 +243,7 @@ OWNER REPLACE mean + INIT LAB mean (reset and new enrollment) & 47.19\,s \\
 \end{figure}
 
 \subsection{Handshake timings}
-The ENCRYPT handshake takes 2.24\,s on average (median 2.15\,s). The authentication paths differ (Section~\ref{sec:impl-se-tls}): a PROVISION session verifies the SAE certificate chain, and an ENCRYPT or DECRYPT session accepts the peer certificate without that verification.
+The ENCRYPT handshake takes 2.24\,s on average (median 2.15\,s). The authentication paths differ (Section~\ref{sec:impl-se-tls}): a PROVISION session verifies the kiosk certificate chain, and an ENCRYPT or DECRYPT session accepts the peer certificate without that verification.
 
 \section{Results: firmware flash and RAM usage}
 \label{ch:fw-res}
@@ -308,7 +308,7 @@ ML-DSA-65 Secure arena peak (\texttt{se\_mem\_peak}) & 83\,800\,B (81.8\,KiB) \\
 \label{tab:ram-peak}
 \end{table}
 
-The static Secure RAM figure includes the full reserved allocator pool (Section~\ref{sec:impl-memory}). The arena peak of 83\,800 bytes (81.8\,KiB, 75.8\,\% of the 108\,KiB pool) is the most memory held in this pool at once during the earlier ML-DSA-65 token run, as recorded by the peak counter of the Secure arena allocator (block headers included). It covers only the dynamic allocations of the Secure world, not the static data, the stacks, the non-secure image or the total RAM usage of the device. Secure flash for code is the tightest resource (98.6\,\% of its 160\,KiB region); the non-secure image uses 40\,\% of its region.
+The static Secure RAM figure includes the full reserved allocator pool (Section~\ref{sec:impl-memory}). The arena peak of 83\,800 bytes (81.8\,KiB, 75.8\,\% of the 108\,KiB pool) is the most memory held in this pool at once during the earlier ML-DSA-65 token run, as recorded by the peak counter of the Secure arena allocator (block headers included). It covers only the dynamic allocations of the Secure world, not the static data, the stacks, the non-secure image or the total RAM usage of the token. Secure flash for code is the tightest resource (98.6\,\% of its 160\,KiB region); the non-secure image uses 40\,\% of its region.
 
 %% ===================================================================
 \section{Results: host resource usage}
@@ -317,36 +317,36 @@ The measurement runs on the host from Table~\ref{tab:hw-host} with simulated tok
 
 \begin{enumerate}
 \item UserApps: idle at the menu, INIT LAB on both fresh simulated tokens, PEER CARD / PEER ADD in both directions;
-\item SAE nodes: startup, idle at the operator prompt, PROVISION of token 1 by node 1 (new keys generated, QKD key fetch, 237\,KiB downlink from Table~\ref{tab:provision-wire}), then token 2 by node 2 (stored keys), both ending with ``Share successful.'';
+\item Kiosks: startup, idle at the operator prompt, PROVISION of token 1 by kiosk 1 (new keys generated, QKD key fetch, 237\,KiB downlink from Table~\ref{tab:provision-wire}), then token 2 by kiosk 2 (stored keys), both ending with ``Share successful.'';
 \item UserApps: encrypt on token 1 and decrypt on token 2 of 32, 1024, 4096 and 9216\,B messages, three times each, with every decrypted plaintext equal to the original.
 \end{enumerate}
 
 The simulated token uses 446\,B of plaintext per pad, so a 9216\,B message uses 21 pads there. RSS mostly shows what the JVM reserved and touched (committed heap 248\,MiB, metaspace, code cache, thread stacks and Maven); the memory the application needs is the JFR heap used after GC.
 
-\subsection{SAE node}
+\subsection{Kiosk}
 
 \begin{table}[htbp]
 \centering\small
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrrrr}
 \toprule
-Node & Phase & \multicolumn{2}{c}{CPU [\% of 1 core]} & \multicolumn{2}{c}{RSS [MiB]} & VmHWM & heap \\
+Kiosk & Phase & \multicolumn{2}{c}{CPU [\% of 1 core]} & \multicolumn{2}{c}{RSS [MiB]} & VmHWM & heap \\
  & & mean & max & mean & max & [MiB] & max [MiB] \\
 \midrule
 1 & startup (Maven, HSM, RMI, USB TLS) & 294.0 & 375.2 & 199.3 & 257.2 & 257.2 & 32.5 \\
 1 & idle at the operator prompt & 0.8 & 2.5 & 289.9 & 291.8 & 292.6 & 45.2 \\
 1 & PROVISION (new keys, QKD, downlink) & 6.0 & 23.8 & 307.8 & 311.1 & 311.1 & 69.2 \\
-1 & RMI peer during node 2 PROVISION & 1.7 & 13.6 & 311.5 & 311.6 & 311.6 & 34.9 \\
+1 & RMI peer during kiosk 2 PROVISION & 1.7 & 13.6 & 311.5 & 311.6 & 311.6 & 34.9 \\
 1 & idle after & 0.6 & 1.6 & 311.4 & 311.4 & 311.4 & 34.9 \\
 \midrule
 2 & startup (Maven, HSM, RMI, USB TLS) & 278.3 & 360.2 & 209.0 & 275.3 & 275.3 & 46.0 \\
 2 & idle at the operator prompt & 1.0 & 1.7 & 298.1 & 298.2 & 298.2 & 38.0 \\
-2 & RMI peer during node 1 PROVISION & 3.9 & 37.0 & 313.6 & 322.8 & 322.8 & 60.0 \\
+2 & RMI peer during kiosk 1 PROVISION & 3.9 & 37.0 & 313.6 & 322.8 & 322.8 & 60.0 \\
 2 & PROVISION (stored keys, downlink) & 8.4 & 11.8 & 327.6 & 328.0 & 328.0 & 60.0 \\
 2 & idle after & 0.9 & 1.7 & 327.8 & 327.8 & 327.8 & 37.2 \\
 \bottomrule
 \end{tabular}}
-\caption{SAE node per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv}, \texttt{node1-procmon.csv}, \texttt{node2-procmon.csv}. Node 1 idle: the 12.6\,min wait at the operator prompt before the key generation is confirmed. PROVISION maxima are from Table~\ref{tab:res-seal}.}
+\caption{Kiosk per phase (1\,s samples; heap from \texttt{jstat}). Source: \texttt{resources-summary.csv}, \texttt{node1-procmon.csv}, \texttt{node2-procmon.csv}. kiosk 1 idle: the 12.6\,min wait at the operator prompt before the key generation is confirmed. PROVISION maxima are from Table~\ref{tab:res-seal}.}
 \label{tab:res-sae}
 \end{table}
 
@@ -409,8 +409,8 @@ encrypt/decrypt 9216\,B & 1.9--2.5 & 4.2--5.1 & 250.7--275.3 & 250.8--279.1 & 26
 JVM (recording) & duration [s] & GCs & \multicolumn{2}{c}{heap after GC [MiB]} & RSS max [MiB] \\
  & & & mean & max & \\
 \midrule
-SAE node 1 & 957 & 10 & 20.0 & 28.9 & 311.6 \\
-SAE node 2 & 981 & 10 & 20.6 & 29.2 & 328.0 \\
+Kiosk 1 & 957 & 10 & 20.0 & 28.9 & 311.6 \\
+Kiosk 2 & 981 & 10 & 20.6 & 29.2 & 328.0 \\
 UserApp 1, INIT LAB + PEER & 103 & 4 & 15.5 & 17.8 & 211.0 \\
 UserApp 2, INIT LAB + PEER & 104 & 4 & 15.1 & 17.6 & 274.7 \\
 UserApp 1, encrypt 32/1024/4096\,B & 880 & 4 & 18.6 & 23.8 & 245.3 \\
@@ -422,7 +422,7 @@ UserApp 2, decrypt 32--9216\,B & 1045 & 5 & 16.7 & 20.8 & 250.8 \\
 \label{tab:res-jfr}
 \end{table}
 
-The applications need about 20--29\,MiB of live heap (SAE node) and 15--24\,MiB (UserApp); the process footprint, including the Maven JVM, is about 0.3\,GiB for the node and 0.2--0.28\,GiB for the UserApp.
+The applications need about 20--29\,MiB of live heap (kiosk) and 15--24\,MiB (UserApp); the process footprint, including the Maven JVM, is about 0.3\,GiB for the kiosk and 0.2--0.28\,GiB for the UserApp.
 
 %% ===================================================================
 \section{Interpretation}
@@ -430,7 +430,7 @@ The applications need about 20--29\,MiB of live heap (SAE node) and 15--24\,MiB 
 \subsection{Bottlenecks}
 
 \begin{itemize}
-\item \textbf{The token is the bottleneck, not the host.} During encrypt/decrypt, the UserApp averages 2--8\,\% of one core, and during PROVISION, the SAE node averages 6--8\,\%. PROVISION peaks at 23.8\,\% of one core on the origin and 11.8\,\% on the peer. The host mostly waits for the device.
+\item \textbf{The token is the bottleneck, not the host.} During encrypt/decrypt, the UserApp averages 2--8\,\% of one core, and during PROVISION, the kiosk averages 6--8\,\%. PROVISION peaks at 23.8\,\% of one core on the origin and 11.8\,\% on the peer. The host mostly waits for the token.
 \item \textbf{PROVISION} is the most expensive operation: 101.18\,s for 507 pads, 0.200\,s per pad including the handshake, the TROPIC01 wipe, and the R-MEM writes, resulting in an effective rate of 2\,079\,B/s of pad plaintext.
 \item \textbf{Encrypt/decrypt} of 9216\,B takes 18.43\,s. The handshake accounts for 2.24\,s (12.2\,\%); the remaining 16.19\,s scale with the 23 pads used, i.e.\ about 0.70\,s per pad. A pad in a request costs about 3.5 times as much as a pad in PROVISION (0.200\,s).
 \item \textbf{Owner reset and enrollment} take 47.19\,s together, of which OWNER REPLACE (wipe of all 512 R-MEM slots, the credentials, and NV) is 30.39\,s and INIT LAB is 16.80\,s.
@@ -457,10 +457,10 @@ The ML-DSA-65 firmware images leave 27.8\,\% of flash free (18.4\,\% with reserv
 \section{Limitations}
 
 \begin{itemize}
-\item One run with $n = 10$ iterations per operation on one token; no data across devices, temperatures, or USB hosts. The 95\,\% confidence interval half-width of the mean is at most 0.44\,s (PROVISION).
+\item One run with $n = 10$ iterations per operation on one token; no data across tokens, temperatures, or USB hosts. The 95\,\% confidence interval half-width of the mean is at most 0.44\,s (PROVISION).
 \item Latencies are end-to-end host wall-clock times; the split between USB transfer, MCU computation, and TROPIC01 access is not measured.
 \item Encrypt/decrypt is measured for one message size (9216\,B); the per-pad cost and the scaling formula are derived, not measured for other sizes. Decrypt is not timed separately. PROVISION is not split into a separate handshake time.
 \item The host is shared with other work (JFR machine CPU load averaged 14--17\,\% over the recordings) and runs inside WSL2, which can affect host latencies and CPU figures.
 \item Host resource usage is measured only with simulated tokens; RSS and heap include the Maven JVM.
-\item Flash and RAM figures are static sizes from the build. The Secure arena peak is not a per-operation split, and not the total RAM usage or the stack watermark of the device.
+\item Flash and RAM figures are static sizes from the build. The Secure arena peak is not a per-operation split, and not the total RAM usage or the stack watermark of the token.
 \end{itemize}

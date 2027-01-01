@@ -6,7 +6,7 @@
 \setlength{\tabcolsep}{4pt}
 
 \section{Evidence index}
-\begin{longtable}{L{1.2cm}L{7.6cm}L{6.8cm}}
+\begin{longtable}{L{1.089cm}L{6.897cm}L{6.171cm}}
 \toprule ID & File & Function / lines\\ \midrule\endhead
 \hyperref[f:F-01]{F-01} & \code{stm32u535-trustzone-usb/Secure/Core/Src/se_tropic_mlkem.c}, \code{.../libtropic/src/libtropic.c}, \code{.../Secure/Core/Inc/libtropic_user_config.h}; \code{JAVA_APPS/modules/user-app/src/main/java/fel/cvut/userapp/ChipInit.java} & \code{lt_random_value_get} for the PIN master and the ML-KEM seed 155--157; wrap after the seed is in MCU RAM 173; L3 required 1144--1145; encrypted send and receive 1153--1159; published SH0 29--30; \code{KEM INIT} 329 before optional \code{PAIRING} 368--380\\
 \hyperref[f:F-02]{F-02} & \code{.../Secure/Core/Src/se_tropic_otp_xor.c}, \code{se_tropic_cursor.c}, \code{secure_otp.c} & \code{se_tropic_otp_xor_pad} 394--474; \code{se_tropic_otp_xor_open} 360--375; XOR 184; \code{se_tropic_qkd_cursor_skip_one} 526--539; record header 36--39, 247--248\\
@@ -36,18 +36,18 @@ CA & \code{.../tls/HsmNodeTls.java}, \code{.../node/Node.java} & \code{createCon
 \end{longtable}
 
 \section{Verified security properties}\label{app:holds}
-\begin{longtable}{L{5.8cm}L{9.8cm}}
+\begin{longtable}{L{5.368cm}L{9.070cm}}
 \toprule Property & Evidence\\ \midrule\endhead
 Post-quantum TLS with ML-KEM-768 and ML-DSA-65 & \code{tls_setup_groups}; Java \code{PURE_PQC}\\
 Only the ML-KEM-768 group; TLS 1.3; AES-256-GCM-SHA384 & \code{tls_setup_groups} sets the group on the \texttt{WOLFSSL} object; \code{tls_start}\\
 \code{PROVISION} is mutual TLS; \code{MANAGE} uses the pinned owner key only & \code{tls_start}, \code{tls_load_provision_ca}, \code{se_tls_user_pin_peer}\\
-\code{OWNER SET} is first-wins and closed after full enrollment & \code{se_auth_begin_owner} refuses once both the owner and the device SK exist\\
+\code{OWNER SET} is first-wins and closed after full enrollment & \code{se_auth_begin_owner} refuses once both the owner and the token SK exist\\
 \code{PROVISION} trusts the CA from flash, not from the session & \code{tls_load_provision_ca} reads \code{se_creds_get_sae_ca}\\
 The pinned owner key uses the stored key & \code{se_tls_user_pin_peer} reads \code{se_nv_get_owner_spki}; constant-time comparison\\
 \code{MANAGE} requires an enrolled owner & \code{se_tls_arm} checks \code{se_nv_has_owner()}\\
 Pad use requires the PIN & \code{secure_otp.c} 116 and 485--501; \code{se_tropic_otp_xor_open}\\
 PIN: 8--16 characters, 7 tries, 14 M\&D slots & \code{SE_TROPIC_PIN_SIZE_MIN/MAX}; \code{SE_TROPIC_PIN_ROUNDS 7u}, which the firmware build does not override (the host model forces 4 tries through \code{host_libtropic_config.h}); the R-MEM blob size (385~B) bounds the value\\
-\code{INSERT SIGNED CSR} must match the device key & \code{se_device_id_cert_matches}\\
+\code{INSERT SIGNED CSR} must match the token key & \code{se_device_id_cert_matches}\\
 \code{OWNER REPLACE} needs the reset password & \code{se_owner_replace}\\
 NSC pointers are validated and copied once & \code{ns_sanitize_in}/\code{ns_sanitize_out}, \code{cmse_check_address_range}\\
 No mutating NSC entries; NonSecure cannot read Secure keys & \code{se_tls_nsc.h}, \code{se_tls_nsc_callable.c}\\

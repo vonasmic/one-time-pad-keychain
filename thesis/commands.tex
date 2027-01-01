@@ -156,7 +156,42 @@
 
 % Shared implementation and security notation.
 \newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\makeatletter
+\ExplSyntaxOn
+\tl_new:N \l_breaktt_tl
+\cs_new_protected:Npn \breaktt_sep:
+  { \hspace{0pt} }
+\cs_new_protected:Npn \breaktt_output:
+  {
+    \regex_replace_all:nnN { \cO\_ } { \c{textunderscore} \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { \cA\_ } { \c{textunderscore} \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { / } { / \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { \- } { \- \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { \. } { \. \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { : } { : \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { = } { = \c{breaktt_sep:} } \l_breaktt_tl
+    \regex_replace_all:nnN { ([a-z]) ([A-Z]) } { \1 \c{breaktt_sep:} \2 } \l_breaktt_tl
+    \begingroup\ttfamily \tl_use:N \l_breaktt_tl\endgroup
+  }
+\RenewDocumentCommand{\texttt}{m}
+  {
+    \tl_set:Nn \l_breaktt_tl {#1}
+    \breaktt_output:
+  }
+\RenewDocumentCommand{\code}{m}
+  {
+    \tl_set:Nx \l_breaktt_tl { \detokenize{#1} }
+    \breaktt_output:
+  }
+\ExplSyntaxOff
+\makeatother
+
 \newcommand{\sev}[1]{\textbf{#1}}
 \newcommand{\fid}[1]{\textbf{#1}}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \Urlmuskip=0mu plus 1mu\relax
+
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\-}
+\makeatother

@@ -1,371 +1,403 @@
-<?xml version='1.0' encoding='utf-8'?>
 <mxfile host="Electron" agent="generated">
   <diagram name="PROVISION" id="ProvisionProcessTree001">
-    <mxGraphModel dx="4276" dy="2648" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2000" pageHeight="2900" math="0" shadow="0">
+    <mxGraphModel dx="3773" dy="3009" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2000" pageHeight="2900" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="lg0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" value="SE" vertex="1">
-          <mxGeometry height="30" width="140" x="560" y="10" as="geometry" />
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-133" parent="1" style="whiteSpace=wrap;html=1;shape=mxgraph.basic.document;fontSize=26;" value="Return to a decision node with this symbol" vertex="1">
+          <mxGeometry height="147.8" width="200.36" x="1750.84" y="5630" as="geometry" />
         </mxCell>
-        <mxCell id="lg1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" value="SAE" vertex="1">
-          <mxGeometry height="30" width="140" x="710" y="10" as="geometry" />
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-132" parent="1" style="whiteSpace=wrap;html=1;shape=mxgraph.basic.document;fontSize=26;" value="Continue in the previous diagram" vertex="1">
+          <mxGeometry height="147.8" width="184.48" x="1030" y="4988.77" as="geometry" />
         </mxCell>
-        <mxCell id="lg2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Operator" vertex="1">
-          <mxGeometry height="30" width="140" x="860" y="10" as="geometry" />
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-131" parent="1" style="whiteSpace=wrap;html=1;shape=mxgraph.basic.document;fontSize=26;" value="Continue in the previous diagram" vertex="1">
+          <mxGeometry height="147.8" width="184.48" x="510" y="5402.2" as="geometry" />
         </mxCell>
-        <mxCell id="lg3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=12;" value="QKD / KME" vertex="1">
-          <mxGeometry height="30" width="140" x="1010" y="10" as="geometry" />
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-120" parent="1" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.polygon;polyCoords=[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25]];polyline=0;labelPerimeter=1;fillColor=#f8cecc;strokeColor=#b85450;" value="" vertex="1">
+          <mxGeometry height="100" width="100" x="802.12" y="3256.0299999999997" as="geometry" />
         </mxCell>
-        <mxCell id="lg4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=12;" value="Peer / origin SAE (RMI)" vertex="1">
-          <mxGeometry height="30" width="140" x="1160" y="10" as="geometry" />
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-65" connectable="0" parent="1" style="group;fontSize=26;" value="" vertex="1">
+          <mxGeometry height="2830" width="1860" x="120" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="lg5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="End without keys" vertex="1">
-          <mxGeometry height="30" width="140" x="1310" y="10" as="geometry" />
+        <mxCell id="lg0" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="Token" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="421.6" as="geometry" />
         </mxCell>
-        <mxCell id="start" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="PROVISION with current time&lt;br&gt;PIN stays off USB" vertex="1">
-          <mxGeometry height="60" width="300" x="820" y="70" as="geometry" />
+        <mxCell id="lg1" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Kiosk" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="607.6" as="geometry" />
         </mxCell>
-        <mxCell id="arm" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="Device ready to provision?&lt;br&gt;owner, device certificate + key,&lt;br&gt;SAE CA, ML-KEM key;&lt;br&gt;time synced" vertex="1">
-          <mxGeometry height="130" width="360" x="790" y="170" as="geometry" />
+        <mxCell id="lg2" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Operator" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="793.6" as="geometry" />
         </mxCell>
-        <mxCell id="refused" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=13;" value="Refused: TLS is not armed" vertex="1">
-          <mxGeometry height="60" width="300" x="1600" y="205" as="geometry" />
+        <mxCell id="lg3" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=26;" value="QKD / KME" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="979.6" as="geometry" />
         </mxCell>
-        <mxCell id="tls" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Post-quantum mutual TLS 1.3&lt;br&gt;Device checks the SAE certificate&lt;br&gt;SAE checks the device certificate" vertex="1">
-          <mxGeometry height="80" width="340" x="800" y="330" as="geometry" />
+        <mxCell id="lg4" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Peer / origin kiosk (RMI)" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="1165.6000000000004" as="geometry" />
         </mxCell>
-        <mxCell id="uplink" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="Device sends: session signature, its identity,&lt;br&gt;slot size and pad count, ML-KEM public key,&lt;br&gt;its peers (identity, name, pad size)" vertex="1">
-          <mxGeometry height="80" width="400" x="770" y="440" as="geometry" />
+        <mxCell id="lg5" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="End without keys" vertex="1">
+          <mxGeometry height="52.08588957055215" width="173.60000000000002" x="1351.6000000000004" as="geometry" />
         </mxCell>
-        <mxCell id="wipe" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="Device erases its QKD key slots,&lt;br&gt;then reports wipe finished" vertex="1">
-          <mxGeometry height="60" width="340" x="1240" y="450" as="geometry" />
+        <mxCell id="start" parent="y5SmvI7XpU2SfdDJXIxa-65" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="PROVISION with current time&lt;br&gt;PIN stays off USB" vertex="1">
+          <mxGeometry height="115" width="421.6" x="719.2" y="90" as="geometry" />
         </mxCell>
-        <mxCell id="verify" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Uplink from this device&lt;br&gt;and this TLS session?&lt;br&gt;(identity hash and signature)" vertex="1">
-          <mxGeometry height="150" width="420" x="760" y="560" as="geometry" />
+        <mxCell id="arm" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rhombus;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="Token ready to provision?&lt;br&gt;owner, token certificate + key,&lt;br&gt;Kiosk CA, ML-KEM key;&lt;br&gt;time synced" vertex="1">
+          <mxGeometry height="260.43" width="540" x="660" y="243.07" as="geometry" />
         </mxCell>
-        <mxCell id="badup" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=13;" value="Abort (bad uplink)" vertex="1">
-          <mxGeometry height="60" width="300" x="1250" y="605" as="geometry" />
+        <mxCell id="refused" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Refused: TLS is not armed" vertex="1">
+          <mxGeometry height="104.1717791411043" width="372" x="1360.0000000000005" y="321.198282208589" as="geometry" />
         </mxCell>
-        <mxCell id="select" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="Operator: choose peer SAE and peer device;&lt;br&gt;pad size = smaller of the two devices" vertex="1">
-          <mxGeometry height="60" width="340" x="800" y="740" as="geometry" />
+        <mxCell id="tls" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Post-quantum mutual TLS 1.3&lt;br&gt;Token checks the kiosk certificate&lt;br&gt;Kiosk checks the token certificate" vertex="1">
+          <mxGeometry height="138.89570552147242" width="421.6" x="719.2000000000002" y="572.9428220858897" as="geometry" />
         </mxCell>
-        <mxCell id="dlo" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" value="Build the downlink: ML-KEM encapsulation,&lt;br&gt;sealed pads for the origin device" vertex="1">
-          <mxGeometry height="60" width="340" x="800" y="2020" as="geometry" />
+        <mxCell id="uplink" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="Token sends: session signature, its identity,&lt;br&gt;slot size and pad count, ML-KEM public key,&lt;br&gt;its peers (identity, name, pad size)" vertex="1">
+          <mxGeometry height="145.46" width="528" x="666" y="743.28" as="geometry" />
         </mxCell>
-        <mxCell id="dlp" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" value="Build the downlink: ML-KEM encapsulation,&lt;br&gt;sealed pads for the peer device" vertex="1">
-          <mxGeometry height="60" width="340" x="1200" y="2020" as="geometry" />
+        <mxCell id="wipe" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="Token erases its QKD key slots,&lt;br&gt;then reports wipe finished" vertex="1">
+          <mxGeometry height="104.1717791411043" width="421.6" x="1360.0000000000002" y="763.9263803680982" as="geometry" />
         </mxCell>
-        <mxCell id="stream" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" value="Wait for wipe finished, then&lt;br&gt;stream the pads to the device&lt;br&gt;(progress every 10 KiB);&lt;br&gt;renew both locks every 60 s" vertex="1">
-          <mxGeometry height="80" width="340" x="1000" y="2140" as="geometry" />
+        <mxCell id="verify" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Uplink from this token&lt;br&gt;and this TLS session?&lt;br&gt;(identity hash and signature)" vertex="1">
+          <mxGeometry height="260.42944785276075" width="520.8000000000001" x="669.6000000000001" y="954.9079754601227" as="geometry" />
         </mxCell>
-        <mxCell id="store" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="Device stores all pads?" vertex="1">
-          <mxGeometry height="130" width="340" x="1000" y="2250" as="geometry" />
+        <mxCell id="badup" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Abort (bad uplink)" vertex="1">
+          <mxGeometry height="104.1717791411043" width="372" x="1277.2000000000003" y="1033.0368098159508" as="geometry" />
         </mxCell>
-        <mxCell id="abort" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=13;" value="Abort / close TLS" vertex="1">
-          <mxGeometry height="80" width="300" x="1620" y="2275" as="geometry" />
+        <mxCell id="stream" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Wait for wipe finished, then&lt;br&gt;stream the pads to the token&lt;br&gt;(progress every 10 KiB);&lt;br&gt;renew both locks every 60 s" vertex="1">
+          <mxGeometry height="138.89570552147242" width="421.6" x="719.2000000000002" y="1545.2147239263804" as="geometry" />
         </mxCell>
-        <mxCell id="nokeys" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;b&gt;Every grey end&lt;/b&gt; closes TLS without a downlink. The device has already erased its QKD key slots after the uplink. Errors (QKD, RMI) end the session with an operator error message. Every end releases the pair locks, remote first." vertex="1">
-          <mxGeometry height="110" width="340" x="1600" y="1820" as="geometry" />
+        <mxCell id="store" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rhombus;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=26;" value="Token stores all pads?" vertex="1">
+          <mxGeometry height="225.70552147239263" width="421.6" x="719.2000000000002" y="1736.1963190184051" as="geometry" />
         </mxCell>
-        <mxCell id="ok" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=13;" value="Loading to device: 100 %&lt;br&gt;Share successful." vertex="1">
-          <mxGeometry height="100" width="340" x="1200" y="2690" as="geometry" />
+        <mxCell id="abort" parent="y5SmvI7XpU2SfdDJXIxa-65" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Abort / close TLS" vertex="1">
+          <mxGeometry height="138.89570552147242" width="372" x="1488" y="1779.601226993865" as="geometry" />
         </mxCell>
-        <mxCell id="e0" edge="1" parent="1" source="start" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="arm" value="">
+        <mxCell id="ok" parent="y5SmvI7XpU2SfdDJXIxa-65" style="ellipse;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=26;" value="Loading to token: 100 %&lt;br&gt;Share successful." vertex="1">
+          <mxGeometry height="173.61963190184048" width="421.6" x="760.0000000000002" y="2500.122699386503" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="start" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="arm" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e1" edge="1" parent="1" source="arm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="tls" value="Yes">
+        <mxCell id="e1" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="arm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="tls" value="Yes">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="arm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="refused" value="No">
+        <mxCell id="e2" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="arm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="refused" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e3" edge="1" parent="1" source="tls" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="uplink" value="">
+        <mxCell id="e3" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="tls" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="uplink" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="uplink" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="verify" value="">
+        <mxCell id="e4" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="uplink" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="verify" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="uplink" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;" target="wipe" value="in parallel">
+        <mxCell id="e5" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="uplink" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;" target="wipe" value="in parallel">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e6" edge="1" parent="1" source="verify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="badup" value="No">
+        <mxCell id="e6" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="verify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="badup" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e7" edge="1" parent="1" source="verify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="select" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e45" edge="1" parent="1" source="dlo" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="stream" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e46" edge="1" parent="1" source="dlp" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="stream" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e47" edge="1" parent="1" source="wipe" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="stream" value="wipe finished">
-          <mxGeometry relative="1" x="-0.8321" as="geometry">
+        <mxCell id="e47" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="wipe" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="stream" value="wipe finished">
+          <mxGeometry relative="1" x="-0.5858" as="geometry">
             <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="1980" y="480" />
-              <mxPoint x="1980" y="2180" />
-            </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e48" edge="1" parent="1" source="stream" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="store" value="">
+        <mxCell id="e48" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="stream" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="store" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e49" edge="1" parent="1" source="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="abort" value="No">
+        <mxCell id="e49" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="abort" value="No">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e50" edge="1" parent="1" source="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="newsh" value="Yes">
+        <mxCell id="e50" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="newsh" value="Yes">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rules" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=12;" value="&lt;b&gt;Pair locks&lt;/b&gt;&lt;br&gt;&lt;b&gt;Every operation&lt;/b&gt; on a client pair (new share, stored share, operator delete) locks the pair on both SAEs: the lower SAE ID first, then the higher. A refusal releases the first lock; nobody waits.&lt;br&gt;&lt;b&gt;Lease&lt;/b&gt;: in memory, 5 min, random token and issuing SAE; renewed every 60 s and before and after each commit step.&lt;br&gt;&lt;b&gt;Fencing&lt;/b&gt;: every write and delete checks in one transaction that the lease is still held. A lost lock aborts the operation and closes the device session.&lt;br&gt;&lt;b&gt;Release&lt;/b&gt;: remote first.&lt;br&gt;&lt;b&gt;Stored share&lt;/b&gt;: one state, keys available, with the lock token, the issuer and the counterpart SAE.&lt;br&gt;&lt;b&gt;RMI&lt;/b&gt;: mutual TLS with pinned peers; the caller is identified by its certificate." vertex="1">
-          <mxGeometry height="260" width="520" x="20" y="90" as="geometry" />
+        <mxCell id="rules" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=26;" value="&lt;b&gt;Pair locks&lt;/b&gt;&lt;br&gt;&lt;b&gt;Every operation&lt;/b&gt; on a client pair (new share, stored share, operator delete) locks the pair on both kiosks: the lower kiosk ID first, then the higher. A refusal releases the first lock; nobody waits.&lt;br&gt;&lt;b&gt;Lease&lt;/b&gt;: in memory, 5 min, random lease token and issuing kiosk; renewed every 60 s and before and after each commit step.&lt;br&gt;&lt;b&gt;Fencing&lt;/b&gt;: every write and delete checks in one transaction that the lease is still held. A lost lock aborts the operation and closes the token session.&lt;br&gt;&lt;b&gt;Release&lt;/b&gt;: remote first.&lt;br&gt;&lt;b&gt;Stored share&lt;/b&gt;: one state, keys available, with the lease token, the issuer and the counterpart kiosk.&lt;br&gt;&lt;b&gt;RMI&lt;/b&gt;: mutual TLS with pinned peers; the caller is identified by its certificate." vertex="1">
+          <mxGeometry height="607.67" width="724.8" x="-80" y="104.17" as="geometry" />
         </mxCell>
-        <mxCell id="sync" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Stored share for this pair?" vertex="1">
-          <mxGeometry height="130" width="360" x="790" y="850" as="geometry" />
+        <mxCell id="newsh" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="New share generated?" vertex="1">
+          <mxGeometry height="208.3435582822086" width="421.6" x="719.2000000000002" y="2013.9877300613498" as="geometry" />
         </mxCell>
-        <mxCell id="gen" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="No shared keys were found for this pair.&lt;br&gt;Generate new keys now?&lt;br&gt;(skipped after a delete)" vertex="1">
-          <mxGeometry height="150" width="380" x="20" y="1070" as="geometry" />
+        <mxCell id="mark" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="After SE_OK: renew both locks;&lt;br&gt;write the origin row;&lt;br&gt;renew both locks" vertex="1">
+          <mxGeometry height="138.89570552147242" width="446.40000000000003" x="450.00000000000006" y="2282.99717791411" as="geometry" />
         </mxCell>
-        <mxCell id="lock" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="Lock the pair: lower SAE ID first,&lt;br&gt;then higher" vertex="1">
-          <mxGeometry height="60" width="340" x="40" y="1260" as="geometry" />
+        <mxCell id="marked" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Both rows written,&lt;br&gt;locks still held?" vertex="1">
+          <mxGeometry height="208.3435582822086" width="446.40000000000003" x="161.20000000000005" y="2482.760736196319" as="geometry" />
         </mxCell>
-        <mxCell id="busy" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Another operation for this device pair&lt;br&gt;is in progress on an SAE. Retry later." vertex="1">
-          <mxGeometry height="70" width="280" x="445" y="1255" as="geometry" />
+        <mxCell id="release" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Release both locks, remote first" vertex="1">
+          <mxGeometry height="86.80981595092024" width="421.6" x="760.0000000000002" y="2710.00018404908" as="geometry" />
         </mxCell>
-        <mxCell id="tgt" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Still no local share.&lt;br&gt;Does the target SAE hold&lt;br&gt;a share with another SAE?" vertex="1">
-          <mxGeometry height="140" width="340" x="40" y="1380" as="geometry" />
-        </mxCell>
-        <mxCell id="pdel" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="Release the locks.&lt;br&gt;This will permanently delete&lt;br&gt;those keys. Delete them and&lt;br&gt;generate new ones?" vertex="1">
-          <mxGeometry height="150" width="300" x="435" y="1377.5" as="geometry" />
-        </mxCell>
-        <mxCell id="kept1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the device." vertex="1">
-          <mxGeometry height="46" width="280" x="445" y="1566.5" as="geometry" />
-        </mxCell>
-        <mxCell id="fetch" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=13;" value="Generating new keys.&lt;br&gt;Get keys; peer resolves IDs&lt;br&gt;and stores its share;&lt;br&gt;then renew both locks" vertex="1">
-          <mxGeometry height="80" width="340" x="40" y="1570" as="geometry" />
-        </mxCell>
-        <mxCell id="issuer" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Share with the selected SAE:&lt;br&gt;created by this SAE?" vertex="1">
-          <mxGeometry height="130" width="340" x="800" y="1070" as="geometry" />
-        </mxCell>
-        <mxCell id="recreate" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="Shared keys already exist with&lt;br&gt;SAE … (created …).&lt;br&gt;Delete them and generate&lt;br&gt;new keys?" vertex="1">
-          <mxGeometry height="150" width="340" x="800" y="1240" as="geometry" />
-        </mxCell>
-        <mxCell id="kept2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the device." vertex="1">
-          <mxGeometry height="60" width="300" x="820" y="1430" as="geometry" />
-        </mxCell>
-        <mxCell id="delrestart" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="Operator delete: lock both SAEs&lt;br&gt;(lower ID first), re-read the shown share;&lt;br&gt;delete only if unchanged:&lt;br&gt;counterpart first, then the shown share;&lt;br&gt;release remote first" vertex="1">
-          <mxGeometry height="110" width="360" x="790" y="1520" as="geometry" />
-        </mxCell>
-        <mxCell id="changed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="The shared keys changed while you were&lt;br&gt;deciding. Nothing was deleted; check them again." vertex="1">
-          <mxGeometry height="60" width="360" x="790" y="1690" as="geometry" />
-        </mxCell>
-        <mxCell id="use" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="Shared keys already exist&lt;br&gt;with SAE … (created …).&lt;br&gt;Did you mean to use&lt;br&gt;those keys?" vertex="1">
-          <mxGeometry height="150" width="340" x="1200" y="1070" as="geometry" />
-        </mxCell>
-        <mxCell id="reallydel" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="This will permanently delete&lt;br&gt;those keys. Do you really&lt;br&gt;want to delete them and&lt;br&gt;generate new ones?" vertex="1">
-          <mxGeometry height="150" width="340" x="1600" y="1070" as="geometry" />
-        </mxCell>
-        <mxCell id="kept3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the device." vertex="1">
-          <mxGeometry height="60" width="300" x="1620" y="1260" as="geometry" />
-        </mxCell>
-        <mxCell id="deliver" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Keys created by the other SAE&lt;br&gt;and the device has room?" vertex="1">
-          <mxGeometry height="150" width="340" x="1200" y="1245" as="geometry" />
-        </mxCell>
-        <mxCell id="notready" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Keys generated on this SAE, or the&lt;br&gt;chip is smaller. No keys sent." vertex="1">
-          <mxGeometry height="70" width="300" x="1620" y="1355" as="geometry" />
-        </mxCell>
-        <mxCell id="oget" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="Lock both SAEs (lower ID first);&lt;br&gt;local share is the one shown;&lt;br&gt;read the share on the origin" vertex="1">
-          <mxGeometry height="80" width="300" x="1220" y="1440" as="geometry" />
-        </mxCell>
-        <mxCell id="unreach" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Lock refused, origin unreachable or&lt;br&gt;share changed. Keys were not sent." vertex="1">
-          <mxGeometry height="70" width="300" x="1620" y="1460" as="geometry" />
-        </mxCell>
-        <mxCell id="decide" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Use-time check: both SAEs hold&lt;br&gt;the same share, naming each other?" vertex="1">
-          <mxGeometry height="140" width="340" x="1200" y="1550" as="geometry" />
-        </mxCell>
-        <mxCell id="delboth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Delete the orphan, remote first.&lt;br&gt;The stored keys were deleted and not&lt;br&gt;sent. Provision both devices again." vertex="1">
-          <mxGeometry height="90" width="300" x="1620" y="1660" as="geometry" />
-        </mxCell>
-        <mxCell id="sendstored" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="Read the keys; delete the share&lt;br&gt;on the origin, then locally" vertex="1">
-          <mxGeometry height="60" width="340" x="1200" y="1720" as="geometry" />
-        </mxCell>
-        <mxCell id="newsh" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="New share generated?" vertex="1">
-          <mxGeometry height="120" width="340" x="1000" y="2410" as="geometry" />
-        </mxCell>
-        <mxCell id="mark" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="After SE_OK: renew both locks;&lt;br&gt;write the origin row;&lt;br&gt;renew both locks" vertex="1">
-          <mxGeometry height="80" width="360" x="790" y="2560" as="geometry" />
-        </mxCell>
-        <mxCell id="marked" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="Both rows written,&lt;br&gt;locks still held?" vertex="1">
-          <mxGeometry height="120" width="360" x="790" y="2680" as="geometry" />
-        </mxCell>
-        <mxCell id="notcons" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=12;" value="Peer share deleted. Device stored&lt;br&gt;the keys, but the share could not be&lt;br&gt;recorded on both SAEs. Provision both&lt;br&gt;devices again." vertex="1">
-          <mxGeometry height="90" width="380" x="280" y="2695" as="geometry" />
-        </mxCell>
-        <mxCell id="release" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=13;" value="Release both locks, remote first" vertex="1">
-          <mxGeometry height="50" width="340" x="1200" y="2830" as="geometry" />
-        </mxCell>
-        <mxCell id="e8" edge="1" parent="1" source="select" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="sync" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e10" edge="1" parent="1" source="sync" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="gen" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e11" edge="1" parent="1" source="gen" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=0;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="select" value="No: Reselect">
-          <mxGeometry relative="1" x="0.1306" as="geometry">
-            <Array as="points">
-              <mxPoint x="115" y="770" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e12" edge="1" parent="1" source="gen" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="lock" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e9" edge="1" parent="1" source="lock" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="busy" value="refused">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e13" edge="1" parent="1" source="lock" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="tgt" value="both held">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e14" edge="1" parent="1" source="tgt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="pdel" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e17" edge="1" parent="1" source="pdel" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="delrestart" value="Yes (on the target)">
-          <mxGeometry relative="1" x="0.2958" y="-10" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="750" y="1452.5" />
-              <mxPoint x="750" y="1575" />
-            </Array>
-            <mxPoint x="720" y="1475" as="sourcePoint" />
-            <mxPoint x="770" y="1580" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e18" edge="1" parent="1" source="pdel" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="kept1" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e16" edge="1" parent="1" source="tgt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="fetch" value="No, or names this SAE">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e25" edge="1" parent="1" source="sync" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="issuer" value="Yes, same target">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e26" edge="1" parent="1" source="sync" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="use" value="Yes, other SAE">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="1370" y="947" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e27" edge="1" parent="1" source="issuer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="recreate" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e28" edge="1" parent="1" source="issuer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="deliver" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e29" edge="1" parent="1" source="recreate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="kept2" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e30" edge="1" parent="1" source="recreate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="delrestart" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e31" edge="1" parent="1" source="delrestart" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=0;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" target="sync" value="deleted: restart,&lt;br&gt;prompt skipped">
-          <mxGeometry relative="1" x="-0.138" as="geometry">
-            <Array as="points">
-              <mxPoint x="780" y="1547.5" />
-              <mxPoint x="780" y="1020" />
-              <mxPoint x="880" y="1020" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e19" edge="1" parent="1" source="delrestart" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="changed" value="share changed">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e20" edge="1" parent="1" source="changed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" target="sync" value="ask again">
-          <mxGeometry relative="1" x="-0.2244" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="1170" y="1720" />
-              <mxPoint x="1170" y="1020" />
-              <mxPoint x="1060" y="1020" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e32" edge="1" parent="1" source="use" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="deliver" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e33" edge="1" parent="1" source="use" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="reallydel" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e34" edge="1" parent="1" source="reallydel" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="kept3" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e35" edge="1" parent="1" source="reallydel" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.9;entryDx=0;entryDy=0;" target="delrestart" value="Yes">
-          <mxGeometry relative="1" x="-0.0452" as="geometry">
-            <Array as="points">
-              <mxPoint x="1950" y="1145" />
-              <mxPoint x="1950" y="1640" />
-              <mxPoint x="1150" y="1640" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e36" edge="1" parent="1" source="deliver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="notready" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e37" edge="1" parent="1" source="deliver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="oget" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e38" edge="1" parent="1" source="oget" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="decide" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e39" edge="1" parent="1" source="oget" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="unreach" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e40" edge="1" parent="1" source="decide" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="delboth" value="No">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e42" edge="1" parent="1" source="decide" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="sendstored" value="Yes">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e43" edge="1" parent="1" source="fetch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="dlo" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e44" edge="1" parent="1" source="sendstored" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="dlp" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e51" edge="1" parent="1" source="newsh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" target="mark" value="Yes">
+        <mxCell id="e51" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="newsh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" target="mark" value="Yes">
           <mxGeometry relative="1" x="0.1667" as="geometry">
             <mxPoint as="offset" />
-            <mxPoint x="1300" y="2540" as="sourcePoint" />
+            <mxPoint x="1091.2" y="2239.693251533742" as="sourcePoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="e52" edge="1" parent="1" source="newsh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="ok" value="No (stored keys were used)">
+        <mxCell id="e52" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="newsh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="ok" value="No (stored keys were used)">
           <mxGeometry relative="1" x="-0.2" as="geometry">
             <mxPoint as="offset" />
             <Array as="points">
-              <mxPoint x="1370" y="2470" />
+              <mxPoint x="1178.0000000000002" y="2118.159509202454" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e53" edge="1" parent="1" source="mark" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="marked" value="">
+        <mxCell id="e53" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="mark" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="marked" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e54" edge="1" parent="1" source="marked" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="notcons" value="No">
+        <mxCell id="e55" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="marked" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="ok" value="Yes">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e55" edge="1" parent="1" source="marked" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="ok" value="Yes">
+        <mxCell id="e56" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="ok" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="release" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e56" edge="1" parent="1" source="ok" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;" target="release" value="">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e57" edge="1" parent="1" source="stream" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="abort" value="lock lost or timeout">
+        <mxCell id="e57" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="stream" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="abort" value="lock lost or timeout">
           <mxGeometry relative="1" x="-0.0376" as="geometry">
             <Array as="points">
-              <mxPoint x="1770" y="2200" />
+              <mxPoint x="1674" y="1649.3865030674847" />
             </Array>
           </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-62" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="y5SmvI7XpU2SfdDJXIxa-60" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;jumpStyle=none;sketch=1;curveFitting=1;jiggle=2;flowAnimation=0;followTerminals=0;shadow=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=4;fontSize=26;" target="stream">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-63" connectable="0" parent="y5SmvI7XpU2SfdDJXIxa-62" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=fontFamily,fontColor,fontStyle,textOpacity,labelBorderColor,labelBorderWidth,labelBackgroundColor,defaultLabelBackgroundColor,labelPadding;defaultLabelBackgroundColor=page;fontSize=26;" value="&lt;font style=&quot;font-size: 33px;&quot;&gt;Operator selection (detailed in the next diagram)&lt;/font&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.1812" y="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-60" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Operator: choose peer kiosk and peer token;&lt;br&gt;pad size = smaller of the two tokens" vertex="1">
+          <mxGeometry height="162.58" width="410.8" x="724.6" y="1267.42" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-61" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-60" value="Yes">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="930" y="1215.3374233128836" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="notcons" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Peer share deleted. Token stored&lt;br&gt;the keys, but the share could not be&lt;br&gt;recorded on both kiosks. Provision both&lt;br&gt;tokens again." vertex="1">
+          <mxGeometry height="173.62" width="500" x="20" y="2059.9999999999995" as="geometry" />
+        </mxCell>
+        <mxCell id="e54" edge="1" parent="y5SmvI7XpU2SfdDJXIxa-65" source="marked" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=0;exitY=0;exitDx=0;exitDy=0;" target="notcons" value="No">
+          <mxGeometry relative="1" x="0.317" as="geometry">
+            <Array as="points">
+              <mxPoint x="272.8" y="2240" />
+              <mxPoint x="270" y="2240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-4" parent="y5SmvI7XpU2SfdDJXIxa-65" style="rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=26;" value="&lt;b&gt;Every grey end&lt;/b&gt; closes TLS without a downlink. The token has already erased its QKD key slots after the uplink. Errors (QKD, RMI) end the session with an operator error message. Every end releases the pair locks, remote first." vertex="1">
+          <mxGeometry height="260.43" width="520.8" x="1310.4" y="2449.57" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Operator: choose peer kiosk and peer token;&lt;br&gt;pad size = smaller of the two tokens" vertex="1">
+          <mxGeometry height="144.39495619024487" width="345.2849740932642" x="802.1243523316062" y="2991.31" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-128" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;" target="y5SmvI7XpU2SfdDJXIxa-127">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Build the downlink: ML-KEM encapsulation,&lt;br&gt;sealed pads for the origin token" vertex="1">
+          <mxGeometry height="144.39495619024487" width="345.2849740932642" x="20.004352331606206" y="5302.00374621376" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-130" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;" target="y5SmvI7XpU2SfdDJXIxa-129">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Build the downlink: ML-KEM encapsulation,&lt;br&gt;sealed pads for the peer token" vertex="1">
+          <mxGeometry height="144.39495619024487" width="345.2849740932642" x="1617.871968911917" y="4880.485043809756" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-6" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Stored share for this pair?" vertex="1">
+          <mxGeometry height="312.85573841219724" width="365.5958549222798" x="791.9689119170985" y="3256.034086348782" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-7" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="No shared keys were found for this pair.&lt;br&gt;Generate new keys now?&lt;br&gt;(skipped after a delete)" vertex="1">
+          <mxGeometry height="360.9873904756122" width="385.9067357512954" x="10" y="3785.482259046347" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Lock the pair: lower kiosk ID first,&lt;br&gt;then higher" vertex="1">
+          <mxGeometry height="144.39495619024487" width="345.2849740932642" x="30.310880829015545" y="4242.732953648789" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-9" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Another operation for this token pair&lt;br&gt;is in progress on a kiosk. Retry later." vertex="1">
+          <mxGeometry height="168.46078222195234" width="284.3523316062176" x="456.9962176165803" y="3910.0000406329345" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-10" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Still no local share.&lt;br&gt;Does the target kiosk hold&lt;br&gt;a share with another kiosk?" vertex="1">
+          <mxGeometry height="336.9215644439047" width="345.2849740932642" x="30.310880829015545" y="4531.522866029279" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-11" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Release the locks.&lt;br&gt;This will permanently delete&lt;br&gt;those keys. Delete them and&lt;br&gt;generate new ones?" vertex="1">
+          <mxGeometry height="360.99" width="334.97" x="467.15" y="4519.49" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the token." vertex="1">
+          <mxGeometry height="110.70279974585439" width="284.3523316062176" x="482.3062176165803" y="4980.350521520622" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-13" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82b366;fontSize=26;" value="Generating new keys.&lt;br&gt;Get keys; peer resolves IDs&lt;br&gt;and stores its share;&lt;br&gt;then renew both locks" vertex="1">
+          <mxGeometry height="192.52660825365982" width="345.2849740932642" x="30.310880829015545" y="4988.77356063172" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-14" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Share with the selected kiosk:&lt;br&gt;created by this kiosk?" vertex="1">
+          <mxGeometry height="312.85573841219724" width="345.2849740932642" x="802.1243523316062" y="3785.482259046347" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-15" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Shared keys already exist with&lt;br&gt;Kiosk … (created …).&lt;br&gt;Delete them and generate&lt;br&gt;new keys?" vertex="1">
+          <mxGeometry height="360.9873904756122" width="345.2849740932642" x="802.1243523316062" y="4170.531301585374" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-16" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the token." vertex="1">
+          <mxGeometry height="144.39" width="304.66" x="822.44" y="4600" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-17" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Operator delete: lock both kiosks&lt;br&gt;(lower ID first), re-read the shown share;&lt;br&gt;delete only if unchanged:&lt;br&gt;counterpart first, then the shown share;&lt;br&gt;release remote first" vertex="1">
+          <mxGeometry height="264.7240863487823" width="365.5958549222798" x="791.9689119170985" y="5259.774430473183" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="The shared keys changed while you were&lt;br&gt;deciding. Nothing was deleted; check them again." vertex="1">
+          <mxGeometry height="144.39495619024487" width="365.5958549222798" x="1529.9989119170984" y="5330.00347301221" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-19" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="Shared keys already exist&lt;br&gt;with kiosk … (created …).&lt;br&gt;Did you mean to use&lt;br&gt;those keys?" vertex="1">
+          <mxGeometry height="360.9873904756122" width="345.2849740932642" x="1228.6519689119173" y="3256.032259046347" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-20" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=26;" value="This will permanently delete&lt;br&gt;those keys. Do you really&lt;br&gt;want to delete them and&lt;br&gt;generate new ones?" vertex="1">
+          <mxGeometry height="360.9873904756122" width="345.2849740932642" x="1621.3595854922278" y="3256.032259046347" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-21" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Existing keys were kept.&lt;br&gt;No keys were sent to the token." vertex="1">
+          <mxGeometry height="144.39" width="304.66" x="1641.67" y="3680" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-22" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Keys created by the other kiosk&lt;br&gt;and the token has room?" vertex="1">
+          <mxGeometry height="360.9873904756122" width="345.2849740932642" x="1228.6519689119173" y="3761.4142146012264" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-23" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Keys generated on this kiosk, or the&lt;br&gt;chip is smaller. No keys sent." vertex="1">
+          <mxGeometry height="168.46" width="284.35" x="1655" y="3857.68" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-24" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Lock both kiosks (lower ID first);&lt;br&gt;local share is the one shown;&lt;br&gt;read the share on the origin" vertex="1">
+          <mxGeometry height="192.52660825365982" width="304.6632124352332" x="1248.9628497409328" y="4239.997822219523" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-25" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Lock refused, origin unreachable or&lt;br&gt;share changed. Keys were not sent." vertex="1">
+          <mxGeometry height="168.46078222195234" width="304.6632124352332" x="1641.6704663212436" y="4252.029474282939" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-26" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Use-time check: both kiosks hold&lt;br&gt;the same share, naming each other?" vertex="1">
+          <mxGeometry height="336.9215644439047" width="345.2849740932642" x="1228.651968911917" y="4480.001908568306" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-27" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6e6e6;strokeColor=#666666;fontSize=26;" value="Delete the orphan, remote first.&lt;br&gt;The stored keys were deleted and not&lt;br&gt;sent. Provision both tokens again." vertex="1">
+          <mxGeometry height="216.59" width="297.68" x="1641.67" y="4550" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-28" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;fontSize=26;" value="Read the keys; delete the share&lt;br&gt;on the origin, then locally" vertex="1">
+          <mxGeometry height="144.39495619024487" width="345.2849740932642" x="1228.6519689119173" y="4880.480951107333" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-29" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-6" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-30" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-7" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-31" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=0;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-1" value="No: Reselect">
+          <mxGeometry relative="1" x="0.1306" as="geometry">
+            <Array as="points">
+              <mxPoint x="106.47668393782385" y="3063.5074780951227" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-32" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-8" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-33" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-9" value="refused">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-34" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-10" value="both held">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-35" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-11" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-36" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-17" value="Yes">
+          <mxGeometry relative="1" x="-0.0645" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="860" y="4790.2" />
+              <mxPoint x="860" y="5170" />
+              <mxPoint x="883.4" y="5170" />
+            </Array>
+            <mxPoint x="720.8808290155441" y="4760.1482133305" as="sourcePoint" />
+            <mxPoint x="771.6580310880829" y="5012.839386663429" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-37" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-12" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-38" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-13" value="No, or names this kiosk">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-39" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-14" value="Yes, same target">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-40" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-19" value="Yes, other kiosk">
+          <mxGeometry relative="1" x="0.0075" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-41" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-15" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-42" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-22" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-43" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-16" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-44" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-17" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-45" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=0.75;exitY=1;exitDx=0;exitDy=0;" target="y5SmvI7XpU2SfdDJXIxa-122" value="deleted: restart,&lt;br&gt;prompt skipped">
+          <mxGeometry relative="1" x="0.1001" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1024.2" y="5670" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-46" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-18" value="share changed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-47" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#8b4513;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="y5SmvI7XpU2SfdDJXIxa-122" value="ask again">
+          <mxGeometry relative="1" x="-0.0847" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-48" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-22" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-49" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-20" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-50" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-21" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-51" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;strokeWidth=2;" target="y5SmvI7XpU2SfdDJXIxa-17" value="Yes">
+          <mxGeometry relative="1" x="-0.9222" y="-13" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1980" y="3436.5" />
+              <mxPoint x="1980" y="5240" />
+              <mxPoint x="1066.2" y="5240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-52" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-23" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-53" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-24" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-54" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-26" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-55" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-25" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-56" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-27" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-57" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-28" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-58" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="y5SmvI7XpU2SfdDJXIxa-2" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-59" edge="1" parent="1" source="y5SmvI7XpU2SfdDJXIxa-28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=26;labelBackgroundColor=#ffffff;" target="y5SmvI7XpU2SfdDJXIxa-3" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-118" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;fontSize=26;" value="&lt;b&gt;Every grey end&lt;/b&gt; closes TLS without a downlink. The token has already erased its QKD key slots after the uplink. Errors (QKD, RMI) end the session with an operator error message. Every end releases the pair locks, remote first." vertex="1">
+          <mxGeometry height="260.43" width="520.8" x="1248.3999999999999" y="2920" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-122" parent="1" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.polygon;polyCoords=[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25]];polyline=0;labelPerimeter=1;fillColor=#f8cecc;strokeColor=#b85450;" value="" vertex="1">
+          <mxGeometry height="100" width="100" x="1662.8" y="5620" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-127" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Wait for wipe finished, then&lt;br&gt;stream the pads to the token&lt;br&gt;(progress every 10 KiB);&lt;br&gt;renew both locks every 60 s" vertex="1">
+          <mxGeometry height="138.89570552147242" width="421.6" x="220" y="5524.5" as="geometry" />
+        </mxCell>
+        <mxCell id="y5SmvI7XpU2SfdDJXIxa-129" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=26;" value="Wait for wipe finished, then&lt;br&gt;stream the pads to the token&lt;br&gt;(progress every 10 KiB);&lt;br&gt;renew both locks every 60 s" vertex="1">
+          <mxGeometry height="138.89570552147242" width="421.6" x="1190.49" y="5080" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

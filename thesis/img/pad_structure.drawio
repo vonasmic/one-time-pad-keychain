@@ -4,7 +4,7 @@
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="frame" value="One pad: R-MEM slot s = 3 + i (pad index i = 0..506), written once by the SAE, erased after use" style="swimlane;whiteSpace=wrap;html=1;fontStyle=1;startSize=26;rounded=1;arcSize=2;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;" vertex="1" parent="1">
+        <mxCell id="frame" value="One pad: R-MEM slot s = 3 + i (pad index i = 0..506), written once by the kiosk, erased after use" style="swimlane;whiteSpace=wrap;html=1;fontStyle=1;startSize=26;rounded=1;arcSize=2;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;" vertex="1" parent="1">
           <mxGeometry x="10" y="10" width="960" height="450" as="geometry"/>
         </mxCell>
         <mxCell id="o0" value="0" style="text;html=1;align=left;verticalAlign=bottom;fontSize=14;fontColor=#555555;" vertex="1" parent="frame">
@@ -25,7 +25,7 @@
         <mxCell id="ver" value="&lt;b&gt;Version&lt;/b&gt;&lt;br&gt;1 B&lt;br&gt;0x01" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="frame">
           <mxGeometry x="20" y="58" width="90" height="80" as="geometry"/>
         </mxCell>
-        <mxCell id="nonce" value="&lt;b&gt;Nonce&lt;/b&gt;&lt;br&gt;12 B&lt;br&gt;random per pad (SAE)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=14;" vertex="1" parent="frame">
+        <mxCell id="nonce" value="&lt;b&gt;Nonce&lt;/b&gt;&lt;br&gt;12 B&lt;br&gt;random per pad (kiosk)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=14;" vertex="1" parent="frame">
           <mxGeometry x="110" y="58" width="150" height="80" as="geometry"/>
         </mxCell>
         <mxCell id="ct" value="&lt;b&gt;Ciphertext&lt;/b&gt;&lt;br&gt;P B = pad length of the fill&lt;br&gt;AES-256-GCM of P bytes of QKD key material" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="frame">

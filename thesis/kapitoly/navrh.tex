@@ -173,11 +173,11 @@ The comparison above selected Dilithium, which NIST standardized as ML-DSA. The 
     \label{tab:mldsa}
 \end{table}
 
-We choose ML-DSA-65 (category~3) for both certificate authorities and every SAE, device, and owner signing identity. 
+We choose ML-DSA-65 (category~3) for both certificate authorities and every kiosk, token, and owner signing identity. 
 Table~\ref{tab:mldsa} compares implementations; its cycle counts are not measurements of our compact wolfSSL build.
 
 \paragraph{Key exchange: ML-KEM}
-ML-KEM provides the shared secret in TLS and protects the key material stored in the SE. Categories and the lengths of the encapsulation key, the decapsulation key, the ciphertext, and the shared secret are taken from FIPS~203 \autocite{FIPS203}. The cycle counts are the \texttt{m4fspeed} averages from the same pqm4 table, again rounded to thousands of cycles \autocite{pqm4bench}.
+ML-KEM provides the shared secret in TLS and protects the key material stored in the token. Categories and the lengths of the encapsulation key, the decapsulation key, the ciphertext, and the shared secret are taken from FIPS~203 \autocite{FIPS203}. The cycle counts are the \texttt{m4fspeed} averages from the same pqm4 table, again rounded to thousands of cycles \autocite{pqm4bench}.
 
 \begin{table}[h]
     \centering
@@ -240,7 +240,7 @@ The output lengths are from FIPS~180-4 \autocite{FIPS180_4}. The classical colli
 We choose SHA-384. In the quantum model, its collision resistance is 128 bits, which is enough.
 
 \paragraph{Summary}
-Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provide category~3. Three links remain on classical algorithms that this design does not control: the TROPIC01 level-3 session (X25519 and AES-GCM), the connection to the KME, until the KMEs offer post-quantum key delivery, and the mutual TLS session with the HSM. Confidentiality of the keys stored in the SE depends on ML-KEM-768, not on that level-3 session.
+Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provide category~3. Three links remain on classical algorithms that this design does not control: the TROPIC01 level-3 session (X25519 and AES-GCM), the connection to the KME, until the KMEs offer post-quantum key delivery, and the mutual TLS session with the HSM. Confidentiality of the keys stored in the token depends on ML-KEM-768, not on that level-3 session.
 
 \begin{table}[h]
     \centering
@@ -249,10 +249,10 @@ Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provid
         \hline
         \textbf{Purpose} & \textbf{Choice} & \textbf{Level} & \textbf{Use} \\
         \hline
-        Signature & ML-DSA-65 & cat. 3 & CA, device, SAE and owner certificates \\
+        Signature & ML-DSA-65 & cat. 3 & CA, token, kiosk and owner certificates \\
         Key exchange & ML-KEM-768 & cat. 3 & TLS, sealing of pads on the token \\
         Symmetric cipher & AES-256-GCM & cat. 5 & TLS records, HSM sealing of shared key material \\
-        Hash & SHA-384 & cat. 4 & HKDF, client hash, SAE SPKI pins \\
+        Hash & SHA-384 & cat. 4 & HKDF, client hash, kiosk SPKI pins \\
         Protocol & TLS 1.3 & -- & kiosk--token, token--user, kiosk--kiosk \\
         \hline
     \end{tabular}}

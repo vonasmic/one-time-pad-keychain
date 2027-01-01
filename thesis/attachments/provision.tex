@@ -25,7 +25,7 @@ This appendix is the record behind Section~\ref{sec:impl-provision}: how the TLA
 
 \subsection{Model structure}
 
-The model \texttt{attachments/SaeProvision.tla} is plain TLA+ without PlusCal, so a crash can end another process and a late RMI handler is a step of its own. Each provision attempt is a triple $\langle$origin, peer, device$\rangle$ in the constant \texttt{Edges}. All attempts concern one client pair, so every SAE has one lock entry and one row per device. SAEs are the naturals in \texttt{Nodes}; their numeric order stands for the lexicographic order of the certificate SPKI pins that the code compares. Time is abstract. Table~\ref{tab:provision-vars} lists the state and its counterpart in the code (package \texttt{fel.cvut.node}).
+The model \texttt{attachments/SaeProvision.tla} is plain TLA+ without PlusCal, so a crash can end another process and a late RMI handler is a step of its own. Each provision attempt is a triple $\langle$origin, peer, token$\rangle$ in the constant \texttt{Edges}. All attempts concern one client pair, so every kiosk has one lock entry and one row per token. Kiosks are the naturals in \texttt{Nodes}; their numeric order stands for the lexicographic order of the certificate SPKI pins that the code compares. Time is abstract. Table~\ref{tab:provision-vars} lists the state and its counterpart in the code (package \texttt{fel.cvut.node}).
 
 \begin{table}[h!]
   \centering
@@ -34,9 +34,9 @@ The model \texttt{attachments/SaeProvision.tla} is plain TLA+ without PlusCal, s
     \toprule
     variable & model & code \\
     \midrule
-    \texttt{lk[n]} & lock entry $[\mathit{iss}, \mathit{tok}, \mathit{st}]$; \texttt{st} is \texttt{free}, \texttt{held} or \texttt{lapsing} & in-memory lease \{issuer pin, token, expiry\} of the pair in \texttt{PairLockRegistry}; renewed every 60\,s, expires 5\,min after the last renewal and at latest 30\,min after that issuer took it (reset if the same issuer takes it again) \\
-    \texttt{rec[r]} & row \texttt{none} or \texttt{KEYS\_AVAILABLE} with issuer, counterpart, token and key material & \texttt{client\_record\_state} row and its key material in SQLite \\
-    \texttt{usb[n]} & attempt running on SAE \texttt{n} & \texttt{Node.usbLoop}, one device session at a time \\
+    \texttt{lk[n]} & lock entry $[\mathit{iss}, \mathit{tok}, \mathit{st}]$; \texttt{st} is \texttt{free}, \texttt{held} or \texttt{lapsing} & in-memory lease \{issuer pin, lease token, expiry\} of the pair in \texttt{PairLockRegistry}; renewed every 60\,s, expires 5\,min after the last renewal and at latest 30\,min after that issuer took it (reset if the same issuer takes it again) \\
+    \texttt{rec[r]} & row \texttt{none} or \texttt{KEYS\_AVAILABLE} with issuer, counterpart, lease token and key material & \texttt{client\_record\_state} row and its key material in SQLite \\
+    \texttt{usb[n]} & attempt running on kiosk \texttt{n} & \texttt{Node.usbLoop}, one token session at a time \\
     \texttt{msgs} & RMI handlers that run after the caller gave up & RMI calls whose reply is lost \\
     \texttt{sv[e]} & step and outcome of attempt \texttt{e} & \texttt{ProvisionSession} and \texttt{Node.deliver} \\
     \texttt{f} & fault counters & --- \\
@@ -47,7 +47,7 @@ The model \texttt{attachments/SaeProvision.tla} is plain TLA+ without PlusCal, s
   \label{tab:provision-vars}
 \end{table}
 
-A token is a pair $\langle$edge, counter$\rangle$, fresh for every operation; in the code it is 128 random bits from \texttt{SecureRandom} (\texttt{PairLockRegistry.newToken}). An entry is free for an issuer when it is \texttt{free} or already carries that issuer, as in \texttt{PairLockRegistry.tryAcquire}, which also takes an expired lease.
+A lease token is a pair $\langle$edge, counter$\rangle$, fresh for every operation; in the code it is 128 random bits from \texttt{SecureRandom} (\texttt{PairLockRegistry.newToken}). An entry is free for an issuer when it is \texttt{free} or already carries that issuer, as in \texttt{PairLockRegistry.tryAcquire}, which also takes an expired lease.
 
 \subsection{Steps and code}
 
@@ -60,43 +60,43 @@ Table~\ref{tab:provision-steps} maps each step of an attempt to the code that pe
     \toprule
     step & code \\
     \midrule
-    \texttt{sel} & \texttt{ProvisionSession.process} reads the local row without locks. No row: ``Generate new keys now?'' starts \texttt{newShare}. A row with another SAE: ``Did you mean to use those keys?'' starts \texttt{deliverExistingShare}; otherwise the operator keeps the row or deletes it (\texttt{operatorDelete}). A row with the selected peer issued here: ``Delete them and generate new keys?'', keep or \texttt{operatorDelete}. A row with the selected peer issued there: \texttt{deliverExistingShare} \\
-    \texttt{lock1}, \texttt{lock2} & \texttt{PairLocks.acquire}: lower pin first, one new token for both; a refusal of the second releases the first by token (\texttt{PairBusyException}) \\
-    \texttt{check} & \texttt{newShare} under both locks: a local row present $\to$ release and ask again; a peer row naming a third SAE $\to$ release, then the operator keeps it or deletes it (\texttt{operatorDelete} of the peer row); otherwise the peer row is overwritten only when the same issuer writes it or the old row has expired \\
+    \texttt{sel} & \texttt{ProvisionSession.process} reads the local row without locks. No row: ``Generate new keys now?'' starts \texttt{newShare}. A row with another kiosk: ``Did you mean to use those keys?'' starts \texttt{deliverExistingShare}; otherwise the operator keeps the row or deletes it (\texttt{operatorDelete}). A row with the selected peer issued here: ``Delete them and generate new keys?'', keep or \texttt{operatorDelete}. A row with the selected peer issued there: \texttt{deliverExistingShare} \\
+    \texttt{lock1}, \texttt{lock2} & \texttt{PairLocks.acquire}: lower pin first, one new lease token for both; a refusal of the second releases the first by lease token (\texttt{PairBusyException}) \\
+    \texttt{check} & \texttt{newShare} under both locks: a local row present $\to$ release and ask again; a peer row naming a third kiosk $\to$ release, then the operator keeps it or deletes it (\texttt{operatorDelete} of the peer row); otherwise the peer row is overwritten only when the same issuer writes it or the old row has expired \\
     \texttt{kme} & \texttt{PeerRecordSync.prepare} fetches the key IDs and pads from the KME, then \texttt{PairOperation.checkpoint} \\
     \texttt{pwrite} & \texttt{PeerRecordSync.insertPeer} $\to$ \texttt{NodeCommands.insert}: the peer checks the caller's lease, resolves the key IDs at its KME and writes the row with the key material in one transaction under that lease (\texttt{PairLockRegistry.withLease}); then \texttt{checkpoint} \\
     \texttt{xfer} & \texttt{Node.deliver}: wait for \texttt{TROPIC\_WIPE\_FINISHED}, send the downlink, read \texttt{SE\_OK} \\
     \texttt{owrite} & \texttt{Delivery.afterDeviceAck}: \texttt{checkpoint}, origin row under the origin lease (\texttt{AtomicRecordStateMap.writeOrigin}), \texttt{checkpoint} \\
     \texttt{complete} & \texttt{Node.afterDeviceAckStatus} prints \texttt{Share successful.} on the operator console \\
-    \texttt{dchk} & \texttt{operatorDelete} re-reads the shown row under both locks; a missing row or another token $\to$ \texttt{CHANGED}: nothing is deleted and the operator is asked again \\
-    \texttt{delR} & compare-and-delete of the counterpart row by the token of the shown row (\texttt{NodeCommands.deleteRecord} or \texttt{AtomicRecordStateMap.deleteIfToken}); \texttt{DELETED}, \texttt{ABSENT} and \texttt{TOKEN\_MISMATCH} are logged and the delete continues \\
+    \texttt{dchk} & \texttt{operatorDelete} re-reads the shown row under both locks; a missing row or another lease token $\to$ \texttt{CHANGED}: nothing is deleted and the operator is asked again \\
+    \texttt{delR} & compare-and-delete of the counterpart row by the lease token of the shown row (\texttt{NodeCommands.deleteRecord} or \texttt{AtomicRecordStateMap.deleteIfToken}); \texttt{DELETED}, \texttt{ABSENT} and \texttt{TOKEN\_MISMATCH} are logged and the delete continues \\
     \texttt{delL} & compare-and-delete of the shown row: \texttt{TOKEN\_MISMATCH} $\to$ \texttt{CHANGED}, the operator is asked again; \texttt{DELETED} $\to$ \texttt{process} reads the row again without the generate prompt \\
-    \texttt{ucheck} & \texttt{deliverExistingShare} under both locks: the local row is re-read (missing or another token $\to$ \texttt{SHARE\_CHANGED}, the session ends) and the counterpart row is read and checked by \texttt{ShareConsistency.consistent} \\
-    \texttt{orphR}, \texttt{orphL} & inconsistent share: the counterpart row is deleted by its own token when it names this SAE, then the local row by its token; \texttt{ORPHAN\_DELETED}, nothing is delivered \\
-    \texttt{useR}, \texttt{useL} & delete of the counterpart row by token (not \texttt{DELETED} $\to$ \texttt{SHARE\_CHANGED}, the session ends), then of the local row \\
+    \texttt{ucheck} & \texttt{deliverExistingShare} under both locks: the local row is re-read (missing or another lease token $\to$ \texttt{SHARE\_CHANGED}, the session ends) and the counterpart row is read and checked by \texttt{ShareConsistency.consistent} \\
+    \texttt{orphR}, \texttt{orphL} & inconsistent share: the counterpart row is deleted by its own lease token when it names this kiosk, then the local row by its lease token; \texttt{ORPHAN\_DELETED}, nothing is delivered \\
+    \texttt{useR}, \texttt{useL} & delete of the counterpart row by lease token (not \texttt{DELETED} $\to$ \texttt{SHARE\_CHANGED}, the session ends), then of the local row \\
     \texttt{uxfer}, \texttt{ucomplete} & \texttt{Node.deliver} of the stored half, \texttt{Delivery.afterDeviceAck} (\texttt{checkpoint}), \texttt{Share successful.} \\
-    \texttt{relR}, \texttt{relL} & \texttt{PairOperation.close}: remote lease first, local lease last, both by token \\
+    \texttt{relR}, \texttt{relL} & \texttt{PairOperation.close}: remote lease first, local lease last, both by lease token \\
     \bottomrule
   \end{tabular}
   \caption{Steps of an attempt and the code that performs them.}
   \label{tab:provision-steps}
 \end{table}
 
-The operator answers between operations, without locks, as in the code. Each operation (new share, operator delete, delivery of a stored share) takes both locks with a new token and releases them at its end. With \texttt{DeleteChecksSeen} each compare-and-delete of an operator delete requires the token of the shown row.
+The operator answers between operations, without locks, as in the code. Each operation (new share, operator delete, delivery of a stored share) takes both locks with a new lease token and releases them at its end. With \texttt{DeleteChecksSeen} each compare-and-delete of an operator delete requires the lease token of the shown row.
 
 \subsection{Faults}
 
 \begin{itemize}
   \setlength{\itemsep}{0.15em}
-  \item \texttt{LostReply}: the reply of a remote acquire, insert, delete or release is lost. The caller fails; the handler runs later (\texttt{Deliver}), fenced by its token. A late acquire installs an entry nobody renews, which expires. In the code a lost insert reply triggers the compare-and-delete of the peer row by token (\texttt{PeerRecordSync.insertPeer}).
+  \item \texttt{LostReply}: the reply of a remote acquire, insert, delete or release is lost. The caller fails; the handler runs later (\texttt{Deliver}), fenced by its lease token. A late acquire installs an entry nobody renews, which expires. In the code a lost insert reply triggers the compare-and-delete of the peer row by lease token (\texttt{PeerRecordSync.insertPeer}).
   \item \texttt{Stall}: the holder stops renewing (garbage-collection pause, stuck KME or RMI call); its entries lapse and may expire. With \texttt{LeaseGuard} the holder renews both entries before its next step, which is \texttt{PairOperation.checkpoint}.
   \item \texttt{AbortOp}: a KME error or a failed renewal ends the operation.
-  \item \texttt{RenewFails}: a renewal finds an entry without the token. In the code the background renewal aborts the operation and closes the device socket.
-  \item \texttt{Crash}: the SAE loses all lock entries, the rows survive, and its attempt ends without \texttt{Share successful}. The registry is in memory only, so after a restart every pair is free.
+  \item \texttt{RenewFails}: a renewal finds an entry without the lease token. In the code the background renewal aborts the operation and closes the token socket.
+  \item \texttt{Crash}: the kiosk loses all lock entries, the rows survive, and its attempt ends without \texttt{Share successful}. The registry is in memory only, so after a restart every pair is free.
 \end{itemize}
 
 \noindent
-Device reads time out after 100\,s from the TLS handshake through the uplink and after 15 minutes during the wipe, the key transfer and \texttt{SE\_OK}; a timeout ends the session, which the model covers as a failed attempt.
+Token reads time out after 100\,s from the TLS handshake through the uplink and after 15 minutes during the wipe, the key transfer and \texttt{SE\_OK}; a timeout ends the session, which the model covers as a failed attempt.
 
 \subsection{Scope}
 
@@ -104,7 +104,7 @@ The model leaves out TLS, the PIN, pad bytes, the pad-size check, the record ret
 
 \subsection{Constants and configurations}
 
-The constants \texttt{MaxSessions}, \texttt{MaxCrashes}, \texttt{MaxStalls}, \texttt{MaxAborts} and \texttt{MaxLost} bound the state space. \texttt{OperatorDeletes} allows operator deletes. \texttt{RetryOnRefusal} lets a refused attempt try again in the same session, which stands for an operator who keeps retrying. The constants \texttt{LockOrder}, \texttt{FencePeerWrite}, \texttt{DeleteTakesLocks}, \texttt{DeleteChecksSeen} and \texttt{LeaseGuard} select the guards; every configuration in Table~\ref{tab:provision-tlc} uses the design values (\texttt{"lower"} and \texttt{TRUE}). Every configuration checks for deadlock. \texttt{SaeProvision}, \texttt{\_fan}, \texttt{\_chain} and \texttt{\_ring} also check \texttt{AllSagasFinish}: eventually every attempt terminates. \texttt{\_races} and \texttt{\_racesfull} check safety only. The ring is the candidate for a distributed deadlock: every SAE is the origin of one attempt and the peer of another, and refused attempts retry.
+The constants \texttt{MaxSessions}, \texttt{MaxCrashes}, \texttt{MaxStalls}, \texttt{MaxAborts} and \texttt{MaxLost} bound the state space. \texttt{OperatorDeletes} allows operator deletes. \texttt{RetryOnRefusal} lets a refused attempt try again in the same session, which stands for an operator who keeps retrying. The constants \texttt{LockOrder}, \texttt{FencePeerWrite}, \texttt{DeleteTakesLocks}, \texttt{DeleteChecksSeen} and \texttt{LeaseGuard} select the guards; every configuration in Table~\ref{tab:provision-tlc} uses the design values (\texttt{"lower"} and \texttt{TRUE}). Every configuration checks for deadlock. \texttt{SaeProvision}, \texttt{\_fan}, \texttt{\_chain} and \texttt{\_ring} also check \texttt{AllSagasFinish}: eventually every attempt terminates. \texttt{\_races} and \texttt{\_racesfull} check safety only. The ring is the candidate for a distributed deadlock: every kiosk is the origin of one attempt and the peer of another, and refused attempts retry.
 
 \begin{table}[h!]
   \centering
@@ -133,22 +133,22 @@ The configurations check the following invariants:
   \setlength{\itemsep}{0.15em}
   \item \texttt{TypeOK}: every variable stays in its domain.
   \item \texttt{MutualExclusion}: two operations that hold both of their lock
-        entries never share an SAE.
+        entries never share a kiosk.
   \item \texttt{TerminalSuccessMeansConsistentShare}: \texttt{Share
         successful.} is reported only when both rows are
-        \texttt{KEYS\_AVAILABLE} with the attempt's token and key material and
-        the origin device holds those pads.
+        \texttt{KEYS\_AVAILABLE} with the attempt's lease token and key material and
+        the origin token holds those pads.
   \item \texttt{OriginMarkedAfterPeer}: the origin writes
-        \texttt{KEYS\_AVAILABLE} with a token only while the peer row already
+        \texttt{KEYS\_AVAILABLE} with a lease token only while the peer row already
         carries it.
   \item \texttt{MatchingSharesWhenCommitted}: two counterpart rows with the
-        same token hold the same key material.
-  \item \texttt{NoMismatchedDelivery}: a peer device receives only the pads of
+        same lease token hold the same key material.
+  \item \texttt{NoMismatchedDelivery}: a peer token receives only the pads of
         the attempt whose rows the use-time check accepted, and the origin
-        device of that attempt holds them.
+        token of that attempt holds them.
   \item \texttt{CompletedShareNotSilentlyLost}: a share reported as complete
         stays intact until an operator delete removes it or its stored half
-        is delivered to the peer device.
+        is delivered to the peer token.
   \item \texttt{OperatorDeleteOnlyConfirmedShare}: an operator delete removes
         only the share the operator confirmed.
   \item \texttt{OperatorDeleteOnlyRowsPresentAtLock}: an operator delete
