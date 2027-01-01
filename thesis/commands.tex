@@ -195,3 +195,36 @@
 \makeatletter
 \g@addto@macro\UrlBreaks{\do\-}
 \makeatother
+
+\newlength{\fullpagefigwidth}
+\newlength{\fullpagefigheight}
+\newlength{\fullpagefigshift}
+\newsavebox{\fullpagefigbox}
+\RequirePackage{refcount}
+\makeatletter
+\newcommand{\fullpagefigsetshift}[1]{%
+  \setlength{\fullpagefigshift}{0pt}%
+  \@ifundefined{r@#1}{}{%
+    \edef\fullpagefigpage{\getrefbykeydefault{#1}{page}{1}}%
+    \ifodd\numexpr\fullpagefigpage\relax
+      \setlength{\fullpagefigshift}{\dimexpr0.5\paperwidth-0.5\textwidth-1in-\oddsidemargin\relax}%
+    \else
+      \setlength{\fullpagefigshift}{\dimexpr0.5\paperwidth-0.5\textwidth-1in-\evensidemargin\relax}%
+    \fi
+  }%
+}
+\makeatother
+\newcommand{\fullpagefigure}[4][1]{%
+  \begin{figure}[p]
+    \centering
+    \setlength{\fullpagefigwidth}{\dimexpr\paperwidth-2.2cm\relax}%
+    \setlength{\fullpagefigheight}{\dimexpr\paperheight-2.3cm-1.1cm\relax}%
+    \fullpagefigsetshift{#4}%
+    \setbox\fullpagefigbox=\vbox{\hsize=\fullpagefigwidth\captionsetup{type=figure}\caption*{#3}}%
+    \sbox{\fullpagefigbox}{\usebox{\fullpagefigbox}}%
+    \makebox[\textwidth][c]{\hspace*{\fullpagefigshift}\includegraphics[page=#1,width=\fullpagefigwidth,height=\dimexpr\fullpagefigheight-\ht\fullpagefigbox-\dp\fullpagefigbox-\abovecaptionskip-\belowcaptionskip-4pt\relax,keepaspectratio]{#2}\hspace*{-\fullpagefigshift}}%
+    
+    \caption{#3}%
+    \label{#4}%
+  \end{figure}
+}

@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
 
@@ -99,6 +101,21 @@ public final class SeUsbLink implements AutoCloseable {
         rxThread = new Thread(this::rxLoop, "usb-cdc-rx");
         rxThread.setDaemon(true);
         rxThread.start();
+    }
+
+    /** Keychain CDC paths currently enumerated as USB {@code 0483:5710}. Empty when none are plugged in. */
+    public static List<String> listKeychainPorts() {
+        List<String> out = new ArrayList<>();
+        for (CdcPortScan.Seen seen : CdcPortScan.list()) {
+            if (seen.vendorId() == CdcPortScan.STM_VID && seen.productId() == CdcPortScan.KEYCHAIN_PID) {
+                out.add(seen.path());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public static boolean isAutoPort(String name) {
+        return CdcPortScan.isAuto(name);
     }
 
     public static SeUsbLink open(String serialPortName, int baudRate) throws InterruptedException {

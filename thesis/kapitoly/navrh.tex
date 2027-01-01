@@ -30,12 +30,12 @@ Using QKD for generating and transporting keys solves problems \ref{otp:transpor
 The key size, however, cannot be solved. This type of message transfer is therefore not suitable for ordinary communication, but rather for high-security use, where messages are sent less often.
 
 \section{Asymmetric cryptography}
-Classical asymmetric cryptography, including algorithms such as RSA, ECC or Diffie-Hellman (DH), is the most threatened by the potential arrival of quantum computers.  
+Classical asymmetric cryptography, including algorithms such as RSA, ECC (elliptic-curve cryptography) or Diffie-Hellman (DH), is the most threatened by the potential arrival of quantum computers.  
 RSA is based on the problem of factorization of large numbers, while ECC and DH rely on the problem of the discrete logarithm on elliptic curves. Both problems are considered exponentially complex for classical computers.  
 
 A quantum computer, however, can solve the mentioned problems in \textbf{polynomial} time using Shor's algorithm \autocite[2]{Benitez2025}.  
 
-As a result, NIST initiated the standardization of post-quantum cryptographic algorithms, which are to withstand attacks by quantum computers without compromising the security of systems based on a public key. The following algorithms were selected \autocite{NIST_PQC_SelectedAlgorithms}:
+As a result, NIST initiated the standardization of post-quantum cryptographic algorithms, which are to withstand attacks by quantum computers without compromising the security of systems based on a public key. ML-KEM is the module-lattice-based key-encapsulation mechanism, and ML-DSA is the module-lattice-based digital signature algorithm. The following algorithms were selected \autocite{NIST_PQC_SelectedAlgorithms}:
 \begin{itemize}
     \item Algorithms for key exchange (\ac{KEM})
     \begin{itemize}
@@ -50,17 +50,9 @@ As a result, NIST initiated the standardization of post-quantum cryptographic al
 \end{itemize}
 \subsubsection{Comparison of signature algorithms}
 \paragraph{Dilithium \autocite{Dilithium}}
-offers a good compromise between speed, key size and resistance to attacks. It was therefore chosen as the primary post-quantum algorithm.\\[2ex]
+offers a good compromise between speed, key size and resistance to attacks. It was therefore chosen as the primary post-quantum algorithm. Its security is based on the \ac{MLWE} and \ac{SIS} problems over modules, and the computations are performed with polynomials in the ring $\mathcal{R}_q = \mathbb{Z}_q[x] / (x^n + 1)$. The public key is $\mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{q}$, where $\mathbf{A}$ is a random matrix, $\mathbf{s}$ a short private vector and $\mathbf{e}$ a small error vector.
 
-The mathematical basis of Dilithium is \ac{MLWE} and \ac{SIS}. $\text{\ac{MLWE}}$ is a modular variant of the standard $\text{\ac{LWE}}$, where instead of simple vectors and matrices, vectors and matrices over a polynomial ring are used
-\begin{equation}
-    \mathcal{R}_q = \mathbb{Z}_q[x] / (x^n + 1).
-\end{equation}
-The computations are therefore performed with polynomials in the ring $\mathcal{R}_q$. \\[2ex]The generation of the public key is based on the equation:
-\begin{equation}
-    \mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{q},
-\end{equation}
-where $\mathbf{A}$ is a randomly chosen matrix, $\mathbf{s}$ a short private vector and $\mathbf{e}$ a small error vector. The security of $\text{\ac{MLWE}}$ lies in the assumption that without knowledge of the short vectors $\mathbf{s}$ and $\mathbf{e}$ it is computationally infeasible to derive $\mathbf{s}$ only from the public pair $(\mathbf{A}, \mathbf{t})$.\\[2ex]The signing process in Dilithium is a Fiat--Shamir with Aborts scheme and relies on the $\text{\ac{SIS}}$ problem over modules. The signer samples a masking vector $\mathbf{y}$ with small coefficients and computes
+Signing is a Fiat--Shamir with Aborts scheme. The signer samples a masking vector $\mathbf{y}$ with small coefficients and computes
 \begin{equation}
     \mathbf{w} = \mathbf{A} \cdot \mathbf{y}, \qquad
     \mathbf{c} = H(\mu \,\|\, \mathbf{w}_1), \qquad
@@ -69,40 +61,13 @@ where $\mathbf{A}$ is a randomly chosen matrix, $\mathbf{s}$ a short private vec
 where $\mu$ is derived from the message and the public key, and $\mathbf{w}_1$ are the high-order bits of $\mathbf{w}$. If $\mathbf{z}$ or the low-order bits of $\mathbf{w} - \mathbf{c} \cdot \mathbf{s}_2$ are too large, the signer discards the attempt and repeats it with a fresh $\mathbf{y}$ (the abort), so that the released $\mathbf{z}$ does not leak the secret vectors. The signature consists of $\mathbf{c}$, $\mathbf{z}$ and a hint that lets the verifier reconstruct $\mathbf{w}_1$.
 
 \paragraph{Falcon \autocite{Falcon}}
-(Fast-Fourier Lattice-based Compact Signatures over NTRU) is a post-quantum signature algorithm selected by NIST, based on the problem of NTRU lattices. It offers very small signatures and fast verification, which makes it a suitable choice for systems with limited bandwidth and requirements for low verification latency.\\[2ex]
-The mathematical basis of Falcon is \ac{ISIS} and the problem of $\text{\ac{NTRU}}$ lattices. The operations are performed in the polynomial ring
-\begin{equation}
-    \mathcal{R}_q = \mathbb{Z}_q[x] / (\phi(x)),
-\end{equation}
-where $\phi(x)$ is typically the cyclotomic polynomial $x^n + 1$ with $n$ a power of two.\\[2ex]
-The public key is derived from the short secret polynomials $f$ and $g$ (components of the private key) according to the relation:
-\begin{equation}
-    h = g \cdot f^{-1} \pmod{q},
-\end{equation}
-where $f^{-1}$ is the inverse polynomial modulo $q$ (in the sense of multiplication in the ring $\mathcal{R}_q$) and $h$ forms the public key. The private key is formed by a short basis of the lattice, which is computed from $f$ and $g$ using the \ac{FFT} algorithm, specifically it is the matrix $T$, the so-called NTRU trapdoor.\\[2ex]
-The signing process uses \ac{GPV} sampling to generate a short preimage of the message hash. The signer performs Gaussian sampling over the lattice $\Lambda_h$ (defined by the public key $h$), where it looks for a vector $\mathbf{z}$ (the signature) close to the target point $\mathbf{c}$ (derived from the message hash).
-\\[2ex]
-\textbf{Main steps of the signature:}
-\begin{enumerate}
-\item Hashing the message $m$ to the point $\mathbf{c}$ (the so-called "target vector").
-\item Gaussian sampling to find a vector $\mathbf{z}$ such that $\mathbf{z} \approx \mathbf{c}$, where $\mathbf{z}$ must lie in the lattice and be sufficiently short.
-\item The signature is given by the difference $s = \mathbf{z} - \mathbf{c}$, which is a very short vector (polynomial).
-\end{enumerate}
-
-Verification consists in checking that the signature $s$ is sufficiently short (has a small norm) and that the sum $s + \mathbf{c}$ corresponds to a sample derived from the public key $h$, i.e. checking the consistency with the lattice $\Lambda_h$:
-\begin{equation}
-\text{Verification: } |s| \leq \text{limit and } s + \mathbf{c} \in \Lambda_h.
-\end{equation}
+(Fast-Fourier Lattice-based Compact Signatures over NTRU) is a post-quantum signature algorithm selected by NIST, based on the problem of NTRU lattices. It offers very small signatures and fast verification. Its security is based on \ac{ISIS} over NTRU lattices. The public key is $h = g \cdot f^{-1} \pmod{q}$, derived from the short secret polynomials $f$ and $g$, and the private key is a short basis of the corresponding lattice. Signing uses \ac{GPV} sampling: the message is hashed to a target point, and the signer samples a short lattice vector close to it; the signature is the difference between the two. Verification checks that the signature is short and consistent with the public key.
 
 \paragraph{SPHINCS+ \autocite{SPHINCS+}}
-is a post-quantum algorithm based exclusively on hash functions. It offers conservative security properties, because it does not rely on any algebraic structures or unverified assumptions, but only on the resistance of hash functions to collisions, preimage and second-preimage attacks. The disadvantage is larger signatures, but the algorithm provides strong robustness and high flexibility of parameters.\\[2ex]
-
-The mathematical basis of SPHINCS+ is the use of a hierarchical structure of so-called Merkle trees and one-time signature schemes (OTS). A Merkle tree allows compact authentication of a large number of one-time keys using a single root hash. In SPHINCS+, these trees are arranged in a hypertree, and the public key is formed by the root of its top tree:
+is a post-quantum algorithm based exclusively on hash functions. It offers conservative security properties, because it does not rely on any algebraic structures or unverified assumptions, but only on the resistance of hash functions to collisions, preimage and second-preimage attacks. The disadvantage is larger signatures. It combines one-time and few-time signature schemes with Merkle trees arranged in a hypertree, whose top root forms the public key:
 \begin{equation}
 \text{PK} = \text{root}(\text{hypertree}).
 \end{equation}
-The security of SPHINCS+ is thus reduced to the security of the underlying hash function and to the impossibility of creating collisions or preimages.\\[2ex]
-
 The message digest is signed with FORS (Forest of Random Subsets), a few-time signature scheme. The FORS public key is then signed by a one-time signature at the bottom of the hypertree, and each tree of the hypertree authenticates the public key of the one-time signature below it. The position in the hypertree is derived from the message, so the scheme keeps no state. The signature therefore consists of the FORS signature, the one-time signatures along the hypertree and their authentication paths:
 \begin{equation}
 \sigma = (\text{FORS}_\text{sig}, \text{HT}_\text{sig}).
@@ -122,13 +87,14 @@ Verification recomputes the FORS public key from the message and the FORS signat
     \caption{Comparison of the speed of the algorithms in thousands of cycles on Arm Cortex M4 \autocite[\emph{Parameter and Performance Comparison}]{Vidakovic}}
     \label{fig:algorithm-speeds}
 \end{figure}
-SPHINCS+ is markedly slower than the other two algorithms and also has a many times larger signature size. The size of the public key, on the other hand, is very low. The advantage of the algorithm is the possibility of using existing HW accelerators for hashing, but otherwise its memory and time demands make it less suitable for embedded devices. 
+SPHINCS+ is markedly slower than the other two algorithms and also has a many times larger signature size (Figure~\ref{fig:algorithm-key-sizes}). The size of the public key, on the other hand, is very low. The advantage of the algorithm is the possibility of using existing HW accelerators for hashing, but otherwise its memory and time demands make it less suitable for embedded devices. 
 
-Dilithium and Falcon are similarly memory-demanding. According to Figure~\ref{fig:algorithm-speeds}, Falcon signs several times slower than Dilithium and verifies about three times faster. It also has slightly smaller key and signature sizes. However, it is based on a significantly more complex mathematical construction, especially due to the use of FFT and sampling from a discrete Gaussian, which makes it more prone to implementation errors. It also requires operations with floating-point numbers, for which most devices do not have a HW accelerator, which leads to increased vulnerability to side-channel attacks.
+Dilithium and Falcon are similarly memory-demanding. According to Figure~\ref{fig:algorithm-speeds}, Falcon signs several times slower than Dilithium and verifies about three times faster. It also has slightly smaller key and signature sizes. However, it is based on a significantly more complex mathematical construction, especially due to the use of the FFT (fast Fourier transform) and sampling from a discrete Gaussian, which makes it more prone to implementation errors. It also requires operations with floating-point numbers, for which most devices do not have a HW accelerator, which leads to increased vulnerability to side-channel attacks.
 
 Dilithium therefore appears to be the most suitable general algorithm for our use case.
+
 \section{Symmetric cryptography}\label{sym_crypto}
-Symmetric algorithms are significantly more resistant to quantum attacks than their asymmetric counterparts. Grover's algorithm only allows a quadratic speed-up of brute-force key search, thereby effectively reducing the security of symmetric ciphers by half. For example, AES-128 has in the quantum model a corresponding security of only 64 bits, which is already considered breakable \autocite[2]{Benitez2025}. To maintain security it is therefore necessary to at least double the key length, i.e. to standardize the use of AES-256.
+Symmetric algorithms are significantly more resistant to quantum attacks than their asymmetric counterparts. Grover's algorithm only allows a quadratic speed-up of brute-force key search, thereby effectively reducing the security of symmetric ciphers by half. AES denotes the advanced encryption standard. For example, AES-128 has in the quantum model a corresponding security of only 64 bits, which is already considered breakable \autocite[2]{Benitez2025}. To maintain security it is therefore necessary to at least double the key length, i.e. to standardize the use of AES-256.
 
 \section{Hash algorithms}\label{hash_crypto}
 Grover's algorithm can also be applied to finding preimages of hash functions. The effective security level is reduced to one half for preimage attacks and to one third for collision resistance when using the \ac{BHT} algorithm \autocite[15]{HashCrypto}. For this reason, for post-quantum applications, including signature schemes based on hashes (such as SPHINCS+), it is recommended to use functions with a longer output, for example SHA-384 or SHA-512 \autocite[]{HashSize}.
@@ -177,7 +143,7 @@ We choose ML-DSA-65 (category~3) for both certificate authorities and every kios
 Table~\ref{tab:mldsa} compares implementations; its cycle counts are not measurements of our compact wolfSSL build.
 
 \paragraph{Key exchange: ML-KEM}
-ML-KEM provides the shared secret in TLS and protects the key material stored in the token. Categories and the lengths of the encapsulation key, the decapsulation key, the ciphertext, and the shared secret are taken from FIPS~203 \autocite{FIPS203}. The cycle counts are the \texttt{m4fspeed} averages from the same pqm4 table, again rounded to thousands of cycles \autocite{pqm4bench}.
+ML-KEM provides the shared secret in transport layer security (TLS) and protects the key material stored in the token. Categories and the lengths of the encapsulation key, the decapsulation key, the ciphertext, and the shared secret are taken from FIPS~203 \autocite{FIPS203}. The cycle counts are the \texttt{m4fspeed} averages from the same pqm4 table, again rounded to thousands of cycles \autocite{pqm4bench}.
 
 \begin{table}[h]
     \centering
@@ -216,7 +182,7 @@ Section~\ref{sym_crypto} already notes that Grover's algorithm reduces exhaustiv
     \label{tab:aes}
 \end{table}
 
-We choose AES-256 in GCM mode with a 128-bit authentication tag. GCM provides confidentiality and integrity. The same cipher is the bulk cipher of the TLS~1.3 suite \texttt{TLS\_AES\_256\_GCM\_SHA384} \autocite{RFC8446}, and it seals the shared key material in the kiosk database under a key that stays in the \ac{HSM}.
+We choose AES-256 in Galois/counter mode (GCM) with a 128-bit authentication tag. GCM provides confidentiality and integrity. The same cipher is the bulk cipher of the TLS~1.3 suite \texttt{TLS\_AES\_256\_GCM\_SHA384} \autocite{RFC8446}, and it seals the shared key material in the kiosk database under a key that stays in the \ac{HSM}.
 
 \paragraph{Hash functions: SHA-2}
 The output lengths are from FIPS~180-4 \autocite{FIPS180_4}. The classical collision and preimage strengths are from SP~800-107 \autocite{SP800_107}. The two quantum columns are computed from the rule in Section~\ref{hash_crypto}: preimage resistance falls to one half of the output length, and collision resistance under the BHT algorithm falls to one third of the output length \autocite{HashCrypto}. For SHA-384 that is $384/3 = 128$ and $384/2 = 192$.
@@ -240,7 +206,7 @@ The output lengths are from FIPS~180-4 \autocite{FIPS180_4}. The classical colli
 We choose SHA-384. In the quantum model, its collision resistance is 128 bits, which is enough.
 
 \paragraph{Summary}
-Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provide category~3. Three links remain on classical algorithms that this design does not control: the TROPIC01 level-3 session (X25519 and AES-GCM), the connection to the KME, until the KMEs offer post-quantum key delivery, and the mutual TLS session with the HSM. Confidentiality of the keys stored in the token depends on ML-KEM-768, not on that level-3 session.
+Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provide category~3. Three links remain on classical algorithms that this design does not control: the TROPIC01 level-3 (L3) session, i.e.\ the encrypted channel over SPI (serial peripheral interface) between the token's MCU (microcontroller) and its TROPIC01 secure chip (X25519 and AES-GCM); the connection to the entity that supplies the QKD keys, the key management entity (KME), until the KMEs offer post-quantum key delivery; and the mutual TLS session with the HSM. Pairing replaces the published factory L3 key with a key specific to this token. After pairing, confidentiality of the pads stored in the token depends on ML-KEM-768, not on that level-3 session. Before pairing, the ML-KEM seed crosses the level-3 session during \code{INIT} under the published factory key (finding~\hyperref[f:F-01]{F-01}). The client hash identifies a token. It is the SHA-384 hash of its certificate's public key and its TROPIC01 public key. HKDF is a key derivation function based on the hash-based message authentication code (HMAC). Each kiosk pin is the SHA-384 hash of the kiosk's subject public key info (SPKI).
 
 \begin{table}[h]
     \centering
@@ -249,7 +215,7 @@ Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provid
         \hline
         \textbf{Purpose} & \textbf{Choice} & \textbf{Level} & \textbf{Use} \\
         \hline
-        Signature & ML-DSA-65 & cat. 3 & CA, token, kiosk and owner certificates \\
+        Signature & ML-DSA-65 & cat. 3 & certificate authorities (CAs), token, kiosk and owner certificates \\
         Key exchange & ML-KEM-768 & cat. 3 & TLS, sealing of pads on the token \\
         Symmetric cipher & AES-256-GCM & cat. 5 & TLS records, HSM sealing of shared key material \\
         Hash & SHA-384 & cat. 4 & HKDF, client hash, kiosk SPKI pins \\
@@ -259,3 +225,62 @@ Table~\ref{tab:stack} collects the choices. Both ML-KEM-768 and ML-DSA-65 provid
     \caption{The chosen cryptographic stack}
     \label{tab:stack}
 \end{table}
+
+\section{Integration of PQC into the token}
+\label{sec:pqc-integration}
+The token runs the cryptographic operations on the STM32U535 microcontroller at 160\,MHz, entirely in software. The firmware of the microcontroller is divided into a Secure world, which holds the keys and runs TLS, and a NonSecure world, which handles USB (universal serial bus). The library for the Secure world therefore needs to provide both a TLS~1.3 client and the algorithms in Table~\ref{tab:stack}, and it needs to send and receive bytes over the token's own USB transport. It also has to fit into fixed flash and RAM (random access memory) regions.
+
+\paragraph{Memory and transfer costs of the algorithms.}
+An ML-DSA-65 public key has 1952 bytes, its secret key 4032 bytes, and its signature 3309 bytes (Table~\ref{tab:mldsa}). An ML-KEM-768 encapsulation key has 1184 bytes and a ciphertext 1088 bytes (Table~\ref{tab:mlkem}). To save persistent storage, the token keeps the ML-DSA-65 identity key as a 32-byte seed and regenerates the signing key when it authenticates, wiping the temporary copies after use (Section~\ref{sec:impl-se-tls}). A signature does not fit into one USB payload, which carries at most 1024 bytes, so TLS bytes are transferred across several frames (Section~\ref{sec:impl-usb}). Using the larger ML-KEM-1024 and ML-DSA-87 parameter sets would increase both the stored data and the amount transferred in each handshake.
+
+\paragraph{Libraries.}
+Table~\ref{tab:pqc-libs} compares libraries that can provide parts of this integration. PQClean is a collection of standalone C implementations of post-quantum algorithms, intended for integration into other libraries and frameworks; it does not itself integrate them into higher-level protocols \autocite{PQClean}. pqm4 targets Arm Cortex-M4 microcontrollers and measures cycles, stack usage, and code size of individual cryptographic algorithms \autocite{pqm4repo}. wolfSSL is a TLS library for embedded and resource-constrained systems, written in C, and its wolfCrypt component provides the underlying cryptographic algorithms \autocite{wolfssl,wolfcrypt}. STMicroelectronics distributes it for STM32 in the I-CUBE-wolfSSL package. The kiosk and the home application, UserApp, are written in Java and use Bouncy Castle.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Library} & \textbf{Scope} & \textbf{Role in this work} \\
+\hline
+PQClean & Standalone C implementations of post-quantum algorithms, without a transport protocol & Comparison of integration options \\
+\hline
+pqm4 & Post-quantum implementations and benchmarks for Arm Cortex-M4 & Reference cycle counts in Tables~\ref{tab:mldsa} and~\ref{tab:mlkem} \\
+\hline
+wolfSSL with wolfCrypt & TLS~1.3, post-quantum key exchange and signatures, symmetric ciphers, and hashes in one C library & TLS client and cryptography in the Secure world of the token \\
+\hline
+Bouncy Castle & Cryptography and TLS for Java & TLS and cryptography in the kiosk and UserApp \\
+\hline
+\end{tabularx}
+\caption{Libraries for integrating post-quantum cryptography.}
+\label{tab:pqc-libs}
+\end{table}
+
+Building the token on PQClean or pqm4 would require a separate TLS implementation and separate implementations of certificate handling, symmetric encryption, and hashing, or an adaptation of an existing TLS library to use their primitives. The token uses wolfSSL/wolfCrypt 5.9.4. This library covers TLS~1.3 with ML-KEM-768 and ML-DSA-65 as well as AES-256-GCM and the hash functions, and the firmware replaces its transport and memory allocation with its own functions. wolfSSL sends and receives through the Secure USB buffers and allocates from a custom allocator (Sections~\ref{sec:impl-se-tls} and~\ref{sec:impl-memory}), so the token needs no network stack for its USB connection. Using this library also brings its limitations: the wolfSSL version in use provides no masked ML-DSA-65, which leaves signing exposed to side-channel attacks (Chapter~\ref{chap:security}). Differences between wolfSSL and Bouncy Castle also affect interoperability (Section~\ref{sec:eval-limitations}).
+
+\paragraph{Configuration and measured footprint.}
+The firmware build of wolfSSL disables unused ML-DSA and ML-KEM parameter sets, the TLS server, the filesystem, and support for text-encoded certificates and keys. It enables compact ML-DSA-65 code and small-memory implementations of ML-DSA-65 and ML-KEM. The build also moves much of the library's stack usage into dynamic allocations, which come from a fixed 108\,KiB pool in Secure memory (Section~\ref{sec:impl-memory}). TLS session startup resets this pool.
+
+Table~\ref{tab:pqc-footprint} summarizes the resources of the Release build of 30 December 2026 (firmware commit \texttt{ccd94c1}), compiled for size (\texttt{-Os}). The flash and total RAM figures cover the whole firmware, not only the cryptographic library. Static RAM includes the entire 108\,KiB pool, whether or not all of it is in use.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{4.3cm}|>{\raggedright\arraybackslash}p{2.3cm}|}
+\hline
+\textbf{Resource} & \textbf{Used} & \textbf{Available} \\
+\hline
+Secure flash for code and data & 161\,604\,B (98.6\,\%) & 160\,KiB \\
+\hline
+Secure RAM, including reserved stack and heap & 210\,432\,B (91.7\,\%) & 224\,KiB \\
+\hline
+Reserved Secure stack & not measured & 16\,KiB \\
+\hline
+Peak use of the Secure dynamic memory pool & 83\,800\,B (75.8\,\%) & 108\,KiB \\
+\hline
+\end{tabularx}
+\caption{Memory footprint of the Secure firmware with ML-DSA-65 (Appendix~\ref{app:benchmark}).}
+\label{tab:pqc-footprint}
+\end{table}
+
+The tightest limit is Secure flash, with 2236 bytes remaining. Adding another algorithm, parameter set, or library therefore requires removing or reducing existing code, or changing the division of flash memory. The peak of the dynamic memory pool is not from the same measurement series as the static sizes, and it excludes static data and stacks. The reserved 16\,KiB Secure stack is included in the RAM total, but the maximum amount of this stack actually used is not reported (Section~\ref{ch:fw-res}).
+
+The cycle counts in Tables~\ref{tab:mldsa} and~\ref{tab:mlkem} are for optimized pqm4 implementations on Arm Cortex-M4 and serve only as an indication of the relative cost of the algorithms. On the physical token, a TLS handshake for an encryption session takes 2.24\,s on average over ten runs (Table~\ref{tab:bench-summary}). This time includes USB transfer and processing outside the cryptographic algorithms; the individual cryptographic operations are not timed separately on the token.

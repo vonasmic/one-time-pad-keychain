@@ -20,6 +20,7 @@
         <module>modules/lab-switch</module>
         <module>modules/sae-node</module>
         <module>modules/se-bench</module>
+        <module>modules/hw-flow</module>
         <module>modules/coverage-report</module>
     </modules>
 

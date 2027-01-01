@@ -10,7 +10,7 @@ The analysis separates classical and post-quantum attackers. It gives the trust 
 \setlength{\tabcolsep}{4pt}
 \section{Findings overview}
 \begin{longtable}{L{0.986cm}L{6.311cm}L{1.874cm}L{1.282cm}L{1.282cm}L{1.578cm}}
-\caption{Findings overview, sorted by severity. CVSS scores are computed from the vectors in Section~\ref{sec:findings} with the FIRST equations (Python \texttt{cvss} package). Severity is rated in the deployment context of Section~\ref{sec:context}. Implemented controls are listed in Section~\ref{sec:controls}.}\label{tab:sec-summary}\\
+\caption{Findings overview, sorted by severity. CVSS (common vulnerability scoring system) scores are computed from the vectors in Section~\ref{sec:findings} with the FIRST equations (Python \texttt{cvss} package). Severity is rated in the deployment context of Section~\ref{sec:context}. Implemented controls are listed in Section~\ref{sec:controls}. STRIDE denotes spoofing, tampering, repudiation, information disclosure, denial of service, and elevation of privilege.}\label{tab:sec-summary}\\
 \toprule ID & Title & Severity & CVSS 3.1 & CVSS 4.0 & STRIDE\\ \midrule\endfirsthead
 \toprule ID & Title & Severity & CVSS 3.1 & CVSS 4.0 & STRIDE\\ \midrule\endhead
 \hyperref[f:F-01]{F-01} & SPI eavesdropping during \code{INIT} recovers the ML-KEM seed under the public SH0 key & \sev{High} & 5.3 & 6.7 & I\\
@@ -18,24 +18,23 @@ The analysis separates classical and post-quantum attackers. It gives the trust 
 \hyperref[f:F-03]{F-03} & \code{CREDS SAE} replaces the PROVISION trust anchor with the owner key only & \sev{Medium} (accepted) & 5.7 & 6.9 & S, T, E\\
 \hyperref[f:F-04]{F-04} & Kiosk--KME hop uses classical TLS while carrying pad plaintext & \sev{Medium} (model B) & 6.1 & 6.0 & I\\
 \hyperref[f:F-05]{F-05} & TROPIC01 L3 session is X25519 only; a recorded \code{PAIRING} gives model~B L3 access to TROPIC01 & \sev{Medium} (model B) & 5.3 & 4.4 & S, T, I, D\\
-\hyperref[f:F-06]{F-06} & \code{OWNER SET} retry path installs the kiosk CA without owner authentication & \sev{Low} (accepted) & 5.7 & 5.3 & S, T\\
-\hyperref[f:F-07]{F-07} & RMI TLS handshake reachable by unauthenticated hosts on the bind address & \sev{Low} & 5.3 & 6.9 & D\\
-\hyperref[f:F-08]{F-08} & RMI \code{deleteRecord} lets a pinned non-party delete a share under its own lease (handover path) & \sev{Low} (accepted) & 4.7 & 5.1 & T, D\\
-\hyperref[f:F-09]{F-09} & Token does not validate the peer chain on ENCRYPT/DECRYPT/MANAGE (pin only; no expiry or revocation) & \sev{Low} (accepted) & 2.7 & 1.0 & S\\
-\hyperref[f:F-10]{F-10} & \code{PAIRING LOAD} restores L3 identity with weaker checks than \code{PAIRING} & \sev{Low} (accepted) & 2.7 & 1.0 & E\\
+\hyperref[f:F-06]{F-06} & Updating the Secure firmware requires exporting the L3 pairing private key to a password-protected file & \sev{Medium} & 5.1 & 4.4 & S, T, I, D, E\\
+\hyperref[f:F-07]{F-07} & \code{OWNER SET} retry path installs the kiosk CA without owner authentication & \sev{Low} (accepted) & 5.7 & 5.3 & S, T\\
+\hyperref[f:F-08]{F-08} & RMI TLS handshake reachable by unauthenticated hosts on the bind address & \sev{Low} & 5.3 & 6.9 & D\\
+\hyperref[f:F-09]{F-09} & RMI delete operation lets a pinned non-party remove a share under its own lease (handover path) & \sev{Low} (accepted) & 4.7 & 5.1 & T, D\\
+\hyperref[f:F-10]{F-10} & Token does not validate the peer chain on ENCRYPT/DECRYPT/MANAGE (pin only; no expiry or revocation) & \sev{Low} (accepted) & 2.7 & 1.0 & S\\
 \hyperref[f:F-11]{F-11} & Unauthenticated USB console discloses state (enrollment, pad budget, peers) & \sev{Low} (accepted) & 2.4 & 2.4 & I\\
 \hyperref[f:F-12]{F-12} & Plaintext token secrets in flash page 22; HDP not used & \sev{Info} (residual at RDP 2) & 5.7 & 5.3 & I\\
 \hyperref[f:F-13]{F-13} & Factory SH0 (published SDK key) is the L3 key until \code{PAIRING} & \sev{Info} & 3.5 & 1.0 & S, I\\
-\hyperref[f:F-14]{F-14} & PKI hygiene of the lab CA tooling (\code{CertGenerator}) & \sev{Info} (lab-only) & 3.3 & 2.1 & S, E\\
-\hyperref[f:F-15]{F-15} & RMI \code{getRecordMetadata} answers any pinned peer for any pair & \sev{Info} (accepted) & 2.7 & 5.1 & I\\
+\hyperref[f:F-14]{F-14} & PKI hygiene of the lab CA tooling & \sev{Info} (lab-only) & 3.3 & 2.1 & S, E\\
+\hyperref[f:F-15]{F-15} & RMI metadata query answers any pinned peer for any pair & \sev{Info} (accepted) & 2.7 & 5.1 & I\\
 \bottomrule
 \end{longtable}
 
 \section{Scope and deployment context}\label{sec:context}
 
 \subsection{Target}
-The target is the token firmware (Secure and NonSecure images, TrustZone attribution, and the TROPIC01 link), the kiosk software with its USB, RMI, QKD, and HSM paths, and UserApp on the home computer. Lab CA tooling is in scope only where it creates the identities used on the bench. Vendored libraries and the HSM client are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}). Host-side stand-ins of the token and of TROPIC01 are lab tools, not targets. Deployment secrets such as environment files, PKCS\#12 stores, and \code{pairing-key.hex} are operational data, not part of the target. We analyze the main repository commit \texttt{3c7d65c} (19 Dec 2026) and firmware repository commit \texttt{00b0a1e} (11 Dec 2026), each with its working tree. Line numbers in Appendix~\ref{app:security-evidence} refer to these trees.
-
+The target is the token firmware (Secure and NonSecure images, TrustZone attribution, and the TROPIC01 link), the kiosk software with its USB, RMI, QKD, and HSM paths, and UserApp on the home computer. Lab CA tooling is in scope only where it creates the identities used on the bench. Vendored libraries and the HSM client are trusted at their integration boundary (\hyperref[ta:TA-2]{TA-2}). Host-side stand-ins of the token and of TROPIC01 are lab tools, not targets. Deployment secrets such as environment files, PKCS\#12 stores, and the exported pairing-key file are operational data, not part of the target. We analyze version \texttt{v1.0.0} (1 Jan 2027). Line numbers in Appendix~\ref{app:security-evidence} refer to this tree.
 \subsection{Deployment assumptions}
 \begin{enumerate}
 \item The kiosk runs on a dedicated server with a real Utimaco HSM. It does not use the simulator.
@@ -43,7 +42,7 @@ The target is the token firmware (Secure and NonSecure images, TrustZone attribu
 \item kiosks are distributed \textbf{worldwide}. The network between them is \textbf{not trusted}.
 \item Production tokens are set to \textbf{RDP level~2} with per-token OEM regression keys provisioned first (Section~\ref{sec:impl-optionbytes}). \code{BOOT_LOCK=1} is mandatory. Hide protection (HDP) is not used. The holder of the OEM keys can regress the level and reflash, and replacing the Secure image erases the token secrets. After pairing, the owner must run \code{PAIRING EXPORT} before that erase, or L3 pairing is lost.
 \item The token is the stock TS1302 TROPIC01 USB development kit running our firmware. Its board, and with it the MCU--TROPIC01 SPI traces, cannot be changed.
-\item The user notices a failed \code{INIT} or enrollment. This lowers the likelihood of \hyperref[f:F-06]{\fid{F-06}}.
+\item The user notices a failed \code{INIT} or enrollment. This lowers the likelihood of \hyperref[f:F-07]{\fid{F-07}}.
 \item Lab artifacts are not present in production: RDP level~0, \code{BOOT_LOCK=0}, \code{INIT LAB} holding the client-CA private key, the simulator PIN, and the localhost peer table.
 \item The PIN length is 8--16 characters, as enforced by the firmware PIN path (Section~\ref{sec:impl-tropic}).
 \item \code{ENCRYPT}/\code{DECRYPT} happen only on the home computer.
@@ -123,10 +122,10 @@ Owner public key & Page 22 (Table~\ref{tab:nv-record}) & First \code{OWNER SET};
 Kiosk CA certificate & Certificate pages & \code{OWNER SET}; \code{CREDS SAE} (owner key), Table~\ref{tab:manage-wire} & MANAGE pinned owner key (\hyperref[f:F-03]{\fid{F-03}})\\
 Token certificate & Certificate pages & \code{INSERT SIGNED CSR} (must match the token key), Table~\ref{tab:manage-wire} & MANAGE\\
 Pad material at kiosk & Kiosk database (Table~\ref{tab:share-row}); process RAM & kiosk process & HSM, host OS\\
-Record state & Kiosk database (Table~\ref{tab:share-row}) & Local operator; RMI peers & RMI mTLS, SPKI pins, per-record authorization (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}; \hyperref[f:F-08]{\fid{F-08}})\\
+Record state & Kiosk database (Table~\ref{tab:share-row}) & Local operator; RMI peers & RMI mTLS, SPKI pins, per-record authorization (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}; \hyperref[f:F-09]{\fid{F-09}})\\
 Kiosk identity key & Utimaco HSM (ML-DSA-65) & kiosk process after HSM login & HSM\\
-CA private keys & CA stores on the CertGenerator host & CA operator & Host, PKCS\#12 password\\
-Owner key & \code{user.p12} on the home computer (password protected) & User & PC, PKCS\#12 password\\
+CA private keys & CA stores on the host of the lab CA tooling & CA operator & Host, PKCS\#12 password\\
+Owner key & Password-protected PKCS\#12 file on the home computer & User & PC, PKCS\#12 password\\
 \bottomrule
 \end{longtable}
 
@@ -148,7 +147,7 @@ The per-mode token checks are in Section~\ref{sec:impl-se-tls}; the Java context
 
 \paragraph{Result.} The truststores are \textbf{separate, not merged}. A token certificate cannot authenticate to RMI, and a kiosk certificate cannot act as a token in \code{PROVISION}. Three properties complete the picture:
 \begin{enumerate}[label=(\alph*)]
-\item RMI pins its peers on top of the chain check. An inbound leaf must match a public-key pin in the kiosk directory (\code{SAE_NODES_FILE}); that pin identifies the caller. An outbound server leaf must match the pin of the kiosk configured for that endpoint (\hyperref[c:C-1]{C-1}).
+\item RMI pins its peers on top of the chain check. An inbound leaf must match a public-key pin in the kiosk directory; that pin identifies the caller. An outbound server leaf must match the pin of the kiosk configured for that endpoint (\hyperref[c:C-1]{C-1}).
 \item The same kiosk root CA anchors both RMI and the token's \code{PROVISION} check, so one CA key opens both doors. This is accepted; a production PKI can split the two roles (Section~\ref{sec:mit-ca}).
 \item The relying parties do not check extended key usage, key usage, or the CA flag. Role separation rests on the issuer and, for RMI, on the pins. This is accepted, because the pins already bind every RMI peer to one key. Lab leaves carry no such extensions (\hyperref[f:F-14]{\fid{F-14}}); production certificates come from a production CA (Section~\ref{sec:mit-ca}).
 \end{enumerate}
@@ -183,13 +182,13 @@ The analysis relies on the following assumptions, which cannot be verified from 
 \begin{itemize}
 \item \textbf{Trusted.} The kiosk root CA and the client CA sign only legitimate kiosks and tokens. Revocation is manual, and it happens soon after a loss.
 \item \textbf{Why unverifiable.} The production CA is not in the repository. The lab CA tooling is lab-only (\hyperref[f:F-14]{\fid{F-14}}). Issuance and revocation are procedures, not firmware checks (Section~\ref{sec:mit-ca}).
-\item \textbf{If violated.} A rogue kiosk leaf is still refused over RMI unless its public key is also pinned (\hyperref[c:C-1]{C-1}). However, any token that trusts that CA through \code{PROVISION} accepts it as a kiosk (rows ``kiosk root CA compromised'' and ``token + owner key''; \hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-06]{\fid{F-06}}). A rogue client-CA leaf passes the kiosk token check (row ``Client CA compromised''). Slow revocation extends each of these windows (Section~\ref{sec:residual}).
+\item \textbf{If violated.} A rogue kiosk leaf is still refused over RMI unless its public key is also pinned (\hyperref[c:C-1]{C-1}). However, any token that trusts that CA through \code{PROVISION} accepts it as a kiosk (rows ``kiosk root CA compromised'' and ``token + owner key''; \hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-07]{\fid{F-07}}). A rogue client-CA leaf passes the kiosk token check (row ``Client CA compromised''). Slow revocation extends each of these windows (Section~\ref{sec:residual}).
 \end{itemize}
 \item[TA-6 Kiosk server]\phantomsection\label{ta:TA-6}
 \begin{itemize}
 \item \textbf{Trusted.} The kiosk server and its terminal are physically protected. The administrator with root access is trusted, and so is the operating system.
 \item \textbf{Why unverifiable.} Host hardening and staffing are outside the implementation. The kiosk sees pad plaintext in RAM by design (Section~\ref{sec:residual}).
-\item \textbf{If violated.} Root on a kiosk equals the pads: row ``One kiosk: root, with HSM access'', or ``no HSM access'' when \hyperref[ta:TA-3]{TA-3} holds. A root attacker can also rewrite the kiosk directory (\code{SAE_NODES_FILE}) and so choose that kiosk's peers (\hyperref[c:C-1]{C-1}).
+\item \textbf{If violated.} Root on a kiosk equals the pads: row ``One kiosk: root, with HSM access'', or ``no HSM access'' when \hyperref[ta:TA-3]{TA-3} holds. A root attacker can also rewrite the kiosk directory and so choose that kiosk's peers (\hyperref[c:C-1]{C-1}).
 \end{itemize}
 \item[TA-7 Authentic peer-card exchange]\phantomsection\label{ta:TA-7}
 \begin{itemize}
@@ -203,7 +202,7 @@ The analysis relies on the following assumptions, which cannot be verified from 
 \begin{itemize}
 \item \textbf{Trusted.} The home computer is not compromised while \code{ENCRYPT} or \code{DECRYPT} runs. The user keeps the PIN and the owner-key PKCS\#12 password secret.
 \item \textbf{Why unverifiable.} It depends on the user's platform and behavior.
-\item \textbf{If violated.} Rows ``Home PC compromised'', ``Stolen owner key only'', ``token + PIN'', and ``token + owner key + PIN'' apply. Malware can read plaintext and keylog the PIN while the token is attached. A stolen owner key opens \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-10]{\fid{F-10}}).
+\item \textbf{If violated.} Rows ``Home PC compromised'', ``Stolen owner key only'', ``token + PIN'', and ``token + owner key + PIN'' apply. Malware can read plaintext and keylog the PIN while the token is attached. A stolen owner key opens \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-06]{\fid{F-06}}).
 \end{itemize}
 \item[TA-9 Toolchain and manufacturing]\phantomsection\label{ta:TA-9}
 \begin{itemize}
@@ -218,13 +217,14 @@ The analysis relies on the following assumptions, which cannot be verified from 
 \subsection{STRIDE per boundary}
 \begin{longtable}{L{1.851cm}L{12.587cm}}
 \caption{STRIDE threats considered at each trust boundary.}\label{tab:stride}\\
+\toprule Boundary & Threats considered and outcome\\ \midrule\endfirsthead
 \toprule Boundary & Threats considered and outcome\\ \midrule\endhead
-\hyperref[tb:TB1]{TB1} USB & S: a rogue host enrolls first (closed after enrollment, except the accepted \hyperref[f:F-06]{\fid{F-06}} retry window). T: malformed frames (bounded). I: console oracles (\hyperref[f:F-11]{\fid{F-11}}). D: ring and queue exhaustion; decrypt skip-ahead burning pads (owner session; a forged ciphertext triggers it, \hyperref[f:F-02]{\fid{F-02}}). E: a BadUSB host can arm modes but cannot pass the pinned owner key.\\
+\hyperref[tb:TB1]{TB1} USB & S: a rogue host enrolls first (closed after enrollment, except the accepted \hyperref[f:F-07]{\fid{F-07}} retry window). T: malformed frames (bounded). I: console oracles (\hyperref[f:F-11]{\fid{F-11}}). D: ring and queue exhaustion; decrypt skip-ahead burning pads (owner session; a forged ciphertext triggers it, \hyperref[f:F-02]{\fid{F-02}}). E: a BadUSB host can arm modes but cannot pass the pinned owner key.\\
 \hyperref[tb:TB2]{TB2} NSC & T/E: a malicious NonSecure image can arm the wrong mode, choose the time within the floor, proxy bytes, or drop sessions. I: no veneer returns secrets (holds).\\
-\hyperref[tb:TB3]{TB3} SPI & S/I: pre-pairing SH0 (\hyperref[f:F-13]{\fid{F-13}}); a recording of SPI during \code{INIT} yields the ML-KEM seed (\hyperref[f:F-01]{\fid{F-01}}). Under model~B, a recording of \code{PAIRING} yields the pairing key and L3 access (\hyperref[f:F-05]{\fid{F-05}}), but pad blobs remain sealed under MCU keys and the PIN. D: unprotected L2 requests, frame corruption, or a cut of the TROPIC01 power line.\\
+\hyperref[tb:TB3]{TB3} SPI & S/I: pre-pairing SH0 (\hyperref[f:F-13]{\fid{F-13}}); a recording of SPI during \code{INIT} yields the ML-KEM seed (\hyperref[f:F-01]{\fid{F-01}}). Under model~B, a recording of \code{PAIRING} yields the pairing key and L3 access (\hyperref[f:F-05]{\fid{F-05}}), but pad blobs remain sealed under MCU keys and the PIN. The key also leaves the token in the file required for a firmware update (\hyperref[f:F-06]{\fid{F-06}}). D: unprotected L2 requests, frame corruption, or a cut of the TROPIC01 power line.\\
 \hyperref[tb:TB4]{TB4} PROVISION & S: a forged kiosk needs a leaf under the CA in the certificate pages (\hyperref[f:F-03]{\fid{F-03}} moves that CA). T: replaying an uplink or downlink (Table~\ref{tab:provision-wire}) is blocked by exporter binding and the fill identifier. I: pads travel inside ML-KEM TLS.\\
-\hyperref[tb:TB5]{TB5} USER & S: needs the owner key. I: the PIN travels only inside owner-pinned TLS. E: \code{MANAGE} without the PIN can change trust anchors (\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}).\\
-\hyperref[tb:TB6]{TB6} RMI & S: only pinned peers connect, and the claimed issuer must equal the authenticated caller (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}). T/D: a pinned peer writes only under a pair lease it holds, and can delete any share whose lease token it reads, through the handover path (\hyperref[f:F-08]{\fid{F-08}}). E: arguments, return values, and the registry stub are allow-list filtered (\hyperref[c:C-4]{C-4}). D: handshake reachability on the bind address (\hyperref[f:F-07]{\fid{F-07}}). I: metadata of any pair (\hyperref[f:F-15]{\fid{F-15}}). R: every deletion is logged by hash and the caller's pin.\\
+\hyperref[tb:TB5]{TB5} USER & S: needs the owner key. I: the PIN travels only inside owner-pinned TLS. E: \code{MANAGE} without the PIN can change trust anchors (\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-06]{\fid{F-06}}).\\
+\hyperref[tb:TB6]{TB6} RMI & S: only pinned peers connect, and the claimed issuer must equal the authenticated caller (\hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}). T/D: a pinned peer writes only under a pair lease it holds, and can delete any share whose lease token it reads, through the handover path (\hyperref[f:F-09]{\fid{F-09}}). E: arguments, return values, and the registry stub are allow-list filtered (\hyperref[c:C-4]{C-4}). D: handshake reachability on the bind address (\hyperref[f:F-08]{\fid{F-08}}). I: metadata of any pair (\hyperref[f:F-15]{\fid{F-15}}). R: every deletion is logged by hash and the caller's pin.\\
 \hyperref[tb:TB7]{TB7} KME & I under model~B (\hyperref[f:F-04]{\fid{F-04}}).\\
 \hyperref[tb:TB8]{TB8} HSM & S/I: the HSM PIN is read only from the environment, the env file, or a masked terminal prompt (\hyperref[c:C-5]{C-5}). The HSM itself is out of scope.\\
 \bottomrule
@@ -260,7 +260,7 @@ Every statement is about exposure, not measured leakage (Section~\ref{sec:limits
 
 \paragraph{Glitching pad consume.} Pad consume re-reads both cursor copies after decrypting a pad, advances the TROPIC01 counter and then MCU storage, reads both copies back, erases the pad slot, and only then releases the XOR result (\hyperref[c:C-7]{C-7}). A single fault on the advance is caught by the read-back. Pad reuse needs several coordinated faults, and consume itself needs the PIN. An attacker who holds the PIN can already read pads, so the residual case is producing two ciphertexts under one pad intended for a victim.
 
-The owner-key check, the enrolled-owner check, and the time-floor check are single decisions without duplicated checks. This is an accepted residual. A glitched owner-key check still needs the PIN for pads. A glitched enrolled-owner check gives at most the effect of \hyperref[f:F-06]{\fid{F-06}}.
+The owner-key check, the enrolled-owner check, and the time-floor check are single decisions without duplicated checks. This is an accepted residual. A glitched owner-key check still needs the PIN for pads. A glitched enrolled-owner check gives at most the effect of \hyperref[f:F-07]{\fid{F-07}}.
 
 \paragraph{TROPIC01 counters and slots.} MAC-and-Destroy \autocite{MAC-and-destroy} enforces the PIN budget in hardware, and pad slots are erased after use. The pad cursor is not hardware-monotonic: firmware writes it on every advance and at each new fill. Its value is protected by the cross-check against MCU storage and by the read-back after every write. A rewound counter alone gives no reuse, because the slots it would point back to are already erased. Pad uniqueness rests on erase after use, not on the counter.
 
@@ -270,7 +270,7 @@ The owner-key check, the enrolled-owner check, and the time-floor check are sing
 
 \subsection{Firmware and memory threats}
 \begin{itemize}
-\item \textbf{Firmware replacement.} The holder of the OEM keys can regress the unit and reflash it. Production \code{BOOT_LOCK=1} excludes replacement of NonSecure with the secrets kept. Replacing the Secure image needs a mass erase and a new enrollment. After pairing, \code{PAIRING EXPORT} must run before that erase.
+\item \textbf{Firmware replacement.} The holder of the OEM keys can regress the unit and reflash it. Production \code{BOOT_LOCK=1} excludes replacement of NonSecure with the secrets kept. Replacing the Secure image needs a mass erase and a new enrollment. After pairing, this requires exporting the pairing key (\hyperref[f:F-06]{\fid{F-06}}).
 \item \textbf{Malicious NonSecure.} It cannot be installed at RDP~2 without the OEM2 key (\hyperref[ta:TA-9]{TA-9}). If one were present from the factory, it could proxy USB, arm modes, and observe ciphertext. It could not read Secure RAM or flash.
 \item \textbf{Memory safety.} The NSC, frame, MANAGE, and \code{OWNER SET} parsers bound every length by the packet and buffer sizes. Every NonSecure pointer is range-checked, and received data is copied once into Secure memory. No veneer returns key material.
 \item \textbf{NSC entries.} The mutating commands are not NSC entries. NonSecure chooses the TLS mode and the Unix time, both bounded by the Secure checks.
@@ -280,7 +280,7 @@ The owner-key check, the enrolled-owner check, and the time-floor check are sing
 \subsection{Cryptographic and logic threats}
 \begin{itemize}
 \item \textbf{Pad reuse.} The cursor is advanced before the pad is erased and used, both copies are re-read, and a mismatch stops the token. Encrypt and decrypt use disjoint ranges. A decrypt skip-ahead burns the skipped pads. The slot index comes from the unauthenticated ciphertext, so a forged ciphertext can burn pads (\hyperref[f:F-02]{\fid{F-02}}). There is no rewind path. A power cut during consume burns a pad, which is accepted.
-\item \textbf{Pad reuse on the kiosk.} Both rows of a share carry one lease token, and a kiosk delivers stored material only when the lease tokens match. Writes and deletes run under the pair lease of the caller (\hyperref[c:C-2]{C-2}), including the handover path (\hyperref[f:F-08]{\fid{F-08}}). Pair locks are lost when a kiosk restarts.
+\item \textbf{Pad reuse on the kiosk.} Both rows of a share carry one lease token, and a kiosk delivers stored material only when the lease tokens match. Writes and deletes run under the pair lease of the caller (\hyperref[c:C-2]{C-2}), including the handover path (\hyperref[f:F-09]{\fid{F-09}}). Pair locks are lost when a kiosk restarts.
 \item \textbf{Zeroization.} Session exporters, uplink and MANAGE buffers, pairing-key copies, and pad keys are wiped after use. Wiping on power loss is covered by the erase on reset.
 \item \textbf{RNG.} The TRNG seeds the firmware DRBG and fails closed on error. TROPIC01 has its own TRNG. During \code{INIT}, values drawn from that TRNG cross SPI (\hyperref[f:F-01]{\fid{F-01}}).
 \item \textbf{Time.} The stored time floor is never lowered. A stale host time leaves the session on the floor. The floor is stored after a successful handshake (Section~\ref{sec:impl-nv}).
@@ -296,7 +296,7 @@ The owner-key check, the enrolled-owner check, and the time-floor check are sing
 
 \subsection{Kiosk and network threats}
 \begin{itemize}
-\item \textbf{RMI over an untrusted WAN.} With mutual post-quantum TLS and public-key pinning, an attacker without a pinned leaf gets only handshake reachability (\hyperref[f:F-07]{\fid{F-07}}). A mis-issued kiosk leaf is disconnected before the first RMI byte. A compromised pinned peer is limited to its own records, the handover deletion (\hyperref[f:F-08]{\fid{F-08}}), and metadata reads (\hyperref[f:F-15]{\fid{F-15}}). Its return values pass the reply filter (\hyperref[c:C-4]{C-4}).
+\item \textbf{RMI over an untrusted WAN.} With mutual post-quantum TLS and public-key pinning, an attacker without a pinned leaf gets only handshake reachability (\hyperref[f:F-08]{\fid{F-08}}). A mis-issued kiosk leaf is disconnected before the first RMI byte. A compromised pinned peer is limited to its own records, the handover deletion (\hyperref[f:F-09]{\fid{F-09}}), and metadata reads (\hyperref[f:F-15]{\fid{F-15}}). Its return values pass the reply filter (\hyperref[c:C-4]{C-4}).
 \item \textbf{KME.} See \hyperref[f:F-04]{\fid{F-04}}.
 \item \textbf{Provisioning binding.} The uplink is bound to this TLS session and to the token leaf (Table~\ref{tab:provision-wire}). The classical TROPIC01 signature is not used as the post-quantum identity, so this holds under model~B.
 \item \textbf{Local host.} The database file is owner-only. Pad material is HSM-wrapped at rest. Pad plaintext is in process RAM during fetch and provisioning, which is accepted.
@@ -307,10 +307,10 @@ UserApp opens no listening socket and no outbound URL. It uses only USB CDC, and
 
 A thief who has the PC, the owner PKCS\#12, and its password can:
 \begin{itemize}
-\item run \code{MANAGE}, including \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-10]{\fid{F-10}});
+\item run \code{MANAGE}, including \code{CREDS SAE} (\hyperref[f:F-03]{\fid{F-03}}) and \code{PAIRING LOAD} (\hyperref[f:F-06]{\fid{F-06}});
 \item replace the kiosk CA, and so act as a kiosk towards this token and inject pads they know.
 \end{itemize}
-The same thief \textbf{cannot} run \code{ENCRYPT} or \code{DECRYPT} without the PIN, which is only typed and never stored. A stolen \code{pairing-key.hex} is a password-wrapped blob. With the export password and SPI access it gives L3 as the paired host (\hyperref[f:F-05]{\fid{F-05}}).
+The same thief \textbf{cannot} run \code{ENCRYPT} or \code{DECRYPT} without the PIN, which is only typed and never stored. A stolen exported pairing-key file can also give access to the L3 session (\hyperref[f:F-06]{\fid{F-06}}).
 \section{Attacker capability matrix}\label{sec:matrix}
 Table~\ref{tab:matrix} lists, for each compromise position, what the attacker can and cannot do against the five protected outcomes: \textbf{R}ead pads (learn the pad), \textbf{I}nject pads (make a token use a pad the attacker knows), \textbf{E}ncrypt/\textbf{D}ecrypt on the victim's token, \textbf{Del}ete or desynchronize kiosk records, and \textbf{DoS}. ``Read pads'' includes learning a pad indirectly, for example by running \code{ENCRYPT} on known plaintext. Positions combine: an attacker holding several rows has the union of their capabilities.
 
@@ -332,11 +332,11 @@ R, I, E/D. Burn the 7 PIN tries (those attempts need the owner key). Read pads f
 \textbf{Token + PIN} (no owner key) &
 As above. Knowing the PIN does not open a USER session. &
 E/D: the USER TLS session requires the owner public key. Burn PIN tries. R and I as above. &
-\hyperref[f:F-09]{\fid{F-09}}\\
+\hyperref[f:F-10]{\fid{F-10}}\\
 \textbf{Token + owner key} (no PIN) &
 I: \code{CREDS SAE} swaps the PROVISION CA, then the attacker's own kiosk fills pads it knows; a new fill erases the existing pads (DoS). \code{PAIRING LOAD}; \code{MANAGE} status. Burn PIN tries. &
 E/D (needs the PIN). R of the \emph{existing} pads. \code{OWNER REPLACE} (needs the reset password). &
-\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}\\
+\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-06]{\fid{F-06}}\\
 \textbf{Token + owner key + PIN} &
 Everything the owner can do: E/D, and R of all \emph{remaining} pads via \code{ENCRYPT} on known plaintext (this consumes them); I via \hyperref[f:F-03]{\fid{F-03}}; DoS. &
 R of pads already consumed (their slots are erased after use). Affect other users' tokens. &
@@ -346,13 +346,13 @@ Nothing against the token until the token is reached. With later access to the t
 R, I, E/D, Del, DoS without the token. Authenticate to a production kiosk as a token with the owner key alone. &
 Section~\ref{sec:ca}\\
 \textbf{Home PC compromised} (malware) &
-Capture the owner PKCS\#12 and its password and \emph{keylog the PIN}, so while the token is plugged in it has full E/D and R of remaining pads. Read message plaintext on the PC. I via \hyperref[f:F-03]{\fid{F-03}}. Read \code{pairing-key.hex} and try the export password offline. In the lab, also read the client-CA private key left by \code{INIT LAB}. &
+Capture the owner PKCS\#12 and its password and \emph{keylog the PIN}, so while the token is plugged in it has full E/D and R of remaining pads. Read message plaintext on the PC. I via \hyperref[f:F-03]{\fid{F-03}}. Read the exported pairing-key file and try the export password offline. In the lab, also read the client-CA private key left by \code{INIT LAB}. &
 Use the token when it is unplugged. Read consumed pads. Reach kiosk records. &
-\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-10]{\fid{F-10}}\\
+\hyperref[f:F-03]{\fid{F-03}}, \hyperref[f:F-06]{\fid{F-06}}\\
 \textbf{One kiosk: root, with HSM access} &
 R of all pads for pairs this kiosk serves, both stored and new ones. I into tokens that come to it for \code{PROVISION}. Del and desynchronize records at peers for pairs this kiosk is a party to, and delete shares of other pairs through the handover path. Read any pair's metadata. DoS of its own clients. &
 E/D on any token. R of pads for pairs served only by other kiosks. Rewind pads already in a token. Send return values outside the reply allow-list. &
-\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}, \hyperref[c:C-4]{C-4}\\
+\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-15]{\fid{F-15}}, \hyperref[c:C-4]{C-4}\\
 \textbf{One kiosk: root, no HSM access} &
 R of \emph{new} pads in flight. Del, desync, and the handover and metadata capabilities as above, using the kiosk's pinned mTLS leaf. DoS. &
 R of the stored, HSM-wrapped records. E/D. &
@@ -360,7 +360,7 @@ R of the stored, HSM-wrapped records. E/D. &
 \textbf{Malicious peer kiosk} (valid kiosk leaf) &
 R of pads for pairs where it is the origin or peer (by design). Del and desync of records it is a party to. Del of shares of other pairs through the handover path, which is logged with its kiosk ID. Metadata of any pair. &
 R of pads for pairs it does not serve: the victim fetches material from its \emph{own} KME, and RMI returns no material. E/D. &
-\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}; \hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}\\
+\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-15]{\fid{F-15}}; \hyperref[c:C-1]{C-1}, \hyperref[c:C-2]{C-2}\\
 \textbf{QKD/KMS link} (MITM or KME compromised) &
 R of every pad that crosses that link. I in effect: supplying known key material yields pads the attacker knows on both tokens. DoS: withhold keys. &
 E/D on a token. Del of kiosk records. &
@@ -368,7 +368,7 @@ E/D on a token. Del of kiosk records. &
 \textbf{Network MITM} (no CA leaf) &
 DoS and traffic analysis. Reach the RMI ports on the configured bind address only, and only up to the mTLS handshake. &
 R, I, E/D, Del: RMI is mutual post-quantum TLS, and the token has no network path. &
-\hyperref[f:F-07]{\fid{F-07}}\\
+\hyperref[f:F-08]{\fid{F-08}}\\
 \textbf{Kiosk root CA compromised} &
 Mint kiosk leaves. Over RMI these are rejected unless their public key is also pinned. Act as a PROVISION server towards any token whose stored CA is that root, so I on tokens it can reach over USB. &
 E/D. R of pads not routed through an attacker kiosk or KME. &
@@ -376,7 +376,7 @@ Section~\ref{sec:ca}; \hyperref[f:F-14]{\fid{F-14}}\\
 \textbf{Client CA compromised} &
 Mint token certificates that the kiosk's USB side accepts, impersonate a token identity to a kiosk, and receive pads issued to that identity when the operator selects it. The owner certificate is self-signed; the token pins the owner public key and ignores any chain. &
 E/D on a real token. I into a real token. Del of RMI records. &
-\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-14]{\fid{F-14}}\\
+\hyperref[f:F-10]{\fid{F-10}}, \hyperref[f:F-14]{\fid{F-14}}\\
 \bottomrule
 \end{longtable}
 \end{small}
@@ -385,7 +385,7 @@ E/D on a real token. I into a real token. Del of RMI records. &
 \begin{itemize}
 \item Pad \emph{confidentiality} rests on the kiosk hosts and the KME link. Any compromise there reads pads in bulk, independent of the token and the PIN. A recording of SPI during \code{INIT} also yields the seed that later opens those pads (\hyperref[f:F-01]{\fid{F-01}}).
 \item Pad \emph{use on the token} rests on the conjunction of the owner key and the PIN. No single stolen item gives E/D.
-\item Record \emph{integrity} between kiosks rests on the \emph{pinned} peers. Each writes only under a pair lease it holds (\hyperref[c:C-2]{C-2}), and can delete a share of another pair through the handover path (\hyperref[f:F-08]{\fid{F-08}}).
+\item Record \emph{integrity} between kiosks rests on the \emph{pinned} peers. Each writes only under a pair lease it holds (\hyperref[c:C-2]{C-2}), and can delete a share of another pair through the handover path (\hyperref[f:F-09]{\fid{F-09}}).
 \item Burning the PIN budget needs the token and the owner key.
 \item A forged ciphertext burns the decrypt pads if the user decrypts it (\hyperref[f:F-02]{\fid{F-02}}).
 \end{itemize}
@@ -396,7 +396,7 @@ These controls are implemented in the current system and covered by its tests. S
 \item[C-1 RMI peer authentication by public-key pin]\phantomsection\label{c:C-1}
 The kiosk directory is mandatory and identical at every site. After mutual TLS, an inbound peer is accepted only if its leaf matches a pin in that directory, or the kiosk's own leaf. An outbound server leaf must match the pin of the configured kiosk. The kiosk refuses to start if its own pin does not match its leaf, or if the directory is missing or unsafely writable.
 \item[C-2 Caller-based authorization]\phantomsection\label{c:C-2}
-Every RMI call needs an authenticated caller. A lease is taken in the caller's name, and renew, release, insert, and delete act only on a lease that caller holds with the shown lease token. Insert also requires that the record names the caller's pin. The lease checks do not restrict which pair a caller may lock (\hyperref[f:F-08]{\fid{F-08}}).
+Every RMI call needs an authenticated caller. A lease is taken in the caller's name, and renew, release, insert, and delete act only on a lease that caller holds with the shown lease token. Insert also requires that the record names the caller's pin. The lease checks do not restrict which pair a caller may lock (\hyperref[f:F-09]{\fid{F-09}}).
 \item[C-3 Bind address]\phantomsection\label{c:C-3} The RMI registry and object port bind the configured address, by default the kiosk's own hostname from the kiosk directory.
 \item[C-4 Deserialization allow-lists]\phantomsection\label{c:C-4} Both directions of RMI pass allow-list filters. Call arguments, return values, registry stubs, and exceptions outside the allowed packages are rejected, and every rejection is logged.
 \item[C-5 Secret prompt]\phantomsection\label{c:C-5} A missing HSM PIN is read only from a real terminal, never from a redirected standard input.
@@ -414,7 +414,7 @@ Each finding is a residual risk. It gives its context, the attacker model, a sho
 
 \textbf{Behaviour.} Production enrollment runs \code{KEM INIT} before optional \code{PAIRING} (Section~\ref{sec:impl-user}). Until \code{PAIRING}, L3 uses the published factory key SH0 (Section~\ref{sec:impl-tropic}). \code{KEM INIT} draws the PIN master secret and the ML-KEM seed from the TROPIC01 random generator. Those values cross SPI inside the L3 session. The seed is later stored wrapped under the PIN result and the MCU token key, but the wrap happens after the plaintext seed has already crossed the bus. After pairing, later unwraps of the stored seed are protected by the paired L3 session, unless that session is itself opened (\hyperref[f:F-05]{\fid{F-05}}).
 
-Section~\ref{crypto_stack} states that confidentiality of the keys stored in the token depends on ML-KEM-768, not on the classical L3 session. That statement holds for pad blobs after pairing. It does not hold for the seed at \code{INIT}.
+Section~\ref{crypto_stack} states that, after pairing, confidentiality of the pads stored in the token depends on ML-KEM-768, not on that level-3 session. That statement holds for the stored pad blobs. It does not hold for the seed at \code{INIT}.
 
 \textbf{Attack.} The attacker records SPI while the owner runs \code{INIT}. Because SH0 is public, the attacker decrypts the L3 session, reads the seed, and later opens recorded \code{PROVISION} downlinks made to the matching public key. The same recording also yields the PIN master secret used to set up MAC-and-Destroy.
 
@@ -442,7 +442,7 @@ Section~\ref{crypto_stack} states that confidentiality of the keys stored in the
 
 \textbf{Attack sequence.}
 \begin{enumerate}
-\item Steal \code{user.p12} and its password from the home computer.
+\item Steal the owner's PKCS\#12 file and its password from the home computer.
 \item Connect the victim token and run \code{MANAGE CREDS SAE} with the attacker's CA.
 \item Run \code{PROVISION} against an attacker kiosk whose leaf chains to that CA, injecting pads that the attacker knows.
 \item The victim later encrypts with a known pad.
@@ -468,7 +468,7 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 \textbf{What a model-B attacker gets.}
 \begin{itemize}
 \item \textbf{From recorded sessions after \code{PAIRING}: nothing beyond model~A.} The pairing public key is not sent in a later handshake, so breaking only the ephemeral keys is not enough.
-\item \textbf{From a recording of \code{PAIRING}: full L3 access.} \code{PAIRING} writes the new host key inside a session opened with the published SH0 key. The attacker decrypts that session, reads the new public key, and under model~B derives the private key. From then on the attacker decrypts later sessions of this token and can open L3 as the MCU. The pairing secret is also reachable without model~B from page~22 (\hyperref[f:F-12]{\fid{F-12}}) or from an exported blob whose password is guessed (\hyperref[ta:TA-8]{TA-8}).
+\item \textbf{From a recording of \code{PAIRING}: full L3 access.} \code{PAIRING} writes the new host key inside a session opened with the published SH0 key. The attacker decrypts that session, reads the new public key, and under model~B derives the private key. From then on the attacker decrypts later sessions of this token and can open L3 as the MCU. The pairing secret is also reachable without model~B from page~22 (\hyperref[f:F-12]{\fid{F-12}}) or from the file exported for a firmware update (\hyperref[f:F-06]{\fid{F-06}}).
 \end{itemize}
 
 \textbf{Impact of an L3 session.} Pad blobs, the wrapped seed, and the PIN state remain sealed under MCU keys and the PIN, so they stay confidential. A rewritten cursor fails the MCU cross-check. The PIN budget can be reset if the attacker also recorded a successful PIN entry, because the re-arm value is the same each time and an older sealed PIN state is accepted again; the guesses still need the owner key. Denial of service remains possible by erasing slots or pairing state. Without the pairing secret, a bus attacker can only drop or corrupt frames.
@@ -477,7 +477,22 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 
 \textbf{Treatment:} The exposure is controlled operationally (\hyperref[m:M-3]{M-3}). \textbf{Accepted under model~B:} physical possession is the only control on the bus after pairing. An attacker who defeats it at \code{PAIRING} gains L3 access, but not pads, the PIN, or token secrets. Recording SPI \emph{before} pairing is the separate model-A finding \hyperref[f:F-01]{\fid{F-01}}.
 
-\subsection*{F-06: \texttt{OWNER SET} retry path installs the kiosk CA without owner authentication \hfill \sev{Low}}\phantomsection\label{f:F-06}
+\subsection*{F-06: Pairing key export for firmware updates \hfill \sev{Medium}}\phantomsection\label{f:F-06}
+\textbf{Context:} locked token (RDP~2) after \code{PAIRING}, before and during replacement of the Secure firmware image. \textbf{Model:} A, with a copy of the exported file and physical access to the token.
+
+\textbf{Behaviour.} Updating the Secure firmware image is the only case in which the level-3 (L3) pairing private key has to leave the token. Replacing this image requires a mass erase of the microcontroller, which deletes the pairing key. To preserve pairing, the owner must run \code{PAIRING EXPORT} before reflashing; if the owner forgets, the pairing slot is lost permanently. The exported key then exists in a file protected only by a password chosen by a person. This contradicts the goal of a logical vault, in which the token applies stored keys itself without disclosing them.
+
+\textbf{Attack.} An attacker who obtains the exported file can guess its 8--64 character password offline. A password chosen by a person does not have 256 bits of entropy. PBKDF2 (password-based key derivation function~2) slows that guessing; it does not add entropy. The wrap keeps the private key out of a plaintext file and out of the \code{PAIRING} reply. With the file, the guessed password, and physical access to the SPI bus, the attacker opens an L3 session as the microcontroller.
+
+\code{PAIRING LOAD} requires an empty pairing record in MCU storage, the export password, a 110-byte version-2 blob, and a public key that matches the unwrapped private key. It then loads that pairing key. By contrast, \code{PAIRING} generates the key on the token and retires SH0. The \code{PAIRING} reply is only \code{PAIRING ok}. The key leaves the token only as a \code{PAIRING EXPORT} blob. With the owner key, the exported pairing-key file, and the export password, on a token whose pairing record is empty, an attacker restores the old pairing and speaks L3 again. An attacker with the decrypted key and SPI access does not need \code{PAIRING LOAD}.
+
+\textbf{Impact:} S, T, I, D: the attacker reads sealed R-MEM contents over SPI and can erase slots or pairing state. As in \hyperref[f:F-05]{\fid{F-05}}, an L3 session alone does not expose pads, the PIN, or token secrets. Pads still need the token key, the fill identifier, and the PIN. QKD pads are never issued by the token.
+
+\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:H} $=$ \textbf{5.1}. \code{CVSS:4.0/AV:P/AC:H/AT:P/PR:N/UI:A/VC:L/VI:L/VA:H/SC:N/SI:N/SA:N} $=$ \textbf{4.4}. STRIDE: S, T, I, D, E. The severity is Medium because a firmware update places the pairing private key outside the token under a human-chosen password, although exploitation needs the file, a guessed password, and physical bus access.
+
+\textbf{Countermeasure:} The UserApp warns the owner to export the key immediately before a reflash and deletes the owner-only file after a successful restore. The owner should use a long random password for the export and delete any remaining copies. An authenticated firmware update that preserves the pairing key inside the token would remove both the export and the risk of losing the pairing.
+
+\subsection*{F-07: \texttt{OWNER SET} retry path installs the kiosk CA without owner authentication \hfill \sev{Low}}\phantomsection\label{f:F-07}
 \textbf{Context:} token after a failed enrollment. \textbf{Model:} A, physical USB.
 
 \textbf{Behaviour.} Enrollment is closed only after both the owner key and the token identity exist. If the owner key was stored but token-key generation failed, a later \code{OWNER SET} keeps the legitimate owner and still installs the kiosk CA from the unsigned enrollment blob.
@@ -492,16 +507,16 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 
 \textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N} $=$ \textbf{5.7}. \code{CVSS:4.0/AV:P/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N} $=$ \textbf{5.3}. STRIDE: S, T.
 
-\subsection*{F-07: RMI TLS handshake reachable by unauthenticated hosts on the bind address \hfill \sev{Low}}\phantomsection\label{f:F-07}
+\subsection*{F-08: RMI TLS handshake reachable by unauthenticated hosts on the bind address \hfill \sev{Low}}\phantomsection\label{f:F-08}
 \textbf{Context:} production kiosk. \textbf{Model:} A, any host that can reach the bind address.
 
 \textbf{Behaviour.} The registry and the object port listen on the configured bind address. The public-key pin check runs after the mutual-TLS handshake. Source filtering and handshake rate limiting are left to the host firewall.
 
 \textbf{Impact:} Any host that can route to the bind address can trigger the handshake. Handshake floods are a DoS vector. An unpinned client gets no RMI access.
 
-\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L} $=$ \textbf{5.3}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N} $=$ \textbf{6.9}. STRIDE: D. The severity is Low, because the parameter sheet requires a firewall allow-list. \textbf{Countermeasure:} \hyperref[m:M-4]{M-4}.
+\textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L} $=$ \textbf{5.3}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N} $=$ \textbf{6.9}. STRIDE: D. The severity is Low, because Section~\ref{sec:params} requires a firewall allow-list. \textbf{Countermeasure:} \hyperref[m:M-4]{M-4}.
 
-\subsection*{F-08: RMI \texttt{deleteRecord} lets a pinned non-party delete a share under its own lease \hfill \sev{Low}}\phantomsection\label{f:F-08}
+\subsection*{F-09: RMI delete operation lets a pinned non-party remove a share under its own lease \hfill \sev{Low}}\phantomsection\label{f:F-09}
 \textbf{Context:} production kiosk; untrusted WAN. \textbf{Model:} A, holding a \emph{pinned} kiosk leaf.
 
 \textbf{Behaviour.} A pair lease can be taken by any authenticated caller, and a delete under that lease succeeds whenever the shown lease token matches. Neither step checks that the caller is a party of the row. Metadata returns the lease token (\hyperref[f:F-15]{\fid{F-15}}). This path serves the re-provision handover: the kiosk the token has moved to must remove an old share it is not a party to. Each deletion is logged with the caller's pin. Pair locks are ordered by kiosk identifier.
@@ -518,7 +533,7 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 
 \textbf{Accepted:} the re-provision handover needs this path. Only pinned kiosks reach RMI (\hyperref[c:C-1]{C-1}), and every deletion is logged.
 
-\subsection*{F-09: token does not validate the peer chain on ENCRYPT/\allowbreak DECRYPT/\allowbreak MANAGE \hfill \sev{Low}}\phantomsection\label{f:F-09}
+\subsection*{F-10: token does not validate the peer chain on ENCRYPT/\allowbreak DECRYPT/\allowbreak MANAGE \hfill \sev{Low}}\phantomsection\label{f:F-10}
 \textbf{Behaviour.} USER sessions identify the peer by the pinned owner public key alone. Validity period, issuer, and revocation of the owner certificate are never evaluated.
 
 \textbf{Impact:} Revoking the owner key at a CA has no effect on the token. A stolen owner key stays valid until \code{OWNER REPLACE}.
@@ -526,15 +541,6 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 \textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{2.7}. CVSS:4.0 $=$ \textbf{1.0}. STRIDE: S.
 
 \textbf{Accepted:} pinning by design. The token trusts exactly one owner key, which needs no clock, revocation list, or network on the token.
-
-\subsection*{F-10: \texttt{PAIRING LOAD} is weaker than \texttt{PAIRING} \hfill \sev{Low}}\phantomsection\label{f:F-10}
-\textbf{Behaviour.} \code{PAIRING LOAD} requires an empty pairing record in MCU storage, the export password, a 110-byte version-2 blob, and a public key that matches the unwrapped private key. It then loads that pairing key. By contrast, \code{PAIRING} generates the key on the token and retires SH0. The \code{PAIRING} reply is only \code{PAIRING ok}. The key leaves the token only as a \code{PAIRING EXPORT} blob.
-
-\textbf{Sequence.} With the owner key, \code{pairing-key.hex}, and the export password, on a token whose pairing record is empty, an attacker restores the old pairing and speaks L3 again. Combined with SPI access, this exposes sealed R-MEM contents. Pads still need the token key, the fill identifier, and the PIN. QKD pads are never issued by the token.
-
-\textbf{Scores:} \code{CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{2.7}. CVSS:4.0 $=$ \textbf{1.0}. STRIDE: E.
-
-\textbf{Accepted:} the command needs the owner key, the export blob, the export password, and an empty pairing record at the same time, so it restores only a pairing the owner already holds. A password chosen by a person does not have 256 bits of entropy, so an attacker who copies the blob can guess the password offline. PBKDF2 slows that guessing; it does not add entropy. The wrap still keeps the private key out of a plaintext file and out of the \code{PAIRING} reply.
 
 \subsection*{F-11: Unauthenticated USB console discloses state \hfill \sev{Low}}\phantomsection\label{f:F-11}
 \textbf{Behaviour.} Read-only console commands answer any host. Together they reveal enrollment state, peer nicknames and hashes, and the remaining pad budget.
@@ -562,10 +568,10 @@ The stolen owner key also allows the other \code{MANAGE} actions. It does \textb
 
 \textbf{Scores:} \code{CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N} $=$ \textbf{3.3}. CVSS:4.0 $=$ \textbf{2.1}. STRIDE: S, E. The scores apply only if the lab CAs were used in production. \textbf{Countermeasure:} \hyperref[m:M-7]{M-7}.
 
-\subsection*{F-15: RMI \texttt{getRecordMetadata} answers any pinned peer for any pair \hfill \sev{Info}}\phantomsection\label{f:F-15}
+\subsection*{F-15: RMI metadata query answers any pinned peer for any pair \hfill \sev{Info}}\phantomsection\label{f:F-15}
 \textbf{Behaviour.} Metadata requires an authenticated caller but performs no party check, because the handover path reads the old share's lease token first. It returns the state, the lease token, both pins, and the pad length for a hash pair.
 
-\textbf{Impact:} A pinned peer learns which pairs exist on a kiosk and with which kiosk. That is reconnaissance for \hyperref[f:F-08]{\fid{F-08}}. No pad material is returned.
+\textbf{Impact:} A pinned peer learns which pairs exist on a kiosk and with which kiosk. That is reconnaissance for \hyperref[f:F-09]{\fid{F-09}}. No pad material is returned.
 
 \textbf{Scores:} \code{CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:N/A:N} $=$ \textbf{2.7}. \code{CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N} $=$ \textbf{5.1}. STRIDE: I.
 
@@ -578,7 +584,7 @@ The findings that are not accepted by design are covered by the following counte
 \item[{M-1 Authenticated ciphertext transport (users; \hyperref[f:F-02]{F-02})}]\phantomsection\label{m:M-1} Carry ciphertexts only over an external, secure, authenticated channel between the two users, and decrypt only messages whose sender that channel has authenticated. The same countermeasure covers the plaintext malleability.
 \item[{M-2 KME link (kiosk operator; \hyperref[f:F-04]{F-04})}]\phantomsection\label{m:M-2} Run the kiosk--KME link on a private cable or segment that a network attacker cannot record. A KME with post-quantum support also needs a client configuration that rejects classical negotiation.
 \item[{M-3 TROPIC01 bus custody (manufacturer, operator, and user; \hyperref[f:F-05]{F-05})}]\phantomsection\label{m:M-3} The user runs \code{PAIRING} on a unit that has not left their custody since it was issued, so that no recording of the SH0 session exists. Then seal the development kit over the TROPIC01 traces, keep the token, and treat a broken seal as a lost token. No board change is involved.
-\item[{M-4 Network exposure (kiosk operator; \hyperref[f:F-07]{F-07})}]\phantomsection\label{m:M-4} Set a firewall allow-list for the RMI ports from the kiosk directory with the peer addresses only, and a per-source rate limit on new TLS connections.
+\item[{M-4 Network exposure (kiosk operator; \hyperref[f:F-08]{F-08})}]\phantomsection\label{m:M-4} Set a firewall allow-list for the RMI ports from the kiosk directory with the peer addresses only, and a per-source rate limit on new TLS connections.
 \item[{M-5 Readout protection (manufacturer; \hyperref[f:F-12]{F-12})}]\phantomsection\label{m:M-5} Set RDP level~2 with per-token OEM keys as the last production step (Section~\ref{sec:params}). Keep the OEM keys offline.
 \item[{M-6 Pairing by the user before use (user; \hyperref[f:F-13]{F-13})}]\phantomsection\label{m:M-6} The user runs \code{PAIRING} before the token is used (Section~\ref{sec:params}), so that the published SH0 key no longer opens an L3 session. Pairing before use does not by itself close \hyperref[f:F-01]{\fid{F-01}}, because current enrollment pairs after \code{KEM INIT}.
 \item[{M-7 Production PKI (CA operator; \hyperref[f:F-14]{F-14})}]\phantomsection\label{m:M-7} The lab CA tooling is lab-only. For production, the CA issues certificates as described in Section~\ref{sec:mit-ca}.
@@ -594,20 +600,20 @@ The context separation in Section~\ref{sec:impl-contexts} prevents a token leaf 
 \item \textbf{CA certificates.} CA flag with path length zero, certificate-signing key usage, random serials, and a validity matched to the rotation plan.
 \item \textbf{Leaf certificates.} End-entity flag, digital-signature usage, and extended key usage by role: server and client authentication for kiosks on RMI, server authentication for provisioning, and client authentication for tokens.
 \item \textbf{Relying parties.} The kiosk checks the issuer and the public-key pin. The token installs the \code{CREDS SAE} certificate as given. Neither checks extended key usage; the separation is enforced by the issuer, the pins, and the owner's choice of CA (Section~\ref{sec:ca}).
-\item \textbf{Lifecycle.} Document issuance and revocation. Rotating a kiosk key means updating the pins on every peer. For a lost owner key, run \code{OWNER REPLACE} with a new key, because revocation does not reach the token (\hyperref[f:F-09]{\fid{F-09}}).
+\item \textbf{Lifecycle.} Document issuance and revocation. Rotating a kiosk key means updating the pins on every peer. For a lost owner key, run \code{OWNER REPLACE} with a new key, because revocation does not reach the token (\hyperref[f:F-10]{\fid{F-10}}).
 \end{itemize}
 
 \section{Hardware and operational parameters}\label{sec:params}
 
 \subsection{Token (production, locked)}
-The manufacturer verifies the option bytes in Table~\ref{tab:impl-optionbytes} and both OEM key lock bits before issue. Pairing before the provisioning seed, pairing before use, and the seal over the TROPIC01 traces are \hyperref[m:M-8]{M-8}, \hyperref[m:M-6]{M-6}, and \hyperref[m:M-3]{M-3}. Check successful owner enrollment and the exported token public key. A failed enrollment must not be treated as complete (\hyperref[f:F-06]{\fid{F-06}}).
+The manufacturer verifies the option bytes in Table~\ref{tab:impl-optionbytes} and both OEM key lock bits before issue. Pairing before the provisioning seed, pairing before use, and the seal over the TROPIC01 traces are \hyperref[m:M-8]{M-8}, \hyperref[m:M-6]{M-6}, and \hyperref[m:M-3]{M-3}. Check successful owner enrollment and the exported token public key. A failed enrollment must not be treated as complete (\hyperref[f:F-07]{\fid{F-07}}).
 
 A locked token still exposes USB CDC, the board SPI bus (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[f:F-05]{\fid{F-05}}), the kiosk that provisions it, and the home computer that holds the owner key.
 
 \subsection{Kiosk host (production)}
 \begin{itemize}
 \item A dedicated server with no wireless interface. Every interface except the uplink is firewalled down.
-\item RMI: bind the configured address (\hyperref[c:C-3]{C-3}) and install the identical kiosk directory as \code{SAE_NODES_FILE}. The kiosk will not start without it. The firewall denies by default and allows the RMI ports only from the peer addresses (\hyperref[m:M-4]{M-4}).
+\item RMI: bind the configured address (\hyperref[c:C-3]{C-3}) and install the identical kiosk directory at the configured path. The kiosk will not start without it. The firewall denies by default and allows the RMI ports only from the peer addresses (\hyperref[m:M-4]{M-4}).
 \item KME: a private cable or segment (\hyperref[f:F-04]{\fid{F-04}}, \hyperref[m:M-2]{M-2}).
 \item HSM: a real Utimaco on a management network or a direct link. The HSM PIN is entered on an interactive console.
 \item The database stays on a local disk, owner-only, under a dedicated service account.
@@ -618,8 +624,8 @@ A locked token still exposes USB CDC, the board SPI bus (\hyperref[f:F-01]{\fid{
 \subsection{Home PC}
 \begin{itemize}
 \item Full-disk encryption.
-\item \code{user.p12} password-protected and readable only by the user.
-\item \code{pairing-key.hex} readable only by the user, and only while a reflash backup is needed. The owner must create it with \code{PAIRING EXPORT} before a reflash. After a successful standalone \code{PAIRING LOAD}, or after a successful full \code{INIT PROD} restore, the UserApp deletes it.
+\item The owner's PKCS\#12 file is password-protected and readable only by the user.
+\item The exported pairing-key file is readable only by the user, and only while a reflash backup is needed. The owner must create it with \code{PAIRING EXPORT} before a reflash. After a successful standalone \code{PAIRING LOAD}, or after a successful full \code{INIT PROD} restore, the UserApp deletes it.
 \item No cloud sync of the certificate directory.
 \item No client-CA private key on the PC in production.
 \end{itemize}
@@ -629,10 +635,10 @@ A locked token still exposes USB CDC, the board SPI bus (\hyperref[f:F-01]{\fid{
 \begin{itemize}
 \item The PIN is the last line of defense: 8--16 characters and \textbf{7} online tries, after which MAC-and-Destroy destroys the seed-wrapping key. A PIN attempt needs the owner key. Under model~B, an attacker with L3 access, a recorded PIN entry, and the owner key can reset the tries (\hyperref[f:F-05]{\fid{F-05}}).
 \item The owner key alone can retarget \code{PROVISION} (\hyperref[f:F-03]{\fid{F-03}}, a product decision), but cannot decrypt.
-\item The \code{OWNER SET} retry after a failed enrollment (\hyperref[f:F-06]{\fid{F-06}}), closed by the enrollment check.
-\item The re-provision handover: a pinned non-party can delete a share and read any pair's metadata (\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}).
-\item Owner identity by public-key pin only, without chain, expiry, or revocation checks on the token (\hyperref[f:F-09]{\fid{F-09}}).
-\item \code{PAIRING LOAD} with the owner key, the export blob, and the export password on an empty pairing record (\hyperref[f:F-10]{\fid{F-10}}). A human password is weaker than a 256-bit key.
+\item The \code{OWNER SET} retry after a failed enrollment (\hyperref[f:F-07]{\fid{F-07}}), closed by the enrollment check.
+\item The re-provision handover: a pinned non-party can delete a share and read any pair's metadata (\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-15]{\fid{F-15}}).
+\item Owner identity by public-key pin only, without chain, expiry, or revocation checks on the token (\hyperref[f:F-10]{\fid{F-10}}).
+\item Exporting the pairing key for a firmware update and restoring it with \code{PAIRING LOAD} on an empty pairing record (\hyperref[f:F-06]{\fid{F-06}}).
 \item Read-only USB console commands are unauthenticated (\hyperref[f:F-11]{\fid{F-11}}).
 \item The owner-key, enrolled-owner, and time-floor decisions are single branches without duplicated checks (Section~\ref{sec:sca}).
 \item Invasive readout of SRAM remanence on a chip that is kept from booting (\hyperref[c:C-8]{C-8}, Section~\ref{sec:sca}).
@@ -648,7 +654,7 @@ A locked token still exposes USB CDC, the board SPI bus (\hyperref[f:F-01]{\fid{
 \item \textbf{SPI during \code{INIT}.} Until pairing is moved before \code{KEM INIT}, confidentiality of the provisioning seed rests on an unrecorded bus in the user's custody (\hyperref[f:F-01]{\fid{F-01}}, \hyperref[m:M-8]{M-8}).
 \item \textbf{Plaintext secrets on page~22} are protected against non-invasive readout by RDP~2 (\hyperref[f:F-12]{\fid{F-12}}, \hyperref[m:M-5]{M-5}).
 \item \textbf{Invasive and fault attacks on the STM32U535.} Software ML-DSA-65 and ML-KEM-768 are exposed to power and EM analysis. TROPIC01's countermeasures are vendor claims (\hyperref[ta:TA-1]{TA-1}).
-\item \textbf{A compromised pinned peer kiosk} stays inside the trust set for the records it is a party to, plus the accepted handover capabilities (\hyperref[f:F-08]{\fid{F-08}}, \hyperref[f:F-15]{\fid{F-15}}).
+\item \textbf{A compromised pinned peer kiosk} stays inside the trust set for the records it is a party to, plus the accepted handover capabilities (\hyperref[f:F-09]{\fid{F-09}}, \hyperref[f:F-15]{\fid{F-15}}).
 \item \textbf{Pin configuration.} The kiosk directory is a trust anchor. Every site needs an identical copy, distributed out of band.
 \item \textbf{Manual revocation} leaves a window between a loss and its revocation.
 \item \textbf{Model~B on TROPIC01 L3.} Possession, the seal, and \code{PAIRING} in custody are its controls after pairing (\hyperref[f:F-05]{\fid{F-05}}, \hyperref[m:M-3]{M-3}). An attacker who defeats them gains L3 access, but not pads, the PIN, or token secrets.

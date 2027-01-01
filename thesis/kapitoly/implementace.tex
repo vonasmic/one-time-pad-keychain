@@ -6,24 +6,27 @@
 The system has three parts: the token firmware, the Java kiosk software, and UserApp. The firmware performs TLS, enrollment, PIN checks, and OTP operations in the Secure world. The Java applications provide the USB transport and the interfaces to the user, the peer kiosks, and the KME. The algorithm selection is in Section~\ref{crypto_stack}. This chapter describes its implementation.
 
 \section{Token firmware}
+During provisioning, the uplink is the message that the token sends to the kiosk, and the downlink is the message in which the kiosk sends the fill to the token (Table~\ref{tab:provision-wire}). The token stores a cursor for each direction, which marks the next unused pad slot. It also stores a time floor, the time below which the token's clock does not go, even if the host supplies an earlier time.
+
+\label{sec:impl-se}
+\subsection{TrustZone and the non-secure callable (NSC) interface}
+\label{sec:impl-trustzone}
+The STM32U535 runs a Secure image and a NonSecure image (Figure~\ref{fig:se}). Secure startup initializes the 160\,MHz clock, the SAU (security attribution unit), the GTZC (global TrustZone controller), RNG, RTC, and internal tamper handling, followed by wolfSSL, libtropic, and the session engine. It sets the NonSecure vector table and stack pointer and transfers control to the NonSecure reset handler. The two images have separate linker scripts and stacks.
+
+NonSecure owns USB and the console. Secure owns TLS, the token identity, persistent state, and the TROPIC01 SPI link. The NSC interface accepts transport bytes and session events. It never returns keys or pads. Every input and output pointer passes a CMSE (Cortex-M security extension) range check, and received bytes are copied into Secure-owned rings before they are processed.
+
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{img/SE_diagram.drawio.pdf}
     \caption{The token: USB from the host, the non-secure image, the secure world, and TROPIC01.}
     \label{fig:se}
 \end{figure}
-\label{sec:impl-se}
-\subsection{TrustZone and the NSC interface}
-\label{sec:impl-trustzone}
-The STM32U535 runs a Secure image and a NonSecure image. Secure startup initializes the 160\,MHz clock, SAU, GTZC, RNG, RTC, and internal tamper handling, followed by wolfSSL, libtropic, and the session engine. It sets the NonSecure vector table and stack pointer and transfers control to the NonSecure reset handler. The two images have separate linker scripts and stacks.
-
-NonSecure owns USB and the console. Secure owns TLS, the token identity, persistent state, and the TROPIC01 SPI link. The NonSecure Callable (NSC) interface accepts transport bytes and session events. It never returns keys or pads. Every input and output pointer passes a CMSE range check, and received bytes are copied into Secure-owned rings before they are processed.
 
 \subsection{USB}
 \label{sec:impl-usb}
-The token appears to the host as a full-speed USB CDC ACM device implemented with USBX. Every frame starts with a five-byte header: magic \code{0x6767}, a one-byte type, and a little-endian 16-bit payload length. A payload is at most 1024 bytes. Type \code{0x00} carries console commands and replies. Type \code{0x01} carries the Secure byte stream, for example, the TLS bytes that NonSecure forwards to Secure.
+The token appears to the host as a full-speed USB CDC ACM (communications device class, abstract control model) device implemented with USBX. Every frame starts with a five-byte header: magic \code{0x6767}, a one-byte type, and a little-endian 16-bit payload length. A payload is at most 1024 bytes. Type \code{0x00} carries console commands and replies. Type \code{0x01} carries the Secure byte stream, for example, the TLS bytes that NonSecure forwards to Secure.
 
-USB CDC ACM is used instead of UART or NFC. One USB cable carries both data and power and plugs directly into a PC, whereas UART needs an adapter or a separate power supply. NFC offers at most 424\,kbit/s, against 12\,Mbit/s for full-speed USB, and requires a reader on the host. USB CDC ACM also gives TLS the byte stream it expects, and the host sees the token as a serial port. The commands are not ISO/IEC~7816-4 APDUs \autocite{ISO7816_4}. A short APDU carries at most 255 bytes of data and an extended APDU about 64\,KiB, while the downlink of a full fill is up to about 236\,KiB on chip firmware~2.x (about 221\,KiB on 1.x) and an ML-DSA-65 signature has 3309 bytes. APDUs also follow a strict host-driven command-response model, whereas the token is the TLS client. Only the project's own Java applications talk to the token, so compatibility with third-party smart-card clients is not needed.
+USB CDC ACM is used instead of UART (universal asynchronous receiver-transmitter) or NFC (near-field communication). One USB cable carries both data and power and plugs directly into a PC, whereas UART needs an adapter or a separate power supply. NFC according to NFCIP-1 communicates at 106, 212 or 424\,kbit/s \autocite{ECMA340}, whereas full-speed USB operates at 12\,Mbit/s \autocite{USB20}; NFC also requires a reader on the host. USB CDC ACM also gives TLS the byte stream it expects, and the host sees the token as a serial port. The commands are not ISO/IEC~7816-4 APDUs (application protocol data units) \autocite{ISO7816_4}. A short APDU carries at most 255 bytes of data and an extended APDU about 64\,KiB, while the downlink of a full fill is up to about 236\,KiB on chip firmware~2.x (about 221\,KiB on 1.x) and an ML-DSA-65 signature has 3309 bytes. APDUs also follow a strict host-driven command-response model, whereas the token is the TLS client. Only the project's own Java applications talk to the token, so compatibility with third-party smart-card clients is not needed.
 
 \subsection{TLS and cryptography}
 \label{sec:impl-se-tls}
@@ -43,14 +46,14 @@ The token is a TLS~1.3 client built on wolfSSL/wolfCrypt 5.9.4, with ML-KEM-768,
     \end{itemize}
 \end{itemize}
 \end{samepage}
-In TLS, the mode decides how the peer is authenticated. In PROVISION, the token loads the kiosk CA from pages~20--21 and verifies the kiosk's server chain. In ENCRYPT, DECRYPT, and MANAGE, it verifies UserApp only against the pinned owner key from page 22. In PROVISION, ENCRYPT, and DECRYPT, the token presents its own certificate and authenticates with the token ML-DSA-65 key. In MANAGE, it presents no token certificate. The token regenerates that key from its 32-byte NV seed and gives wolfSSL a transient 6016-byte PKCS\#8 copy in an arena buffer. The seed, the expanded temporary key, and the DER buffer are wiped after use.
+In TLS, the mode decides how the peer is authenticated. In PROVISION, the token loads the kiosk CA from pages~20--21 and verifies the kiosk's server chain. In ENCRYPT, DECRYPT, and MANAGE, it verifies UserApp only against the pinned owner key from page 22. In PROVISION, ENCRYPT, and DECRYPT, the token presents its own certificate and authenticates with the token ML-DSA-65 key. In MANAGE, it presents no token certificate. The token regenerates that key from its 32-byte seed stored in non-volatile (NV) flash and gives wolfSSL a transient 6016-byte PKCS\#8 copy in an arena buffer. The seed, the expanded temporary key, and the DER buffer are wiped after use.
 
 \subsection{Non-volatile state}
 \label{sec:impl-nv}
 The linker reserves \textbf{20 pages} (160\,KiB) for \textbf{Secure} code. Each flash page is 8\,KiB. \textbf{Pages~20--21} (\code{0x0C028000}) provide 16\,KiB for the \textbf{kiosk CA} and \textbf{token certificate} as DER. Each certificate is at most 6000 bytes; credential writes erase and program both pages. \textbf{Page~22} (\code{0x0C02C000}) stores the \textbf{token state}. \textbf{Page~23} (\code{0x0C02E000}) is the \textbf{NSC region}. It contains the veneers and selected read-only strings and library data, not only veneer instructions. \textbf{NonSecure} code starts at \code{0x08030000} and has 64\,KiB.
 
 \subsubsection{NV Flash}
-Page~22 is plaintext at the offsets in Table~\ref{tab:nv-record}. Multi-byte integers are little-endian. The base record ends at byte~3915. One tail, bytes 3920--8191, holds every later record. A fill record is 48 bytes. Every other record is 16 bytes, with a 16-bit checksum in bytes 2--3.
+Page~22 is plaintext at the offsets in Table~\ref{tab:nv-record}. Multi-byte integers are little-endian. The base record ends at byte~3915. One tail, bytes 3920--8191, holds every later record. For each direction, the base is the first slot of that direction in the current fill, and the end is the slot after its last pad. A fill record is 48 bytes. Every other record is 16 bytes, with a 16-bit checksum in bytes 2--3.
 \begin{longtable}{p{0.24\textwidth}p{0.68\textwidth}}
 \toprule Bytes & Contents \\ \midrule\endhead
 0--31 & \code{secure_dwk}, 32 bytes, generated once \\
@@ -89,7 +92,7 @@ The production configuration is listed below. These are deployment requirements.
 \code{TZEN}, \code{DBANK}, \code{SWAP_BANK} & 1, 0, 0 \\
 \code{SECBOOTADD0}, \code{NSBOOTADD0} & \code{0x180000}, \code{0x100600} \\
 \code{SECWM1_PSTRT}, \code{SECWM1_PEND} & \code{0x0}, \code{0x17}; pages 0--23 Secure \\
-\code{BOOT_LOCK} & 1, set before RDP~2 \\
+\code{BOOT_LOCK} & 1, set before readout protection (RDP) level~2 \\
 \code{SRAM_RST}, \code{SRAM2_RST} & 0, 0; erase SRAM on reset \\
 \code{OEM1KEY}, \code{OEM2KEY} & Independent random 64-bit keys per token; stored offline \\
 \code{RDP} & \code{0xCC} (level~2), through level~1, as the final step \\
@@ -104,10 +107,10 @@ The project's manufacturing procedure supplies the basic mapping and OEM-key set
 \subsection{TROPIC01}
 \label{sec:impl-tropic}
 \paragraph{libtropic and L3}
-The firmware talks to TROPIC01 through libtropic v4.1.0 over the STM32 SPI1 port (SPI mode~0, 20\,MHz clock). At startup it initializes the chip, reads the chip public key from the chip certificate store, and opens an L3 session. It does not verify that certificate chain. The initial session uses the SDK SH0 identity. \code{PAIRING}, run in user custody, replaces it: it creates a random X25519 host key, writes it to an empty pairing slot~1--3, stores the slot and host key pair in MCU NV, invalidates SH0 slot~0, and restarts L3. The private key stays in MCU NV. A second \code{PAIRING} is refused while NV already holds a pairing key. \code{PAIRING EXPORT} derives an AES-256 key from a dedicated 8--64 character password and a random 16-byte salt with PBKDF2-HMAC-SHA256 (100000 iterations), then wraps \code{slot | priv | pub} (65 bytes) with AES-GCM and AAD \code{SE\_pairing\_export\_v2}. The blob is version~2, 110 bytes: version, salt, 12-byte nonce, ciphertext, and 16-byte tag. \code{PAIRING LOAD} unwraps that blob inside the token and checks that the public key matches the private key. Standalone \code{PAIRING LOAD} restores L3 only and does not write Tropic. After an MCU erase, \code{INIT PROD} can reuse \code{pairing-key.hex}: it enrolls a new owner, loads the pairing, runs \code{TROPIC RESET} to wipe leftover Tropic user data, then finishes enrollment with a new PIN. The chip's L3 is classical.
+The firmware talks to TROPIC01 through libtropic v4.1.0 over the STM32 SPI1 port (SPI mode~0, 20\,MHz clock). At startup it initializes the chip, reads the chip public key from the chip certificate store, and opens an L3 session. It does not verify that certificate chain. The initial session uses SH0, the published factory pairing key. \code{PAIRING}, run in user custody, replaces it: it creates a random X25519 host key, writes it to an empty pairing slot~1--3, stores the slot and host key pair in MCU NV, invalidates SH0 slot~0, and restarts L3. The private key stays in MCU NV. A second \code{PAIRING} is refused while NV already holds a pairing key. \code{PAIRING EXPORT} derives an AES-256 key from a dedicated 8--64 character password and a random 16-byte salt with PBKDF2-HMAC-SHA256 (100000 iterations), then wraps \code{slot | priv | pub} (65 bytes) with AES-GCM and AAD \code{SE\_pairing\_export\_v2}. The blob is version~2, 110 bytes: version, salt, 12-byte nonce, ciphertext, and 16-byte tag. \code{PAIRING LOAD} unwraps that blob inside the token and checks that the public key matches the private key. Standalone \code{PAIRING LOAD} restores L3 only and does not write Tropic. After an MCU erase, \code{INIT PROD} can reuse \code{pairing-key.hex}: it enrolls a new owner, loads the pairing, runs \code{TROPIC RESET} to wipe leftover Tropic user data, then finishes enrollment with a new PIN. The chip's L3 is classical.
 
 \paragraph{R-MEM layout}
-The R-MEM slots have fixed roles: slots~0--2 hold the 1088-byte ML-KEM ciphertext, slots~3--509 hold 507 sealed pad images, slot~510 holds the wrapped 64-byte ML-KEM seed, and slot~511 holds the sealed PIN state. The firmware accounts for the different R-MEM capacities of different chip firmware versions. AEAD metadata reduces a 444-byte slot to 415 bytes of pad plaintext on the benchmark token. Pads are divided between encrypt and decrypt halves.
+R-MEM, the non-volatile memory of TROPIC01, is organized in slots with fixed roles (Figure~\ref{fig:rmem}): slots~0--2 hold the 1088-byte ML-KEM ciphertext, slots~3--509 hold 507 sealed pad images, slot~510 holds the wrapped 64-byte ML-KEM seed, and slot~511 holds the sealed PIN state. The firmware accounts for the different R-MEM capacities of different chip firmware versions. AEAD (authenticated encryption with associated data) metadata reduces a 444-byte slot to 415 bytes of pad plaintext on the benchmark token. Pads are divided between encrypt and decrypt halves.
 
 \begin{figure}
     \centering
@@ -167,12 +170,7 @@ After a successful PIN check, the token derives the KEK from the PIN result and 
 Four TROPIC01 mcounters hold the encrypt and decrypt consume cursors and their end values. Each one is mirrored in MCU NV. How a pad is opened, advanced, and erased is in Section~\ref{sec:impl-otp}.
 
 \subsection{Encrypt and decrypt}
-\begin{figure}[p]
-    \centering
-    \includegraphics[width=\textwidth]{img/encrypt_decrypt_flow.pdf}
-    \caption{Encrypt and decrypt at the user site.}
-    \label{fig:encdec}
-\end{figure}
+\fullpagefigure{img/encrypt_decrypt_flow.pdf}{Encrypt and decrypt at the user site.}{fig:encdec}
 \label{sec:impl-otp}
 Figure~\ref{fig:encdec} shows this exchange at the user site. The firmware process starts when the host arms \code{ENCRYPT} or \code{DECRYPT}. After the owner-pinned handshake in Section~\ref{sec:impl-se-tls}, the token checks the UserApp certificate against the pinned owner public key. A mismatch aborts the session without opening any pad.
 
@@ -182,7 +180,7 @@ A successful check unwraps the provisioning seed and reconstructs the ML-KEM key
 
 A short budget closes the key and returns exhausted, with no pad opened. When the budget holds, the firmware reads the ML-KEM ciphertext from slots~0--2, decapsulates the 32-byte shared secret of this fill, and wipes the seed. The session keeps the shared secret.
 
-Slots~3--509 are split into two halves: 253 and 254 pads. The downlink item \code{decrypt_half} (Table~\ref{tab:provision-wire}) selects the decrypt half: 0 assigns decryption to the lower half and encryption to the upper half, while 1 swaps them. The origin token receives 0 and the peer receives 1, so each token encrypts with the half that the other decrypts. 
+Slots~3--509 are split into two halves: 253 and 254 pads. The downlink item \code{decrypt_half} (Table~\ref{tab:provision-wire}) selects the decrypt half: 0 assigns decryption to the lower half and encryption to the upper half, while 1 swaps them. The kiosk that starts the provisioning is the origin kiosk, and the token connected to it is the origin token. The origin token receives 0 and the peer receives 1, so each token encrypts with the half that the other decrypts. 
 
 Arming the halves writes the NV arm record first, then the four mcounters. The next fill erases slots~0--509 before arming the halves again.
 
@@ -275,7 +273,7 @@ The Secure reset handler clears Secure SRAM and SRAM4 before C startup. The prod
 \label{sec:impl-db}
 The host applications use \textbf{Java~21} and Maven modules. At startup, the kiosk wires together the \textbf{data source}, the \textbf{HSM-backed} material store, the \textbf{pair-lock registry}, the \textbf{record state map}, \textbf{retention}, and the \textbf{RMI service}. The kiosk's main loop owns the \ac{USB} link and the local operator prompts. There is one active token session per kiosk.
 
-The \textbf{SQLite} database keeps one share as the two rows in Table~\ref{tab:share-row}. The material row is deleted with the state row by a foreign-key cascade. The SQLite file is owner-only on POSIX filesystems. Retention defaults to 14 days and runs at startup and every 24 hours. A kiosk sends the other kiosk the key identifiers; the sealed pad bytes stay in the material row.
+The \textbf{SQLite} database keeps one share as the two rows in Table~\ref{tab:share-row} (Figure~\ref{fig:sae-db-erd}). The material row is deleted with the state row by a foreign-key cascade. The SQLite file is owner-only on POSIX filesystems. Retention defaults to 14 days and runs at startup and every 24 hours. A kiosk sends the other kiosk the key identifiers; the sealed pad bytes stay in the material row. A lease is a time-limited lock that a kiosk holds on a pair of tokens at both kiosks. The lease token identifies one provisioning operation.
 \begin{longtable}{p{0.32\textwidth}p{0.60\textwidth}}
 \toprule Column & Contents \\ \midrule\endhead
 \code{client_hash1}, \code{client_hash2} & The two tokens' client hashes. Primary key of both tables. \\
@@ -328,7 +326,7 @@ The kiosk creates separate TLS contexts, and their truststores are not merged.
 
 The USB and inter-kiosk contexts use the pure post-quantum suite fixed in Section~\ref{sec:impl-se-tls}. The classical profile, used by the KME client, is a compatibility profile: it also permits TLS~1.2, x25519, classical signatures, and the Bouncy Castle default cipher suites while still offering MLKEM768 and mldsa65. The deployed KME hop uses classical mTLS.
 
-During certificate verification, the kiosk captures the TLS exporter value (bound to the given TLS session) and checks the uplink (Table~\ref{tab:provision-wire}) against the token certificate and the TROPIC01 public key.
+The token sends the uplink shown in Table~\ref{tab:provision-wire} during provisioning. During certificate verification, the kiosk captures the TLS exporter value, a value derived from the given TLS session, and checks the uplink against the token certificate and the TROPIC01 public key.
 
 \subsection{USB bridge}
 \label{sec:impl-bridge}
@@ -340,14 +338,11 @@ The host sends the mode and time, then runs a TLS server over the stream. The to
 \label{sec:impl-provision}
 \texttt{PROVISION} fills the token from \ac{QKD}.
 
-After the mutual handshake, the token sends the uplink in Table~\ref{tab:provision-wire}, bound to the TLS exporter. In parallel, it erases its QKD slots and then signals that the wipe has finished. Figure~\ref{fig:provision} is the decision tree of the kiosk from that point.
+After the mutual handshake, the token sends the uplink in Table~\ref{tab:provision-wire}, bound to the TLS exporter. In parallel, it erases its QKD slots and then signals that the wipe has finished. Figure~\ref{fig:provision} shows the overall \texttt{PROVISION} flow of the kiosk from that point. Figure~\ref{fig:provision-operator} shows the operator selection and key handling in detail.
 
-\begin{figure}[p]
-    \centering
-    \includegraphics[width=\textwidth]{img/provision_flow.pdf}
-    \caption{Decision tree of \texttt{PROVISION} at the quantum kiosk.}
-    \label{fig:provision}
-\end{figure}
+\fullpagefigure[1]{img/provision_flow.drawio.pdf}{Overall \texttt{PROVISION} flow at the quantum kiosk.}{fig:provision}
+
+\fullpagefigure[2]{img/provision_flow.drawio.pdf}{Operator selection and key handling during \texttt{PROVISION} at the quantum kiosk.}{fig:provision-operator}
 
 The kiosk verifies the uplink (Table~\ref{tab:provision-wire}), runs the session, waits for \code{TROPIC_WIPE_FINISHED}, sends the downlink (Table~\ref{tab:provision-wire}), and receives \code{SE_OK}. The delivery object owns the held locks, the post-ack commit, and failure cleanup. Operator prompts are outside held locks.
 
@@ -386,7 +381,7 @@ The operator selects the peer kiosk and the peer token. The kiosk looks up its r
 
 Every operation on a pair locks both kiosks in the order of their certificate SPKI pins, lower first. Each kiosk is identified across sites by its SPKI pin, the SHA-384 hash of its TLS public key. A refusal releases the first lock and ends the attempt; nobody waits. Each kiosk keeps a five-minute in-memory lease with a random 128-bit lease token and the issuer's pin. The holder renews both leases every 60 seconds, synchronously, before and after each commit step, and not past 30 minutes from when that issuer took the pair. The same issuer taking the pair again starts the 30 minutes over. A failed renewal aborts the operation. Writes and deletes are fenced by the live lease of the authenticated caller: every write or delete runs in one \texttt{BEGIN IMMEDIATE} transaction that checks the lease token, the expiry, and the issuer. On completion, the holder releases the remote lock and then the local one by lease token. The lease token fences off late RMI handlers and binds database rows to one operation.
 
-For a new share, the origin, holding both leases, rechecks both rows and fetches key identifiers and pads from its KME. The peer first resolves those identifiers at its KME and stores its sealed available row under the caller\textquotesingle s lease. Only then does the origin send the downlink (Table~\ref{tab:provision-wire}) to its USB token. After \texttt{SE\_OK}, it writes its own available row with the same lease token. Success is reported only after that commit. A failed peer insert sends nothing to the USB token. Transfer or commit failure triggers lease-scoped peer cleanup; a USB token that accepted pads may still lack a completed share, and it is up to the \textbf{operator} to check for the \textbf{share-complete message}.
+For a new share, the origin kiosk, holding both leases, rechecks both rows and fetches key identifiers and pads from its KME. The peer first resolves those identifiers at its KME and stores its sealed available row under the caller\textquotesingle s lease. Only then does the origin kiosk send the downlink (Table~\ref{tab:provision-wire}) to its USB token. After \texttt{SE\_OK}, it writes its own available row with the same lease token. Success is reported only after that commit. A failed peer insert sends nothing to the USB token. Transfer or commit failure triggers lease-scoped peer cleanup; a USB token that accepted pads may still lack a completed share, and it is up to the \textbf{operator} to check for the \textbf{share-complete message}.
 
 The peer USB token receives its material later. Under both leases, the peer kiosk checks that its row still carries the lease token it read and reads the origin row. Delivery proceeds only when both rows are available, carry the same lease token and issuer, and name each other. The peer kiosk deletes the origin row, then its own row, both by lease token, and only then sends the downlink (Table~\ref{tab:provision-wire}). A share whose rows do not match is deleted without delivery: the remote row first if it names this kiosk, then the local row.
 
@@ -494,4 +489,4 @@ Pad length & Plaintext bytes per pad on that token, greater than zero \\
 \paragraph{Encrypt and decrypt.}
 Encrypting and decrypting use the same USB bridge and the request codec from
 Section~\ref{sec:impl-otp}, with the PIN carried inside TLS. They return
-ciphertext or plaintext; the pad material never leaves the token.
+ciphertext or plaintext; they do not output the stored pad material.

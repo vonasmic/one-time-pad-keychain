@@ -22,7 +22,7 @@ proprietary Utimaco SDKs. A public copy is at \url{https://github.com/vonasmic/o
     \toprule
     software & version & use \\
     \midrule
-    Cursor, with a large language model & 3.31.11 & draft and edit text and source code, and review structure; generated text was checked against the sources and the measurements, and generated code was tested \\
+    Cursor, with integrated large language models & 3.31.11 & see Section~\ref{sec:sw-ai} \\
     Overleaf & --- & the thesis text \\
     diagrams.net & --- & figures in \texttt{diagrams/} \\
     Git & --- & version control of the implementation \\
@@ -30,6 +30,29 @@ proprietary Utimaco SDKs. A public copy is at \url{https://github.com/vonasmic/o
   \end{tabular}
   \caption{Software used to prepare the thesis.}
   \label{tab:sw-text}
+\end{table}
+\FloatBarrier
+\section{Use of AI tools}
+\label{sec:sw-ai}
+
+This thesis and its implementation are prepared with the help of Cursor, a code editor with integrated large language models, to the extent agreed with the supervisor. Table~\ref{tab:sw-ai} lists where and how it is used. The author reviews every output, corrects it where needed, and takes full responsibility for the result. Generated text is checked against the cited sources and the measurements. Generated code is reviewed and tested (Appendix~\ref{app:tests}). The system design, the design decisions, and the measurements are the author's own.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.26\textwidth}p{0.64\textwidth}@{}}
+    \toprule
+    part & use of AI \\
+    \midrule
+    Structure of the thesis & proposals for the chapter and section structure, including the template of the security analysis in Chapter~\ref{chap:security} (finding format, STRIDE categories, CVSS scoring layout); the findings are reviewed and confirmed by the author \\
+    Text & language editing, rephrasing, shortening, consistent terminology, and definitions of terms; technical statements come from the author and are checked against the sources and the code \\
+    Cross-checks and typesetting & consistency checks of numbers and code citations against the implementation, \LaTeX{} layout, and figure placement \\
+    Main implementation (firmware, Java applications) & written by the author with AI assistance; all generated code is reviewed, corrected, and tested by the author \\
+    Auxiliary code & largely generated: the certificate generator, shell scripts, and part of the tests; reviewed and run by the author \\
+    \bottomrule
+  \end{tabular}
+  \caption{Use of AI tools in the thesis and the implementation.}
+  \label{tab:sw-ai}
 \end{table}
 \FloatBarrier
 \section{Build, run, and check}

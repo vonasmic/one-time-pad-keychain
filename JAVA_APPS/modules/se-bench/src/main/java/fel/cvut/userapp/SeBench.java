@@ -321,15 +321,14 @@ public final class SeBench {
      * otherwise why the stage must not start. Prints the budget either way.
      */
     private String checkEncryptBudget(int runs) throws Exception {
-        ChipService chip = new ChipService(usb(), ownerCtx());
         int msgBytes = message.getBytes(StandardCharsets.UTF_8).length;
-        String padLenText = chip.tropicPadLen();
-        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(\\d+)").matcher(padLenText == null ? "" : padLenText);
-        if (!pm.find() || Integer.parseInt(pm.group(1)) <= 0) {
-            return "TROPIC PAD LEN gave no pad size (" + oneLine(padLenText) + ")";
+        int padLen;
+        try {
+            padLen = session.tropicPadLen();
+        } catch (IOException e) {
+            return e.getMessage();
         }
-        int padLen = Integer.parseInt(pm.group(1));
-        String status = chip.otpStatus();
+        String status = session.otpStatus();
         java.util.regex.Matcher sm = java.util.regex.Pattern.compile("enc=(\\d+)/(\\d+)").matcher(status == null ? "" : status);
         if (!sm.find()) {
             return "TROPIC OTP STATUS has no enc=left/cap field (" + oneLine(status) + ")";
@@ -361,7 +360,7 @@ public final class SeBench {
     /** Set when a stop-on-first-failure stage (encrypt, padwrite) failed; main skips later stages. */
     private boolean stageAborted;
     private boolean debugConsole;
-    private SSLContext ownerCtx;
+    private ChipSession session;
     private SSLContext saeCtx;
     private final SecureRandom random = new SecureRandom();
 
@@ -369,7 +368,6 @@ public final class SeBench {
     private final int baud;
     private final String resetCmd;
     private final Path saeCaP12;
-    private SeUsbLink link;
     private int timeoutSec = 120;
     private int padwriteTimeoutSec = 600;
     /** OWNER REPLACE times taken before INIT LAB iterations (reported as their own benchmark). */
@@ -394,25 +392,22 @@ public final class SeBench {
         this.baud = baud;
         this.resetCmd = resetCmd;
         this.saeCaP12 = saeCaP12;
+        Path certs = SoftwareTls.certsDir();
+        this.session = new ChipSession(port, baud, ChipSession.certPath(certs, "USERAPP_DEVICE_CERT", "client/client-cert.pem"));
     }
 
     /** Current link; reopened lazily (after a reset or when the device went away). */
     SeUsbLink usb() throws Exception {
-        if (link != null && !link.isOpen()) {
-            closeLink();
+        boolean closed = !session.isOpen();
+        SeUsbLink usb = session.usb();
+        if (closed) {
+            System.out.println("   SE link open on " + usb.serialPortName());
         }
-        if (link == null) {
-            link = SeUsbLink.open(port, baud);
-            System.out.println("   SE link open on " + link.serialPortName());
-        }
-        return link;
+        return usb;
     }
 
     void closeLink() {
-        if (link != null) {
-            link.close();
-            link = null;
-        }
+        session.closeLink();
     }
 
     private void reset() throws Exception {
@@ -557,28 +552,7 @@ public final class SeBench {
     }
 
     private SSLContext ownerCtx() throws Exception {
-        if (ownerCtx == null) {
-            ownerCtx = newOwnerCtx();
-        }
-        return ownerCtx;
-    }
-
-    /** Owner SSLContext built exactly like UserApplication.main (p12 if present, else PEM). */
-    private static SSLContext newOwnerCtx() throws Exception {
-        Path certs = SoftwareTls.certsDir();
-        Path p12 = certPath(certs, "USERAPP_OWNER_P12", "user/user.p12");
-        if (Files.isRegularFile(p12)) {
-            char[] pw = EnvSecrets.envOrScan("USERAPP_OWNER_P12_PASSWORD").toCharArray();
-            try {
-                return SoftwareTls.createContextFromPkcs12(p12, pw, SoftwareTls.clientCaPem());
-            } finally {
-                Arrays.fill(pw, '\0');
-            }
-        }
-        return SoftwareTls.createContextFromPem(
-                certPath(certs, "USERAPP_OWNER_CERT", "user/user-cert.pem"),
-                certPath(certs, "USERAPP_OWNER_KEY", "user/user-key.pem"),
-                SoftwareTls.clientCaPem());
+        return session.ownerCtx();
     }
 
     // ------------------------------------------------------------- benchmarks
@@ -604,7 +578,7 @@ public final class SeBench {
         if (message.isEmpty()) {
             throw new IllegalArgumentException("--message must not be empty (same rule as the user app)");
         }
-        SSLContext ctx = newOwnerCtx();
+        SSLContext ctx = ChipSession.newOwnerCtx();
         return () -> {
             SeUsbLink usb = usb();
             ChipService chip = new ChipService(usb, ctx);
@@ -666,7 +640,7 @@ public final class SeBench {
 
     /** Encrypt half still has pads, so a 1-byte ENCRYPT can fold a leftover provision log. */
     private boolean storedPadsReady() throws Exception {
-        String status = new ChipService(usb(), ownerCtx()).otpStatus();
+        String status = session.otpStatus();
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("enc=(\\d+)/")
                 .matcher(status == null ? "" : status);
@@ -719,7 +693,7 @@ public final class SeBench {
         });
         try {
             ex.submit(() -> {
-                byte[] reply = new ChipService(usb(), ownerCtx()).encrypt(pin, PROVISION_REFRESH_PLAINTEXT);
+                byte[] reply = session.encrypt(pin, PROVISION_REFRESH_PLAINTEXT);
                 if (reply == null || reply.length == 0) {
                     throw new IOException("empty encrypt reply during provision-log refresh");
                 }
@@ -786,28 +760,15 @@ public final class SeBench {
      * OWNER REPLACE, timed separately; only the enroll call is the initlab sample.
      */
     private Op initLabOp() throws Exception {
-        SSLContext ctx = ownerCtx();
-        Path certs = SoftwareTls.certsDir();
-        Path deviceCert = certPath(certs, "USERAPP_DEVICE_CERT", "client/client-cert.pem");
-        Path saeCa = certPath(certs, "USERAPP_SAE_CA", "ca/root-ca.pem");
-        Path clientCaP12 = certPath(certs, "USERAPP_CLIENT_CA_P12", "ca/client_ca.p12");
-        String clientCaPw = EnvSecrets.envOrScan("USERAPP_CLIENT_CA_P12_PASSWORD");
         String ownerPw = EnvSecrets.envOrScan("SEBENCH_OWNER_PASSWORD");
         if (pin == null) {
             throw new IllegalStateException("SEBENCH_PIN was not loaded");
         }
-        byte[] ownerSpki = PeerCertHash.rawSpkiBits(ownerCert());
-        byte[] saeCaDer = TlsStores.readPemCerts(saeCa).get(0).getEncoded();
-        Path parent = deviceCert.getParent();
-        String deviceCn = parent != null && "client2".equals(parent.getFileName().toString())
-                ? SoftwareLeaf.DEVICE_CLIENT_CN_2 : SoftwareLeaf.DEVICE_CLIENT_CN;
-        byte[] ownerPwBytes = ownerPw.getBytes(StandardCharsets.US_ASCII);
         return () -> {
-            if (new OwnerAuth(usb(), ctx).tropicKemPub().isPresent()) {
+            if (session.kemProvisioned()) {
                 // Same method the user app's OWNER REPLACE uses (UserApplication -> ChipService.ownerReplace).
-                ChipService replacer = new ChipService(usb(), ctx);
                 long r0 = System.nanoTime();
-                SeManage.Reply replaced = replacer.ownerReplace(ownerPwBytes, ownerPwBytes, ownerSpki);
+                SeManage.Reply replaced = session.ownerReplace(ownerPw, ownerPw);
                 long replaceNs = System.nanoTime() - r0;
                 if (!replaced.ok()) {
                     throw new OwnerReplaceException("OWNER REPLACE failed (status " + replaced.status() + ": "
@@ -817,32 +778,10 @@ public final class SeBench {
                 lastReplaceNs = replaceNs;
                 closeLink(); // fresh CDC session for INIT LAB
             }
-            OwnerAuth chip = new OwnerAuth(usb(), ctx);
             long t0 = System.nanoTime();
-            ChipInit.EnrollResult r = ChipInit.enroll(chip, ChipInit.FILE_CERTS,
-                    ChipInit.Profile.LAB, new ChipInit.EnrollRequest(
-                            ownerPwBytes, pin, Optional.empty(),
-                            deviceCert, clientCaP12, clientCaPw, deviceCn, ownerSpki, saeCaDer));
-            long enrollNs = System.nanoTime() - t0;
-            if (!r.ok()) {
-                throw new IOException("INIT LAB stopped at " + r.stoppedAt() + ": " + r.message());
-            }
-            return enrollNs;
+            session.enrollLab(pin, ownerPw);
+            return System.nanoTime() - t0;
         };
-    }
-
-    private X509Certificate ownerCert() throws Exception {
-        Path certs = SoftwareTls.certsDir();
-        Path p12 = certPath(certs, "USERAPP_OWNER_P12", "user/user.p12");
-        if (Files.isRegularFile(p12)) {
-            char[] pw = EnvSecrets.envOrScan("USERAPP_OWNER_P12_PASSWORD").toCharArray();
-            try {
-                return SoftwareTls.softwareLeafFromPkcs12(p12, pw);
-            } finally {
-                Arrays.fill(pw, '\0');
-            }
-        }
-        return SoftwareTls.softwareLeafFromPem(certPath(certs, "USERAPP_OWNER_CERT", "user/user-cert.pem"));
     }
 
     /** SAE command-server context: SAE identity, trusts the client CA, captures the TLS exporter. */

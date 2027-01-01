@@ -6,7 +6,7 @@ Java applications using **Bouncy Castle JSSE** for the TLS protocol engine, **Ut
 
 The device connects to **two** of these processes over USB CDC: **USER** (UserApp) and **SAE** (SaeNode). UserApp is not an SAE. CDC is framed (`fel.cvut.usb.UsbFrame` in `usb-cdc`): type `0x00` is a console command, type `0x01` is a Secure payload (TLS or the OWNER SET blob). Each app terminates TLS on that stream.
 
-Application sources live under `modules/<module>/src/` (standard Maven layout). Maven modules: `se-wire`, `tls-software`, `tls-hsm`, `usb-cdc`, `cert-generator`, `user-app`, `lab-switch`, `sae-node`, `se-bench`, `coverage-report` (JaCoCo aggregate). Run every `mvn -pl :<module> -am exec:java` from `JAVA_APPS` so `certs/` and `env/` resolve. UserApp depends on `se-wire`, `usb-cdc`, and `tls-software` (no HSM / RMI / DB).
+Application sources live under `modules/<module>/src/` (standard Maven layout). Maven modules: `se-wire`, `tls-software`, `tls-hsm`, `usb-cdc`, `cert-generator`, `user-app`, `lab-switch`, `sae-node`, `se-bench`, `hw-flow`, `coverage-report` (JaCoCo aggregate). Run every `mvn -pl :<module> -am exec:java` from `JAVA_APPS` so `certs/` and `env/` resolve. UserApp depends on `se-wire`, `usb-cdc`, and `tls-software` (no HSM / RMI / DB).
 
 | Application | Entry point | README |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ Application sources live under `modules/<module>/src/` (standard Maven layout). 
 | [UserApp](modules/user-app/README.md) | `fel.cvut.userapp.UserApplication` | **USER**: USB OTP encrypt / decrypt / manage (not SAE). After pairing, `PAIRING EXPORT` is required before a reflash |
 | [LabSwitch](modules/lab-switch/README.md) | `fel.cvut.lab.LabSwitchApp` | Lab USB owner USER/SAE (`./run-all.sh`; dual panes) |
 | [se-bench](modules/se-bench/README.md) | `fel.cvut.userapp.SeBench` | SE timing benchmarks over USB CDC |
+| [hw-flow](modules/hw-flow/README.md) | JUnit `@Tag("system")` | Opt-in whole-flow test: host only, or mixed hardware when `HW_FLOW_HW_PORT` is set; skipped by default `mvn test` |
 
 ## Contents
 
@@ -22,6 +23,7 @@ Application sources live under `modules/<module>/src/` (standard Maven layout). 
 - [HSM / PQMI](#hsm--pqmi)
 - [HSM setup](#hsm-setup)
 - [Secrets](#secrets)
+- [System tests](#system-tests)
 
 ## TLS
 
@@ -229,6 +231,19 @@ shell history, process listings, or committed config.
 | `USERAPP_OWNER_P12_PASSWORD` | UserApp, se-bench |
 | `USERAPP_CLIENT_CA_P12_PASSWORD` | UserApp (read at startup; used by INIT LAB), se-bench (`initlab`) |
 | `SEBENCH_PIN`, `SEBENCH_OWNER_PASSWORD`, `SEBENCH_SAE_P12_PASSWORD`, `SEBENCH_SAE_CA_P12_PASSWORD` | se-bench |
+| `HW_FLOW`, `HW_FLOW_PIN`, `HW_FLOW_HW_PORT` | hw-flow system tests ([README](modules/hw-flow/README.md)) |
 
 Lab templates under `env/example/` may show example values for local simulator work only.
+
+## System tests
+
+Default `mvn test` skips [`modules/hw-flow`](modules/hw-flow/README.md). That test starts two real SAE processes and two tokens, and proves enroll → peer → provision → encrypt/decrypt. Unset `HW_FLOW_HW_PORT` runs two `se_host` tokens. Set it to use the board for token B; a missing board fails the run. It needs the HSM simulator, QuKayDee, and `se_host`. Stop `./run-all.sh` first.
+
+```bash
+# repo root; HSM already up; host only
+HW_FLOW_PIN='your-8-to-16-char-pin' scripts/hw-flow.sh
+
+# mixed hardware: token A is se_host, token B is the board
+HW_FLOW_PIN='your-8-to-16-char-pin' HW_FLOW_HW_PORT=auto scripts/hw-flow.sh
+```
 

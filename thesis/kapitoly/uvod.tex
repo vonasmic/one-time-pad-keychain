@@ -1,32 +1,42 @@
 \chapter*{Introduction}
 \addcontentsline{toc}{chapter}{Introduction}
+\begingroup
+\setlist[enumerate,1]{itemsep=2pt,topsep=3pt}
+\setlist[itemize,1]{itemsep=2pt,topsep=3pt}
 \markboth{Introduction}{Introduction}
-In the modern digital age, communication security is one of the fundamental pillars of a functioning society. Security is especially crucial in areas such as the military, healthcare, or government institutions.
+Secure communication is essential to a functioning society, especially in areas such as the military, healthcare, and government institutions.
 
-Most current authentication algorithms rely on mathematical operations that are unsolvable for classical computers in a reasonable time. With the arrival of quantum computers, however, this security is no longer guaranteed. To prevent attacks of the harvest now, decrypt later type, it is necessary to start transitioning to post-quantum cryptographic algorithms, against which quantum computers do not give attackers an advantage. \ac{NIST} has already standardized several such post-quantum schemes.
+Most current public-key algorithms rely on mathematical problems that classical computers cannot solve in a reasonable time. With the arrival of quantum computers, however, this security is no longer guaranteed. To prevent attacks of the harvest now, decrypt later type, in which an attacker records encrypted traffic and decrypts it later, it is necessary to start transitioning to \ac{PQC}. Several such schemes are already standardized by the \ac{NIST}.
 
-One of the few cryptographic mechanisms that are considered absolutely secure is the Vernam cipher, also known as \ac{OTP}. Nevertheless, it is almost never used in practice, mainly because it requires secure physical delivery of keys, which is very impractical in modern systems. With the development of quantum communication networks, however, the possibility opens up to use these technologies for the secure transfer of keys and thereby remove the main disadvantage of OTP.
-The aim of the work is to design and implement a secure system for the management and use of quantum keys that will enable their use in an \ac{OTP} scheme. The setting is a quantum kiosk. A user keeps a hardware token, brings it to the kiosk to obtain new key material, and applies that material at home. In the source code, the token is called SE or device, and the kiosk is called SAE or node. Which channel, which authentication, and which storage meet the aim is decided in the design. It is not part of the aim.
-\subsubsection{Specification of the goals}
-The work has three parts. Each goal states what that part must achieve. The protocols, algorithms, and devices that achieve it are selections, and they are described from the next chapter onward.
+One of the few cryptographic mechanisms that are considered absolutely secure is the Vernam cipher, also known as \ac{OTP}. Nevertheless, it is rarely used in practice, mainly because it requires secure delivery of keys, which is very impractical in modern systems. Networks based on \ac{QKD} offer a way to distribute such keys, but the keys still have to reach the users' own devices securely.
+
+This thesis designs and implements a system that transfers QKD keys from a quantum kiosk to a personal hardware token. The kiosk is a trusted authority for key distribution. A user brings the token to the kiosk to obtain new key material and uses that material at home.
+
+\subsubsection{Goals of the thesis}
+The assignment sets the following five goals. The transfer between the kiosk and the token must be protected against eavesdropping by PQC, using an efficient software implementation on a constrained device. Pads are the blocks of QKD key material that the token applies to messages. A share is the key material that two kiosks assign to a pair of users. A fill is one delivery of pads to a token.
 \begin{enumerate}
-    \item User application (UserApp): at home
-    \begin{itemize}
-        \item Bind a token to its user and let two users name each other as counterparts.
-        \item Request encryption and decryption without receiving the key material.
-    \end{itemize}
-    \item Kiosk: in the quantum kiosk
-    \begin{itemize}
-        \item Obtain key material from the quantum network.
-        \item Agree with the peer kiosk on one share for a pair of users, and deliver the material of that share to each party only once. A later refill, or the supported handover, replaces the share.
-        \item Protect key material while the kiosk holds it, and pass it into a token that the user presents at the kiosk.
-    \end{itemize}
-    \item Token: held by the user
-    \begin{itemize}
-        \item Store the quantum keys so that they remain confidential while the token is outside the kiosk.
-        \item Enforce one-time use: a key that has been applied to a message cannot be applied again.
-        \item Accept new key material from the kiosk and apply stored keys for the user at home over a channel that authenticates the other party.
-        \item Condition any use of the keys on the authentication of the legitimate user.
-    \end{itemize}
+    \item Analyze options for integrating PQC algorithms, such as those standardized by NIST, into an embedded environment and select a suitable hardware platform for the prototype.
+    The algorithms are compared in \hyperlink{chapter.1}{Chapter~1}, and the cryptographic stack is selected in Section~\ref{crypto_stack}. Hardware alternatives and the selected platform are described in \hyperlink{subsection.2.5.2}{Section~2.5.2}, and the integration into the token's limited memory in Sections~\ref{sec:pqc-integration}, \ref{sec:impl-se-tls} and~\ref{sec:impl-memory}.
+    \item Design the protocol and software architecture for secure communication between the kiosk and the token.
+    The overall architecture is presented in \hyperlink{chapter.2}{Chapter~2}. The choice of the local interface and the message format are described in Section~\ref{sec:impl-usb}, authentication in Sections~\ref{sec:impl-se-tls} and~\ref{sec:impl-contexts}, and the transfer of keys in Section~\ref{sec:impl-provision}.
+    \item Implement the token firmware so that it stores keys securely and exposes an interface only for cryptographic operations, not for reading keys.
+    Section~\ref{sec:impl-se} describes the firmware. Chapter~\ref{chap:security} examines the resulting logical vault, in which the token applies stored keys itself; Section~\ref{sec:matrix} describes how the owner can still learn a pad.
+    \item Create a control application for the kiosk that demonstrates connection establishment and key injection.
+    The kiosk is designed in \hyperlink{section.2.4}{Section~2.4} and implemented in Section~\ref{sec:impl-sae}.
+    \item Perform functional tests and evaluate the performance of the PQC software implementation in terms of memory usage and operation speed.
+    Chapter~\ref{chap:evaluation} summarizes the evaluation. The test catalog is in Appendix~\ref{app:tests}, and the measurements are in Appendix~\ref{app:benchmark}.
 \end{enumerate}
-The transport of a ciphertext after it leaves the token is out of scope. OTP does not provide integrity, so that ciphertext still needs an outer authenticated channel. Providing that channel is not a goal of this work.
+
+\subsubsection{Work beyond the assignment}
+\begin{itemize}
+    \item UserApp, an application for the home computer that binds a token to its owner and requests OTP encryption and decryption, and one-time use of pads enforced by the token (Sections~\ref{sec:impl-user} and~\ref{sec:impl-otp}). A later refill replaces the share. The supported handover also replaces it: a kiosk removes the token's old share when the user provisions the token with a new peer.
+    \item A protocol by which kiosks agree on a share, protected by leases, that is, time-limited locks that prevent two provisioning operations on the same pair of tokens from interfering (Section~\ref{sec:impl-provision}), and model checking of this protocol in TLA+, a formal specification language (Appendix~\ref{app:provision}).
+    \item Protection of the kiosk's identity and stored shares by a \ac{HSM} (Sections~\ref{sec:kiosk-security} and~\ref{sec:impl-providers}).
+    \item Isolation of the token firmware with Arm TrustZone, a hardware feature that separates secure code and memory from the rest of the microcontroller; pairing, which replaces the published factory key of the channel between the microcontroller and the TROPIC01 secure chip with a key specific to the token; and an append-only journal of the token state in non-volatile memory (Sections~\ref{sec:impl-trustzone}, \ref{sec:impl-tropic}, and~\ref{sec:impl-nv}).
+    \item A security analysis using the threat categories of \acs{STRIDE} (Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege) and the severity scores of the common vulnerability scoring system (\acs{CVSS}) (Chapter~\ref{chap:security}).
+\end{itemize}
+The transport of a ciphertext after it leaves the token is out of scope. OTP does not provide integrity, so that ciphertext still needs an outer authenticated channel. Neither this channel nor the quantum distribution of keys itself is part of this work.
+
+\subsubsection{Structure of the thesis}
+\hyperlink{chapter.1}{Chapter~1} describes the cryptographic algorithms, selects those used by the system, and discusses their integration into the token. \hyperlink{chapter.2}{Chapter~2} presents the system design and the choice of hardware. Chapter~\ref{chap:implementation} describes the implementation of the token firmware, the kiosk, and UserApp. Chapter~\ref{chap:security} analyzes the security of the system, and Chapter~\ref{chap:evaluation} evaluates its functions and performance. The conclusion assesses each goal.
+\endgroup

@@ -172,7 +172,7 @@ No HSM variables. This process never calls `Pqmi`. Secrets use `EnvSecrets.envOr
 ```text
 modules/user-app/
   README.md
-  src/main/java/fel/cvut/userapp/        UserApplication, ChipService, OwnerAuth, …
+  src/main/java/fel/cvut/userapp/        UserApplication, ChipSession, ChipService, OwnerAuth, …
   src/test/java/fel/cvut/userapp/        ChipInit*, ConsoleStyle, OwnerAuth*, PeerCertHash, PeerCommands* tests
 ```
 

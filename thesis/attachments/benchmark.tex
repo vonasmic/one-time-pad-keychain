@@ -44,7 +44,7 @@ Flash & 256\,KiB (secure 192\,KiB incl.\ three 8\,KiB data pages and one 8\,KiB 
 RAM & 272\,KiB SRAM mapped by the linker scripts (secure 224\,KiB, non-secure 32\,KiB, SRAM4 16\,KiB); usage in Section~\ref{ch:fw-res} \\
 Secure element & Tropic Square TROPIC01; libtropic v4.1.0 \\
 TLS & wolfSSL 5.9.4, TLS~1.3, TLS13-AES256-GCM-SHA384, ML-KEM-768, ML-DSA-65 \\
-Firmware & firmware repository commit \texttt{ccd94c1} (30 Dec 2026), main repository commit \texttt{3c7d65c} (19 Dec 2026); Release configuration, \texttt{-Os} \\
+Firmware & version \texttt{v1.0.0} (1 Jan 2027); Release configuration, \texttt{-Os} \\
 Toolchain & GNU Tools for STM32 14.3.rel1 (arm-none-eabi-gcc 14.3.1), STM32CubeIDE 1.19.0 \\
 Host interface & USB full-speed CDC ACM. \\
 One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pads in the decrypt half, 254 in the encrypt half \\
@@ -98,9 +98,10 @@ One-time pads & 507 pads in TROPIC01 R-MEM, 415\,B of plaintext per pad; 253 pad
 %% ===================================================================
 \section{Results: token latency}
 
-Run \texttt{20261230-124321.csv}, 30 December 2026, real token, ML-DSA-65 firmware commit \texttt{ccd94c1} (160\,MHz SYSCLK, 20\,MHz TROPIC01 SPI). Each operation is 1 warm-up + 10 iterations, the refill writes 507 pads, and the message is 9216\,B. All five operations complete with 0 failed iterations.
+Run \texttt{20261230-124321.csv}, 30 December 2026, real token, ML-DSA-65 firmware of version \texttt{v1.0.0} (160\,MHz SYSCLK, 20\,MHz TROPIC01 SPI). Each operation is 1 warm-up + 10 iterations, the refill writes 507 pads, and the message is 9216\,B. All five operations complete with 0 failed iterations.
 
 \subsection{Summary}
+Figure~\ref{fig:means} shows the mean latency of each operation.
 
 \begin{table}[htbp]
 \centering\small
@@ -149,6 +150,7 @@ Encrypt/decrypt (9216\,B, 23 pads) & 10 & 0 &  18.15 &  18.81 &  18.43 &  18.39 
 \end{figure}
 
 \subsection{Per-iteration latency}
+Figure~\ref{fig:iter} shows the run-to-run variation across iterations.
 
 \begin{table}[htbp]
 \centering\small
@@ -201,7 +203,7 @@ Iteration & INIT LAB & OWNER REPLACE & PROVISION & Handshake & Encrypt/decrypt \
 
 \subsection{Derived values}
 
-The following values are computed from the means in Table~\ref{tab:bench-summary}; they are not measured separately.
+The following values are computed from the means in Table~\ref{tab:bench-summary}; they are not measured separately. Figure~\ref{fig:split} shows the split of the encrypt/decrypt mean.
 
 \begin{table}[htbp]
 \centering\small
@@ -248,7 +250,7 @@ The ENCRYPT handshake takes 2.24\,s on average (median 2.15\,s). The authenticat
 \section{Results: firmware flash and RAM usage}
 \label{ch:fw-res}
 
-The figures are static sizes of the ML-DSA-65 Secure and NonSecure images from the STM32CubeIDE 1.19.0 Release build of 30 December 2026 (GNU Tools for STM32 14.3.1, \texttt{-Os}, firmware commit \texttt{ccd94c1}). We read the ELF sections and linker region usage. Main Secure RAM includes alignment and the reserved 16\,KiB stack and 512-byte heap. NonSecure \texttt{.bss} includes its 512-byte heap and 1\,KiB stack, so those reservations are subtracted in the data-plus-BSS column and are not counted twice. SRAM4 uses 12\,176\,B and NonSecure RAM uses 21\,744\,B of data plus BSS.
+The figures are static sizes of the ML-DSA-65 Secure and NonSecure images from the STM32CubeIDE 1.19.0 Release build of 30 December 2026 (GNU Tools for STM32 14.3.1, \texttt{-Os}, version \texttt{v1.0.0}). We read the ELF sections and linker region usage. Main Secure RAM includes alignment and the reserved 16\,KiB stack and 512-byte heap. NonSecure \texttt{.bss} includes its 512-byte heap and 1\,KiB stack, so those reservations are subtracted in the data-plus-BSS column and are not counted twice. SRAM4 uses 12\,176\,B and NonSecure RAM uses 21\,744\,B of data plus BSS.
 
 \subsection{Flash}
 
@@ -317,7 +319,7 @@ The measurement runs on the host from Table~\ref{tab:hw-host} with simulated tok
 
 \begin{enumerate}
 \item UserApps: idle at the menu, INIT LAB on both fresh simulated tokens, PEER CARD / PEER ADD in both directions;
-\item Kiosks: startup, idle at the operator prompt, PROVISION of token 1 by kiosk 1 (new keys generated, QKD key fetch, 237\,KiB downlink from Table~\ref{tab:provision-wire}), then token 2 by kiosk 2 (stored keys), both ending with ``Share successful.'';
+\item Kiosks: startup, idle at the operator prompt, PROVISION of token 1 by kiosk 1 (new keys generated, QKD key fetch, downlink of about 236\,KiB from Table~\ref{tab:provision-wire}), then token 2 by kiosk 2 (stored keys), both ending with ``Share successful.'';
 \item UserApps: encrypt on token 1 and decrypt on token 2 of 32, 1024, 4096 and 9216\,B messages, three times each, with every decrypted plaintext equal to the original.
 \end{enumerate}
 

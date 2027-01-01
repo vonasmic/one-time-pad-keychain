@@ -19,12 +19,12 @@ Figure \ref{fig:scheme} shows the overall scheme of the designed system. The wor
     \label{fig:usecase}
 \end{figure}
 
-Figure~\ref{fig:usecase} shows the lifecycle of a pair of tokens. Each user has an application, a token, and a kiosk. Both tokens are initialized at home, and the users exchange a peer card (Table~\ref{tab:peer-card}). Each token is filled at its kiosk, and the kiosks agree on the share. Encrypt and decrypt, then run at home until the stored material is used up, after which the token is filled at the kiosk again.
+Figure~\ref{fig:usecase} shows the lifecycle of a pair of tokens. Each user has an application, a token, and a kiosk. Both users enroll their tokens at home. The users then exchange peer cards (Table~\ref{tab:peer-card}). A peer card gives the nickname, client hash and pad length of the other user's token. Each token receives a fill at its kiosk, and the kiosks agree on the share. Encrypt and decrypt, then run at home until the stored material is used up, after which the token is filled at the kiosk again.
 
 The encrypted messages need to be transmitted over an authenticated channel since forged encrypted messages would deplete the used pads and make decrypting the actual messages impossible.
 
 \section{UserApp}
-UserApp runs on the home computer. Enrollment sets the owner, the token generates its token key, and a token certificate is installed. The user sets a PIN. Two users exchange a peer card (Table~\ref{tab:peer-card}) and each stores the other. No kiosk is required for this.
+UserApp runs on the home computer. Enrollment sets the owner, the token generates its token key, and a token certificate is installed. The user sets a PIN (personal identification number). Two users exchange a peer card (Table~\ref{tab:peer-card}) and each stores the other. No kiosk is required for this.
 
 Encrypting and decrypting requires a message and returns the result. The key material stays on the token. When it is used up, the user takes the token to a kiosk.
 
@@ -43,24 +43,24 @@ The kiosk is a Java service on a dedicated host. Its identity is an ML-DSA-65 ke
 \begin{figure}[h!]
     \centering
     \includegraphics[width=\textwidth]{img/SAE_diagram.drawio.pdf}
-    \caption{The quantum kiosk: the kiosk software, its operator console, the USB token, the HSM, the key source, and the peer kiosk.}
+    \caption{The quantum kiosk: the kiosk software, its operator console, the USB (universal serial bus) token, the HSM, the key source, and the peer kiosk.}
     \label{fig:sae}
 \end{figure}
 
 \subsection{Communication with the KME}
 \label{sec:design-kme}
-Keys from \ac{QKD} are taken from a \ac{KME} over HTTPS according to ETSI GS QKD 014 \autocite{ETSI_QKD_014}. Production uses a private Ethernet cable or segment with \textbf{classical mutual TLS}.
+Keys from \acs{QKD} are taken from a \ac{KME} over HTTPS according to GS QKD 014 of the European Telecommunications Standards Institute (ETSI) \autocite{ETSI_QKD_014}. Production uses a private Ethernet cable or segment with \textbf{classical mutual TLS}.
 
 \subsection{Communication with the token}
 The kiosk communicates with the token over a USB port. Communication uses \textbf{mutual TLS~1.3 with ML-KEM-768 and ML-DSA-65}. Section~\ref{sec:impl-provision} explains the flow.
 
 \subsection{Communication with the peer kiosk}
-The kiosk communicates with peer kiosks over \ac{RMI}. Communication uses \textbf{mutual TLS 1.3 with ML-KEM-768 and ML-DSA-65}. The trust store of that context holds only the kiosk root \ac{CA}. Each peer is also pinned by the SHA-384 hash of its \ac{SPKI}.
+The kiosk communicates with peer kiosks over \ac{RMI}. Communication uses \textbf{mutual TLS 1.3 with ML-KEM-768 and ML-DSA-65}. The trust store of that context holds only the kiosk root \acs{CA}. Each peer is also pinned by the SHA-384 hash of its \acs{SPKI}.
 
 \begin{figure}[h!]
     \centering
     \includegraphics[width=\textwidth]{img/trust_pki.drawio.pdf}
-    \caption{Trust anchors: the kiosk CA, the client CA, and the KME PKI.}
+    \caption{Trust anchors: the kiosk CA, the client CA, and the KME public key infrastructure (PKI).}
     \label{fig:pki}
 \end{figure}
 
@@ -77,7 +77,7 @@ The following measures are recommended:
     \item \textbf{Access.} Entry to the room requires more than one factor. Physical work on the host is done by two authorized people together.
     \item \textbf{Audit.} Entries and handling of the hardware are logged.
     \item \textbf{Link integrity.} The cable toward the KME stays in a closed duct. Unused ports on the host are closed, and the firewall allows only the registry port and the RMI object port from other kiosks, plus the path to this site's KME.
-    \item \textbf{Host.} The computer runs no service other than the kiosk. It is sealed in a tamper-evident enclosure. Secure Boot and a TPM ensure that only the approved operating system starts, and the disk is fully encrypted. The kiosk runs as an unprivileged user with swap, core dumps, and debugging disabled. Administration is local only.
+    \item \textbf{Host.} The computer runs no service other than the kiosk. It is sealed in a tamper-evident enclosure. Secure Boot and a TPM (trusted platform module) ensure that only the approved operating system starts, and the disk is fully encrypted. The kiosk runs as an unprivileged user with swap, core dumps, and debugging disabled. Administration is local only.
 \end{itemize}
 
 \subsection{Selection of the kiosk platform}
@@ -117,7 +117,7 @@ TROPIC01 \autocite{tropicsquare_tropic01} from the company Tropic Square was cho
     \end{itemize}
     \item \textbf{Cryptographic accelerators:}
     \begin{itemize}
-        \item The device has dedicated units for elliptic-curve cryptography (ECC), supporting the standards Ed25519 (for EdDSA signatures) and NIST P-256 (for ECDSA signatures).
+        \item The device has dedicated units for ECC, supporting the standards Ed25519 (for EdDSA signatures) and NIST P-256 (for ECDSA signatures).
         \item A specific scheme of authentication using a PIN with the MAC-and-Destroy (M\&D) mechanism is implemented, which serves to protect against brute-force attacks.
     \end{itemize}
     \item \textbf{Entropy sources and memory management:}
@@ -147,7 +147,7 @@ The open architecture significantly reduces poor implementations of these securi
 When selecting the hardware platform, other security chips were also considered. The following comparison reflects the specific requirements of our system.
 
 \paragraph{STMicroelectronics ST33J2M0}
-This chip represents the current industry standard in the fields of banking (EMV cards) and telecommunications (eSIM). It is a robust platform built on the Arm SecurCore SC300 core with Common Criteria EAL5+ certification.
+This chip represents the current industry standard in the fields of banking (EMV cards) and telecommunications (eSIM). It is a robust platform built on the Arm SecurCore SC300 core with a Common Criteria EAL6+ certification target.
 \begin{itemize}
     \item \textbf{Advantages for the given use case:} The main strength of this chip is the size of the Flash memory, which here reaches up to \textbf{2 MB}, about nine times the memory of TROPIC01.
     \item \textbf{Disadvantages and security risks:} The ST33J2M0 works as a full-fledged secure microcontroller, on which its own operating system runs. Unlike TROPIC01, which works as a transparent peripheral vault, here the boundary between the stored secret and the application code becomes blurred. A bug in the operating system or in an applet running directly on the core of that chip can lead to a compromise of the stored keys. In our model, we prefer a strict separation: TROPIC01 serves only as storage and a cryptographic coprocessor, while the application logic is delegated to an external microcontroller.
@@ -212,4 +212,4 @@ This solution brings two advantages for the prototyping phase:
     \item \textbf{Elimination of hardware risks:} Using the factory development kit removes the need to design and assemble a custom board in the early phase of the thesis.
     \item \textbf{Immediate testability:} Firmware for key management can be developed and flashed directly onto the target architecture, which guarantees the electrical connection of the microcontroller and TROPIC01.
 \end{enumerate}
-The board, along with the SPI traces between the microcontroller and TROPIC01, cannot be changed. The same USB device is used at the kiosk and at home.
+The board, along with the SPI traces between the microcontroller and TROPIC01, cannot be changed. The same token is used at the kiosk and at home.
